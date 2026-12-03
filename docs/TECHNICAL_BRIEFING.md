@@ -9,6 +9,8 @@ Earth Sculptor should be a terrain-authoring application that combines fast heig
 
 ## What the supplied research already contributes
 
+The uploaded specification explicitly frames the blueprint as a clean-room design because the legacy third-party application's source and undocumented file formats are unavailable. The new product should therefore implement its own documented model and must not imply legacy file compatibility without evidence.
+
 The uploaded specification offers a detailed initial architecture: R32F-style heightfields, chunked SDFs, GPU brush passes, WebGL 2, D3D11 and a legacy D3D9 tier, shader translation through SPIR-V, Surface Nets and Dual Contouring, Bridge Edge Loops, triplanar normal blending, instanced scatter, and glTF/GLB output.
 
 The strongest ideas to preserve are the heightfield/SDF pairing, the shared logical terrain state, a staged Surface Nets → Dual Contouring route, world-space triplanar materials, and GLB as a convenient delivery format.
