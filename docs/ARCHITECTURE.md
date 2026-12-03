@@ -14,6 +14,10 @@ Keep one logical terrain document and multiple rendering/execution backends.
 
 The initial uploaded specification describes WebGL 2, Direct3D 9, and Direct3D 11. Its heightfield/SDF split, float-based terrain data, Surface Nets/Dual Contouring options, triplanar shading, scattering, and glTF export remain useful. The proposed backend matrix is modernised rather than copied verbatim.
 
+## 1.1 Clean-room baseline
+
+The supplied research document explicitly defines this blueprint as a clean-room architecture because the legacy third-party EarthSculptor source code and undocumented file formats are not available. Continue on that basis: implement from public standards and independently written code; do not copy proprietary code, assets, or undocumented behaviours. Do not promise compatibility with legacy project files unless a public format specification or lawful test corpus is obtained.
+
 ## 2. Separate product repositories
 
 ### Native repository: dvs-studio/earth
