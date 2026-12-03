@@ -1,0 +1,121 @@
+name: Windows x64 build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.cpp"
+      - "**/*.c"
+      - "**/*.h"
+      - "**/*.hpp"
+      - "**/*.hlsl"
+      - "**/*.rc"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.cpp"
+      - "**/*.c"
+      - "**/*.h"
+      - "**/*.hpp"
+      - "**/*.hlsl"
+      - "**/*.rc"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Configure, build, test, and package (x64)
+    runs-on: windows-2022
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Detect native CMake project
+        id: project
+        shell: pwsh
+        run: |
+          if (Test-Path "CMakeLists.txt") {
+            "has_cmake=true" >> $env:GITHUB_OUTPUT
+            Write-Host "CMake project detected. Native build steps will run."
+          }
+          else {
+            "has_cmake=false" >> $env:GITHUB_OUTPUT
+            Write-Host "No root CMakeLists.txt exists yet."
+            Write-Host "This repository is currently documentation-first; no binary will be produced."
+          }
+
+      - name: Report source scaffold is not present
+        if: steps.project.outputs.has_cmake != 'true'
+        shell: pwsh
+        run: |
+          Write-Host "Documentation-only validation completed."
+          Write-Host "Add the native CMake application scaffold to enable the Windows build."
+
+      - name: Configure x64 Release
+        if: steps.project.outputs.has_cmake == 'true'
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build Release
+        if: steps.project.outputs.has_cmake == 'true'
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Run tests
+        if: steps.project.outputs.has_cmake == 'true'
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage install package
+        if: steps.project.outputs.has_cmake == 'true'
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE "staging"
+          if (Test-Path $stage) {
+            Remove-Item $stage -Recurse -Force
+          }
+          cmake --install build --config Release --prefix $stage
+          if (-not (Test-Path $stage)) {
+            throw "CMake install did not create the staging directory."
+          }
+          $items = Get-ChildItem $stage -Force
+          if ($items.Count -eq 0) {
+            throw "The install staging directory is empty. Add CMake install rules for the application and runtime assets."
+          }
+
+      - name: Create portable ZIP
+        if: steps.project.outputs.has_cmake == 'true'
+        shell: pwsh
+        run: |
+          $package = "Earth-Sculptor-Windows-x64.zip"
+          Compress-Archive -Path "staging\*" -DestinationPath $package -CompressionLevel Optimal -Force
+          if (-not (Test-Path $package)) {
+            throw "Package archive was not created."
+          }
+
+      - name: Upload Windows artifact
+        if: steps.project.outputs.has_cmake == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: Earth-Sculptor-Windows-x64-${{ github.sha }}
+          path: Earth-Sculptor-Windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

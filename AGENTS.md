@@ -1,0 +1,82 @@
+# Agent instructions — Earth Sculptor
+
+## Mandatory reading
+
+Before implementing or changing anything, read this file and the relevant project documents in full:
+
+1. README.md
+2. docs/PROJECT_BRIEF.md
+3. docs/DECISIONS.md
+4. docs/ARCHITECTURE.md
+5. docs/FEATURE_ROADMAP.md
+6. The focused specification for the subsystem being changed
+7. The relevant skill under .agents/skills/
+
+When a task crosses several systems, read every affected specification. Do not assume that an old conversation summary overrides current repository documents.
+
+## Product boundaries
+
+- Earth Sculptor is a focused terrain-authoring application, not a general-purpose game engine.
+- This repository is the planning, shared-contract, native Windows build, and agent-guidance home.
+- Browser application source belongs in a separately maintained web-client repository. Do not place browser application source here unless the owner explicitly changes this boundary.
+- Keep the native and browser clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
+- Preserve offline-first local authoring. Do not make login, a remote service, or a network connection mandatory for core editing.
+
+## Truth and status discipline
+
+Use these labels consistently:
+
+- **Proposed:** a design recommendation that has not been accepted.
+- **Accepted:** an owner-approved decision.
+- **Prototype:** a working experiment that is not yet a production guarantee.
+- **Implemented:** present in source and verified by tests or reproducible manual checks.
+- **Deferred:** deliberately postponed.
+- **Rejected:** considered and not selected; retain the reason.
+
+A document is not proof that a feature exists. Do not claim a build succeeded without running it. Do not claim browser, GPU, or device compatibility without testing the relevant environment.
+
+## Engineering rules
+
+1. Inspect the current repository and recent commits before editing.
+2. Verify current API and dependency behaviour against official documentation and source repositories. For fast-moving libraries, record the date checked and avoid unpinned floating dependencies in release builds.
+3. Keep the editable terrain document independent of the renderer. A GPU resource is a cache or execution target, not the only copy of user work.
+4. Give terrain algorithms a deterministic CPU reference implementation and tests before relying on backend-specific shader implementations.
+5. Keep browser WebGPU, browser WebGL 2, and native Direct3D 11 capabilities behind explicit backend interfaces. Do not assume identical GPU features.
+6. Treat GPU allocations, chunk residency, and background jobs as budgeted resources. Cancellation and device-loss recovery are required behaviours.
+7. Make edits undoable, serialisable, and replayable. Use explicit edit commands rather than hidden mutations.
+8. Avoid large one-shot changes. Implement and verify small vertical slices.
+9. Preserve existing work. Never delete user data, assets, project files, or decisions merely to simplify the implementation.
+10. Do not add a dependency until its purpose, licence, maintenance, platform support, and footprint have been reviewed.
+11. Use RAII for native resources, explicit ownership for GPU handles, and checked arithmetic for file sizes and allocations.
+12. Validate all imported file sizes, dimensions, offsets, indices, compression ratios, and path names before allocating or parsing.
+
+## UI and interaction rules
+
+- Design for terrain workspaces: persistent viewport, tool shelf, layer/scene controls, contextual inspector, and status/performance feedback.
+- Keep the main viewport visually dominant. Panels may dock, collapse, resize, and remember their layout.
+- Distinguish destructive operations and provide preview, undo, and clear feedback.
+- Use consistent names for tools, commands, and their confirmation messages.
+- Support mouse, keyboard, pen pressure where available, and touch in the browser client.
+- Provide keyboard navigation, visible focus, scalable text, sufficient contrast, and status text that is not communicated by colour alone.
+- Do not use generic dashboard cards as a substitute for a coherent creative application interface.
+
+## Verification gates
+
+For every code change, report:
+
+- Files changed and the reason.
+- Build command and actual result.
+- Tests run and actual result.
+- Any warnings or unsupported environments.
+- Whether documentation, format versions, or shared contracts changed.
+
+For renderer or algorithm work, compare at least one deterministic test fixture between the CPU reference and the target backend. For UI work, review screenshots at narrow, medium, and wide sizes and test keyboard and pointer interaction.
+
+## Repository workflow
+
+- Keep commits focused and descriptive.
+- Keep README and relevant documents current after architectural decisions.
+- Record material architectural decisions in docs/DECISIONS.md.
+- Add or update tests when fixing a defect.
+- Update the handover when a new AI engine or development session needs context.
+- Do not invent branches, repositories, issue numbers, API capabilities, or test results.

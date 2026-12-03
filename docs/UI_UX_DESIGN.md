@@ -1,0 +1,89 @@
+# Earth Sculptor — UI and visual design direction
+
+**Status:** Proposed design brief for native and browser clients
+
+## 1. Design objective
+
+The UI should feel like a dedicated 3D creative application: a large, calm viewport surrounded by practical tools, layers, inspectors, and scene controls. It should not look like a generic SaaS dashboard, a game HUD, or a collection of unrelated floating cards.
+
+The terrain is the main visual content. Panels exist to make editing understandable and efficient.
+
+## 2. Workspace layout
+
+Proposed desktop arrangement:
+
+    TOP: application menu | project name/save state | workspace switcher | search/help
+    LEFT: tool shelf / scene hierarchy / terrain layers
+    CENTER: large 3D viewport with contextual overlay controls
+    RIGHT: active tool settings / material inspector / object properties
+    BOTTOM: timeline or operation history / asset tray / diagnostics
+
+The layout should support docking, resizing, collapsing, tabbing, saved workspace layouts, and panel reset. Keep the viewport central and avoid squashing every control into the upper-left corner.
+
+## 3. Context-sensitive tool shelf
+
+The top or side shelf changes with the active workspace:
+
+- Terrain: raise, lower, flatten, smooth, terrace, noise, stamp, sample.
+- Materials: paint, erase, fill, mask, sample, projection.
+- Volumetric: add, subtract, smooth volume, remesh, boundary selection.
+- Paths: draw, edit spline, width, profile, bank, bridge guide.
+- Scatter: paint density, erase, select, distribute, randomise seed.
+- Export: select region, LOD preview, material bake, output format.
+
+Do not change the location of core viewport navigation or undo/redo between workspaces.
+
+## 4. Inspector behaviour
+
+The right inspector should show only settings relevant to the selected tool, object, layer, or material. Common controls need consistent labels, units, keyboard entry, slider precision, reset behaviour, and tooltip explanations.
+
+A brush inspector should expose at least radius, strength, falloff, spacing, target mode, and pressure handling where supported. Advanced controls can be collapsed but should not be hidden behind unclear icons.
+
+## 5. Visual identity proposal
+
+Use a restrained geological/technical identity:
+
+- Neutral dark or neutral light canvas themes with readable high-contrast text.
+- A small accent palette inspired by contour maps, mineral strata, survey markers, and material swatches.
+- Reserve strong colours for tool modes, warnings, selection, and data visualisation.
+- Use typography with clear numeric legibility for coordinates, sample counts, and parameters.
+- Let terrain shading and material previews provide most of the colour.
+- Use consistent icon metaphors; pair unfamiliar tools with labels or tooltips.
+
+Do not lock exact colours or fonts before an initial visual prototype. The palette must be tested for contrast and colour-vision accessibility.
+
+## 6. Interaction and feedback
+
+- Keep Undo and Redo immediately accessible.
+- Show a clear brush cursor, radius, hit surface, and active mask.
+- Distinguish preview from committed edits.
+- Provide progress and cancellation for erosion, remeshing, imports, and exports.
+- Surface GPU backend, frame time, tile residency, and memory usage in a diagnostics view rather than permanently cluttering the viewport.
+- Use predictable keyboard shortcuts with a searchable shortcut map.
+- Make destructive layer merges and project conversions explicit and undoable where possible.
+- Avoid hidden hover-only actions on tablet layouts.
+
+## 7. Accessibility and responsive layout
+
+- Keyboard navigation and visible focus indicators.
+- Text scaling and high-contrast option.
+- Tool state indicated by label/icon as well as colour.
+- Accessible names and descriptions for controls.
+- Minimum target sizes suitable for touch.
+- Responsive tablet mode and a deliberately simplified phone mode for browser viewing/basic edits.
+- Test at 320, 768, 1024, 1440, and ultrawide widths.
+- Honour reduced-motion preferences.
+
+## 8. AI design workflow
+
+Before writing UI code, the design agent should:
+
+1. Read this brief and identify the active user workflow.
+2. Produce a compact design-token proposal: palette, typography, spacing, panel proportions, and interaction rules.
+3. Sketch the workspace hierarchy and important responsive states.
+4. Build a working interface with real content, not placeholder dashboards.
+5. Test keyboard focus, pointer/touch behaviour, panel resizing, empty states, loading, error, and success states.
+6. Capture screenshots at relevant sizes and critique against the brief.
+7. Remove unnecessary decoration and generic component repetition.
+
+Recommended reusable skill references are listed in docs/RESEARCH_AND_REFERENCES.md. Treat external skills as examples to adapt, not as a replacement for this project’s design brief.

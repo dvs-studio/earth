@@ -1,0 +1,162 @@
+# Earth Sculptor — technical architecture
+
+**Status:** Proposed architecture requiring prototype validation  
+**Scope:** Native Windows application plus a separately maintained browser client
+
+## 1. Executive direction
+
+Keep one logical terrain document and multiple rendering/execution backends.
+
+- **Native client:** C++20, CMake, Win32 windowing, Direct3D 11 as the first native graphics backend.
+- **Browser client:** separate repository, TypeScript, Vite, React for application UI, and a persistent Three.js rendering subsystem. Prefer WebGPU; retain WebGL 2 as a compatibility path.
+- **Shared semantics:** document schema, coordinate conventions, brush command definitions, material model, chunk layout, and conformance fixtures.
+- **Legacy D3D9:** not in the initial target matrix. Do not spend early engineering effort on Shader Model 3.0 limitations, half-pixel shader patching, and old driver workarounds.
+
+The initial uploaded specification describes WebGL 2, Direct3D 9, and Direct3D 11. Its heightfield/SDF split, float-based terrain data, Surface Nets/Dual Contouring options, triplanar shading, scattering, and glTF export remain useful. The proposed backend matrix is modernised rather than copied verbatim.
+
+## 2. Separate product repositories
+
+### Native repository: dvs-studio/earth
+
+Contains the native desktop application source, CMake build, Windows packaging, common document and command definitions, and authoritative engineering documentation.
+
+### Browser repository
+
+The browser implementation must live in a different repository, provisionally referred to as the Earth web client. The actual repository name and creation have not yet been confirmed. Keep its package manager, bundler, browser deployment, service worker, and browser-specific UI code outside this repository.
+
+### Contract ownership
+
+The project format and command semantics must be specified here first, then implemented and tested by each client. If shared code is later extracted into a third repository, do so only after stable interfaces exist; avoid premature multi-repository dependency chains.
+
+## 3. Logical terrain document
+
+The renderer must not own the definition of user work. The application model should expose a document containing:
+
+- World metadata: units, origin, vertical scale, coordinate convention, and project version.
+- Heightfield tiles: scalar elevation samples and per-tile resolution metadata.
+- Terrain edit layers or a committed command history.
+- Material definitions and weight maps.
+- Optional volumetric SDF chunks.
+- Spline features: roads, rivers, shorelines, retaining walls, and bridge guides.
+- Scatter layers: object collection references, masks, transforms, seeds, and density rules.
+- Scene metadata: camera bookmarks, lighting, water, and environment settings.
+- Export settings and provenance.
+
+The logical document is authoritative. GPU textures, vertex buffers, mesh caches, derived normals, LODs, and acceleration structures are disposable caches that can be regenerated.
+
+### Canonical numeric policy
+
+- Use IEEE-754 float32 for stored height samples initially; use double precision for world-space origin and large-world coordinate calculations.
+- Use integer grid coordinates plus a documented transform to avoid cumulative floating-point drift.
+- Define all units explicitly. The default proposal is metres, with Y-up world space.
+- Reject NaN and infinity on import and at command boundaries.
+- Define clamping, overflow, and quantisation behaviour in tests.
+
+## 4. Chunked heightfield model
+
+Start with a tile of 128 × 128 terrain cells (129 × 129 corner samples), with a one-sample or larger read halo for operations requiring neighbouring data. Treat shared borders deterministically so adjacent tiles produce identical edge values.
+
+Tile size is a prototype constant, not a permanent API. Benchmark 64, 128, and 256 cell tiles using representative machines and large test terrains. A larger tile reduces scheduling overhead but increases edit latency and memory residency.
+
+Each tile should track:
+
+- Integer tile coordinate and sample spacing.
+- Resident data state: unloaded, loading, CPU resident, GPU resident, dirty, or evictable.
+- Dirty rectangles and revision number.
+- Neighbour availability and border revision.
+- Bounding box and conservative min/max height.
+- Derived mesh and normal cache revisions.
+- Compression and checksum metadata.
+
+Use a bounded tile cache with a priority queue. Prioritise the visible area, active brush neighbourhood, and immediate neighbours. Avoid loading the entire world into GPU memory.
+
+## 5. Renderer and execution layers
+
+Create interfaces rather than making the document call graphics APIs directly.
+
+Suggested conceptual interfaces:
+
+- TerrainDocument: persistent logical model.
+- EditCommand: deterministic operation and inverse/undo data.
+- TerrainScheduler: tile loading, generation, dirty tracking, cancellation.
+- TerrainMesher: converts terrain fields into chunk geometry.
+- MaterialSystem: maps surface weights and world-space textures.
+- RenderBackend: GPU resources, rendering, picking, and capability reporting.
+- ProjectSerializer: validated read/write of project data.
+- ExportPipeline: mesh generation and delivery format conversion.
+
+### Browser: WebGPU
+
+WebGPU is the preferred high-throughput web backend because compute pipelines and storage resources are suited to terrain updates, normals, erosion kernels, and mesh processing. Use WGSL, feature detection, and resource-limit checks. Do not infer a feature from browser brand or version alone.
+
+### Browser: WebGL 2 fallback
+
+WebGL 2 is a deliberate compatibility path. It has no general compute stage; emulate local GPU image processing with framebuffer passes where supported, or move edits to Web Workers/CPU reference code. Check EXT_color_buffer_float before using floating-point textures as render targets. Treat linear filtering of floating-point data as a separately probed capability. Exact data reads should use integer texel reads where possible.
+
+If float render targets are unavailable, editing must remain functional through CPU/worker updates and partial texture uploads. A reduced visual quality tier is preferable to a crash.
+
+### Native: Direct3D 11
+
+Use a minimum required feature level selected by prototype testing, with graceful device creation and capability negotiation. D3D11 compute shaders can accelerate brush and simulation workloads; tessellation is optional, not a required rendering architecture. Probe format support and use a ping-pong or structured-buffer fallback if a typed UAV capability is absent.
+
+Do not require hull/domain shaders for basic terrain display. A chunk mesh renderer with consistent boundary rules is easier to share with the browser fallback and easier to test.
+
+### Shader strategy
+
+Do not assume one source shader can be mechanically translated into every backend without semantic differences. Start with:
+
+- HLSL for native D3D11.
+- WGSL for WebGPU.
+- GLSL ES 3.00 only for WebGL 2 fallback paths where required.
+
+Keep formulas and buffer layouts in a shared shader contract. Maintain CPU reference implementations and cross-backend golden fixtures for brush output, normal generation, and material weights. Evaluate shader transpilation only after a narrow prototype proves that it reduces maintenance rather than adding fragile build steps.
+
+## 6. Editing and GPU synchronisation
+
+An edit is a deterministic command in document coordinates. The command identifies the target layer or data channel, tool type, parameters, and sampled stroke path.
+
+A practical first implementation:
+
+1. Capture pointer/pen samples in world and terrain-grid coordinates.
+2. Preview the stroke with a bounded GPU operation where supported.
+3. Commit a deterministic command to the document model.
+4. Record the affected tile rectangles and compact before/after deltas or replay metadata.
+5. Update CPU data and mark corresponding GPU resources dirty.
+6. Rebuild only affected normals, meshes, bounds, masks, and export caches.
+7. Push the operation onto the undo history.
+
+The CPU reference path must produce deterministic results. GPU previews can be accelerated, but saving and undo must never depend on an untracked GPU-only mutation.
+
+## 7. Geometry and LOD
+
+For heightfields, use chunk meshes with a quadtree or clipmap-style LOD strategy. Compare both using the target camera and expected world sizes. Prevent cracks with one documented method: shared edge-resolution rules and transition index patterns, geomorphing, or skirts as a temporary fallback. Never let neighbouring chunks independently choose incompatible edge sampling.
+
+For volumetric chunks, begin with fixed-resolution Surface Nets. Introduce Dual Contouring only when preserving sharp cliffs, cut planes, or architectural features becomes a demonstrated requirement. Adaptive octree transitions and crack stitching are a later milestone.
+
+## 8. Materials and surface shading
+
+Use world-space triplanar sampling for terrain materials so cliffs and volumetric surfaces do not require hand-authored UVs. Blend material layers through normalised weight maps. For each texel, weights should be finite, non-negative, and normalised to a sum of one within a documented tolerance.
+
+A baseline triplanar normal approach should use Whiteout blending with correct axis orientation. Reoriented Normal Mapping may be tested later for higher fidelity, but benchmark it and compare with reference images before adopting.
+
+Keep material data separate from the renderer. Texture paging, virtual texturing, texture arrays, and UDIM-like approaches are future implementation options, not initial requirements.
+
+## 9. Async work and thread ownership
+
+- Main/UI thread: input, window events, editor state, and presentation.
+- Worker pool: tile IO, compression, procedural generation, CPU meshing, erosion, and export preparation.
+- GPU submission thread or controlled backend queue: device/context operations.
+- Browser workers: CPU terrain jobs; use transferable ArrayBuffers by default. SharedArrayBuffer requires cross-origin isolation and must be an optional enhancement.
+
+Every background job needs a cancellation token, a generation/revision identifier, and a bounded memory budget. Discard stale results when a tile has changed since the job began. On device loss, rebuild GPU caches from document data.
+
+## 10. Capability tiers
+
+Define capability tiers from queried runtime limits, not device marketing names.
+
+- **Basic:** CPU edits, low-resolution chunks, basic materials, static lighting.
+- **Standard:** GPU brush acceleration, higher terrain resolution, shadows, texture blending, moderate scatter.
+- **Advanced:** compute erosion, high-density materials, volumetric sculpting, larger LOD budgets.
+- **Diagnostic:** exposes format support, resource limits, backend selection, tile residency, and performance counters.
+
+Users must be able to lower quality manually. Do not silently reduce terrain data precision or overwrite project settings to match a lower tier.
