@@ -51,3 +51,9 @@ The browser application is to be built in its own repository. This repository ho
 
 **Status:** Proposed.  
 Use a viewport-first creative-application workspace with dockable panels, context-sensitive tools, an inspector, scene/layer management, clear status, and touch-aware browser layout.
+
+
+## D-011 — Clean-room implementation
+
+**Status:** Accepted as a development constraint.  
+Implement Earth Sculptor independently from public standards and independently written code. Do not copy proprietary source, assets, or undocumented file behaviours from the legacy third-party application. Do not claim old project-file compatibility without a documented, lawful specification and tests.
