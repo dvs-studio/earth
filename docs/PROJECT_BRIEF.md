@@ -1,4 +1,4 @@
-# Earth Sculptor — product brief
+# Landscaper 3D — product brief
 
 **Status:** Proposed product definition  
 **Repository:** dvs-studio/earth  
@@ -6,7 +6,7 @@
 
 ## 1. Product definition
 
-Earth Sculptor is a terrain and environment authoring tool. Its primary job is to let an artist build a landscape from a blank field, sculpt its shape, create material regions, add roads and structural features, populate it with vegetation and props, and export usable 3D assets.
+Landscaper 3D is a terrain and environment authoring tool. Its primary job is to let an artist build a landscape from a blank field, sculpt its shape, create material regions, add roads and structural features, populate it with vegetation and props, and export usable 3D assets.
 
 It should be useful for concept environments, game and simulation assets, architectural context, visualisation, and general 3D scene creation. These are target use cases, not implemented product capabilities.
 
@@ -94,7 +94,7 @@ Panels should adapt to the active workspace without hiding the scene hierarchy, 
 
 ## 6. Scope boundaries
 
-Earth Sculptor is not initially expected to be a full GIS package, CAD modeller, game engine, node-based general-purpose compositor, vegetation growth simulator, or replacement for Blender. Interoperability is preferred over recreating every downstream modelling feature.
+Landscaper 3D is not initially expected to be a full GIS package, CAD modeller, game engine, node-based general-purpose compositor, vegetation growth simulator, or replacement for Blender. Interoperability is preferred over recreating every downstream modelling feature.
 
 Do not introduce a complex plugin ecosystem before the document format, edit commands, and core workspace are stable.
 
