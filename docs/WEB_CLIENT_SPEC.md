@@ -1,4 +1,4 @@
-# Earth Sculptor — separate browser client specification
+# Landscaper 3D — separate browser client specification
 
 **Status:** Proposed architecture  
 **Repository boundary:** Browser source is to be developed in its own GitHub repository.
