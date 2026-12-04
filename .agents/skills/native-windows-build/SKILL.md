@@ -1,6 +1,6 @@
 ---
 name: native-windows-build
-description: Use when creating or debugging Earth Sculptor's native Windows application, C++20 code, CMake targets, MSVC builds, Direct3D 11 resources, shader compilation, Windows packaging, or GitHub Actions workflows.
+description: Use when creating or debugging Landscaper 3D's native Windows application, C++20 code, CMake targets, MSVC builds, Direct3D 11 resources, shader compilation, Windows packaging, or GitHub Actions workflows.
 ---
 
 # Native Windows build skill
