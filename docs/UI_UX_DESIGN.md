@@ -1,4 +1,4 @@
-# Earth Sculptor — UI and visual design direction
+# Landscaper 3D — UI and visual design direction
 
 **Status:** Proposed design brief for native and browser clients
 
