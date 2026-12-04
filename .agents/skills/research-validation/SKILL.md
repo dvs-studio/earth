@@ -1,6 +1,6 @@
 ---
 name: research-validation
-description: Use when researching or validating terrain algorithms, graphics APIs, browser compatibility, C++ libraries, formats, GitHub Actions, UI design skills, or other external dependencies for Earth Sculptor.
+description: Use when researching or validating terrain algorithms, graphics APIs, browser compatibility, C++ libraries, formats, GitHub Actions, UI design skills, or other external dependencies for Landscaper 3D.
 ---
 
 # Research validation skill
