@@ -1,9 +1,9 @@
 ---
-name: earth-sculptor
-description: Use when planning, reviewing, or implementing any part of Earth Sculptor. Loads the project ideology, repository boundaries, mandatory context, status language, and routing to the terrain, UI, native build, browser client, and research skills.
+name: landscaper-3d
+description: Use when planning, reviewing, or implementing any part of Landscaper 3D. Loads the project ideology, repository boundaries, mandatory context, status language, and routing to the terrain, UI, native build, browser client, and research skills.
 ---
 
-# Earth Sculptor project skill
+# Landscaper 3D project skill
 
 1. Read AGENTS.md and docs/CONVERSATION_HANDOVER.md.
 2. Read docs/DECISIONS.md before changing architecture.
