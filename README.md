@@ -1,6 +1,6 @@
-# Earth Sculptor
+# Landscaper 3D
 
-**Earth Sculptor** is a proposed cross-platform terrain-authoring application for building, sculpting, texturing, populating, and exporting large natural and designed environments.
+**Landscaper 3D** is a proposed cross-platform terrain-authoring application for building, sculpting, texturing, populating, and exporting large natural and designed environments.
 
 The project is intended to grow beyond a conventional heightmap editor. Its central idea is to combine a fast two-dimensional elevation-field workflow with optional three-dimensional volumetric terrain, while keeping one coherent editing experience and a portable project format.
 
