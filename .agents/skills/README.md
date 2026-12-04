@@ -4,7 +4,7 @@ These skills use the Agent Skills directory convention: one folder per capabilit
 
 ## Included project skills
 
-- earth-sculptor — short project router and mandatory context.
+- landscaper-3d — short project router and mandatory context.
 - terrain-engine — terrain representation, sculpting, meshing, LOD, and simulation.
 - terrain-ui — creative-tool workspace design and interaction.
 - native-windows-build — C++20, CMake, MSVC, Direct3D 11, and GitHub Actions.
