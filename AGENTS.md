@@ -1,4 +1,4 @@
-# Agent instructions — Earth Sculptor
+# Agent instructions — Landscaper 3D
 
 ## Mandatory reading
 
@@ -16,7 +16,7 @@ When a task crosses several systems, read every affected specification. Do not a
 
 ## Product boundaries
 
-- Earth Sculptor is a focused terrain-authoring application, not a general-purpose game engine.
+- Landscaper 3D is a focused terrain-authoring application, not a general-purpose game engine.
 - This repository is the planning, shared-contract, native Windows build, and agent-guidance home.
 - Browser application source belongs in a separately maintained web-client repository. Do not place browser application source here unless the owner explicitly changes this boundary.
 - Keep the native and browser clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
