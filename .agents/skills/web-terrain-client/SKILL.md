@@ -1,6 +1,6 @@
 ---
 name: web-terrain-client
-description: Use when creating or modifying the separate Earth Sculptor browser application, WebGPU or WebGL 2 terrain rendering, WGSL, Three.js integration, browser workers, local project storage, mobile input, or web deployment.
+description: Use when creating or modifying the separate Landscaper 3D browser application, WebGPU or WebGL 2 terrain rendering, WGSL, Three.js integration, browser workers, local project storage, mobile input, or web deployment.
 ---
 
 # Browser terrain client skill
