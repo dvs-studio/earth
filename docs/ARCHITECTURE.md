@@ -1,4 +1,4 @@
-# Earth Sculptor — technical architecture
+# Landscaper 3D — technical architecture
 
 **Status:** Proposed architecture requiring prototype validation  
 **Scope:** Native Windows application plus a separately maintained browser client
