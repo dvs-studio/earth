@@ -1,11 +1,11 @@
-# Earth Sculptor — technical briefing
+# Landscaper 3D — technical briefing
 
 **Prepared:** 2026-12-03  
-**Basis:** Uploaded Earth Sculptor Technical Architecture and Development Specification, current repository inspection, and external technical references listed in docs/RESEARCH_AND_REFERENCES.md.
+**Basis:** Uploaded Landscaper 3D Technical Architecture and Development Specification, current repository inspection, and external technical references listed in docs/RESEARCH_AND_REFERENCES.md.
 
 ## Product in one sentence
 
-Earth Sculptor should be a terrain-authoring application that combines fast heightfield sculpting with optional volumetric terrain, material painting, spline-based environment features, asset scattering, and portable scene export.
+Landscaper 3D should be a terrain-authoring application that combines fast heightfield sculpting with optional volumetric terrain, material painting, spline-based environment features, asset scattering, and portable scene export.
 
 ## What the supplied research already contributes
 
