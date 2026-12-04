@@ -1,6 +1,6 @@
 ---
 name: terrain-ui
-description: Use when designing or implementing Earth Sculptor's native or browser interface, including workspace layout, docking, tool shelves, inspectors, brush controls, responsive panels, touch input, accessibility, visual systems, and UX reviews.
+description: Use when designing or implementing Landscaper 3D's native or browser interface, including workspace layout, docking, tool shelves, inspectors, brush controls, responsive panels, touch input, accessibility, visual systems, and UX reviews.
 ---
 
 # Terrain authoring UI skill
