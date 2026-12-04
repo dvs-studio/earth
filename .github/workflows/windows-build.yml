@@ -104,7 +104,7 @@ jobs:
         if: steps.project.outputs.has_cmake == 'true'
         shell: pwsh
         run: |
-          $package = "Earth-Sculptor-Windows-x64.zip"
+          $package = "Landscaper-3D-Windows-x64.zip"
           Compress-Archive -Path "staging\*" -DestinationPath $package -CompressionLevel Optimal -Force
           if (-not (Test-Path $package)) {
             throw "Package archive was not created."
@@ -115,7 +115,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Earth-Sculptor-Windows-x64-${{ github.sha }}
-          path: Earth-Sculptor-Windows-x64.zip
+          path: Landscaper-3D-Windows-x64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
