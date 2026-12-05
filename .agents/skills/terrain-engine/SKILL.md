@@ -41,3 +41,8 @@ Read docs/ARCHITECTURE.md, docs/ALGORITHMS.md, docs/PROJECT_FORMAT_AND_INTERCHAN
 - Treating a heightfield road as a hollow tunnel.
 
 Use docs/ALGORITHMS.md as the primary algorithm reference.
+
+
+## PBR texture mixer
+
+Read `docs/TEXTURE_LIBRARY_AND_MIXER.md`. Implement the CPU reference first, then backend shaders. Preserve map-specific blending (linear albedo, scalar roughness/AO/height, decoded and renormalised normals), mask remapping/composition, height-biased blending and deterministic world-cell randomisation. Store seeds and layer settings in the document; never randomise per frame. Add shared fixtures for CPU/browser/D3D11 parity.
