@@ -103,3 +103,34 @@ The following prototype-level additions are now present in source and still requ
 - True 16-bit grayscale PNG heightmap export with a metadata sidecar (in addition to the 8-bit preview export).
 
 Do not mark the native C++ client, WebGPU backend, advanced SDF adaptive LOD, or production-grade texture persistence complete from these browser-prototype changes.
+
+
+## Owner-directed parallel Windows and asset programme — 2026-12-05
+
+The browser prototype remains available for owner testing. Google AI Studio is directed to implement the native Windows client using `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`. The sequence is binding unless a documented blocker requires an owner decision.
+
+- [ ] Stage 0: C++20/CMake/Win32/D3D11 scaffold, CPU test harness, shared project/command fixtures, pinned UI dependency and native CI.
+- [ ] Stage 1: matching workspace, tool shelf below top bar, independent side panels, viewport/camera presets, isometric view and diagnostics.
+- [ ] Stage 2: Float32 heightfield document, core sculpt brushes, deterministic stroke sampling, undo/redo, .earth save/reopen/autosave.
+- [ ] Stage 3: shared alpha stamp/tile brush sampler, brush gallery, mask constraints, per-tool hover/focus/long-press tips and examples.
+- [ ] Stage 4: generated PBR asset packs, recursive asset manifest v2, native gallery, triplanar PBR, texture mixer and deterministic randomisation, displacement/bump preview and undoable bake.
+- [ ] Stage 5: editable spline paths, masked deterministic scatter, SDF brushes and Surface Nets parity.
+- [ ] Stage 6: 16-bit heightmap export, GLB/glTF validation, recovery, diagnostics, package and owner acceptance.
+
+### Asset-generation tasks
+- [ ] Use image model/version 2.1 to generate at least 8 seamless PBR map sets, 12 grayscale brush stamp tips, 8 seamless grayscale brush tiles and 4 grayscale height-map samples.
+- [ ] Save material packs under `public/assets/textures/<material-id>/`, stamps under `public/assets/brush-masks/`, tiles under `public/assets/brush-tiles/`, height sources under `public/assets/height-maps/`, and provenance under `public/assets/provenance/`.
+- [ ] Validate dimensions, bit depth, seamless edge/corner repetition, map alignment, grayscale meaning, duplicates and integrity. Keep existing SVG placeholders until replacements pass.
+- [ ] Upgrade `scripts/generate-asset-manifest.mjs` to recursively group PBR map packs and emit manifest v2 with stable IDs and relative paths while retaining a v1 reader during migration.
+- [ ] Package the same source assets into native `Assets/`; do not fork the library.
+
+### Texture mixer and randomisation backlog — all clients
+- [ ] CPU reference for weighted material blending, height-biased blending, mask remapping and map-specific blending.
+- [ ] HLSL and browser shader parity for triplanar albedo, RNM/whiteout normal blending, roughness, AO and height.
+- [ ] Mask sources: painted, height, slope, curvature, noise, moisture and distance-to-path.
+- [ ] Deterministic world-cell texture variation: seeded offset, rotation, scale jitter and seamless neighbour blending.
+- [ ] Per-stroke deterministic brush stamp rotation/size/spacing/opacity variation.
+- [ ] UI controls for blend mode, mask preview/remap, layer opacity, texture scale, height influence, randomisation amount and lock/randomise seed.
+- [ ] Save/reload and undo/redo tests for layer settings and seeds; shared browser/native fixtures.
+
+Do not mark these Windows and texture-mixer tasks implemented until native source, tests and a real Windows build prove them.
