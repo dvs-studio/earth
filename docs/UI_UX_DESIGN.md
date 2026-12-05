@@ -96,3 +96,14 @@ Recommended reusable skill references are listed in docs/RESEARCH_AND_REFERENCES
 ## 9. PBR and relief controls
 
 The materials workspace should offer texture assignment to the active material channel, triplanar world-scale controls, and a separate grayscale height-map slot. Height maps may be previewed as vertex displacement and bump detail; a clearly labelled bake action commits height displacement to document samples and must remain undoable. Make it explicit that a shader preview is not a committed terrain edit.
+
+
+## 10. Tool help and native/browser parity
+
+Every tool button must have a ToolDescriptor entry containing purpose, when-to-use guidance, one short example, primary controls/modifiers, relevant brush tip and undo/preview behaviour. Use delayed hover on mouse, visible keyboard-focus help, and a 500–650 ms touch long press that opens a help card without activating the tool. A visible info affordance must also open the card; do not make essential information hover-only.
+
+The same tool descriptor content and relative workspace hierarchy should be used in browser and Windows. The native UI uses a customised docking workspace; its tool shelf remains directly below the application bar, with independent left and right panel triggers, dominant viewport, contextual inspector and bottom status/history. Use matching labels, icon metaphors, parameter names, units and defaults.
+
+## 11. Texture mixer workspace
+
+Provide a simple material layer stack rather than a node graph. Show one preview per material pack and map completeness. Keep blend mode, mask source, opacity and texture scale visible; place mask remap, height influence, triplanar sharpness and randomisation settings in a collapsible advanced section. Provide live mask/material preview, solo/enable/reorder, lock seed and randomise seed. See `docs/TEXTURE_LIBRARY_AND_MIXER.md`.
