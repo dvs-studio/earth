@@ -189,3 +189,18 @@ The authoritative baked result is the edited heightfield. Shader textures and pr
 ## 10. Stroke continuity and scatter masks
 
 For repeating brush tiles, sample texture coordinates relative to a stroke's initial anchor rather than re-centering the tile at every pointer event. This prevents visible pattern resets as a stroke is segmented into many updates. Stamp masks remain centred on the closest point of the swept stroke segment. Scatter paint uses the mask as an acceptance probability; scatter erase uses the same mask as a removal probability. On pointer cancellation, close the active edit stroke and commit its accumulated undo delta exactly as on pointer release.
+
+
+## 12. Layered PBR texture mixer and deterministic variation
+
+Implement the mixer as a deterministic CPU reference before shader code. A material layer references aligned albedo, normal, roughness, height and optional AO maps; its mask, opacity, world scale, triplanar sharpness, blend mode, height influence, randomisation settings and seed are document data.
+
+For normal weighted blending, compute raw influence `q_i = max(0, opacity_i * mask_i)`, then normalise `w_i = q_i / sum(q)`. If the sum is near zero, use the base material. Blend albedo in linear light, scalar maps by weighted scalar blend, and decoded normal vectors with a documented Whiteout or RNM operation followed by renormalisation. Never average encoded normal RGB as ordinary colour.
+
+For height-biased blending, compute `h_i = sampledHeight_i * heightInfluence_i + heightBias_i`, find `h_max`, and form `q_i = opacity_i * mask_i * smoothstep(h_max - transitionWidth, h_max, h_i)`. Normalise with epsilon/fallback handling. Expose transition width, height influence and contrast.
+
+Mask values are remapped with explicit low/high bounds and contrast before composition. Sources include painted mask, brush alpha, elevation, slope, curvature, noise, moisture and distance-to-path. Composition operations include multiply, min, max, add-clamped, replace and invert. Keep mask preview visible and CPU semantics common to both clients.
+
+For anti-tiling randomisation, partition world space into texture cells; hash integer cell coordinates with a persistent per-layer seed; derive stable translation, rotation and scale jitter; sample transformed coordinates and smoothly blend neighbouring cell contributions. Randomisation must be identical across frames and deterministic after save/reload. A randomise-seed action changes the stored seed as an undoable material-setting edit. Per-stroke brush jitter uses a separate stroke seed and must replay identically on undo/redo.
+
+See `docs/TEXTURE_LIBRARY_AND_MIXER.md` for map conventions, generation requirements, asset structure, controls and fixtures.
