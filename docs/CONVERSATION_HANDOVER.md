@@ -148,3 +148,23 @@ Current integration additions:
 Verification: the asset scanner generated a 12-entry manifest; direct brush-mask checks passed for sampling, bounds, inversion, tiling and terrain filters; and the 16-bit PNG generation path produced a Pillow-decodable 129×129 16-bit grayscale image with validated sidecar metadata. TypeScript source transpilation parsed 15 TS/TSX files without syntax diagnostics. Full semantic checking and the Vite production build could not be completed locally because project dependencies were not present in the cache and package installation timed out. GitHub push: commit `e50989a6f598f9256fc34dbf00f3b25e11951eca` on `main`. The hosted `Browser prototype checks` run `47474294639` completed successfully: dependency installation, asset-index validation, TypeScript type-check, Vite production build, and artifact upload all passed.
 
 Remaining limitations for the next agent: verify hosted browser CI; visually test the PBR displacement/bump shader on terrain; test mask strokes across long and curved gestures; validate SDF mask behavior and shrub scatter; test the actual in-browser 16-bit PNG download; test undo/redo for spline point/profile edits and displacement bake; add portable persistence for external image references and brush configuration; test on phone/tablet.
+
+
+## 11. Conversation log — 2026-12-05 (Windows client, generated library and texture mixer)
+
+### Owner instruction
+The owner requested that AI Studio generate seamless material samples and black/white brush-tip stamp/tile assets using model/version 2.1, place them in the existing asset folders, and transfer the browser features developed so far into the native Windows application. The owner will test the browser while AI Studio develops Windows. The two clients must remain recognisably similar, with clean tool placement and helpful hover/long-press examples for every tool. The owner also requested a texture mixer algorithm, deterministic randomisation and dedicated agentic programming tasks/workflow.
+
+### Decisions and implementation direction
+- Browser is the current behaviour/layout reference; Windows is a separate C++20/CMake/Win32/Direct3D 11 client.
+- Native UI direction: customised Dear ImGui docking workspace, subject to pinning a reviewed revision and recording its licence. Keep the terrain/document core independent of the UI framework.
+- Common workspace: application bar, horizontal tool shelf below it, independent left/right panels, central viewport, contextual inspector and bottom status/history.
+- Every tool has a ToolDescriptor: purpose, when-to-use, short example, controls, modifiers, brush tip and undo/preview behaviour. Desktop uses delayed hover/focus help; touch uses a 500–650 ms long press that opens help without activating the tool.
+- Shared asset source remains `public/assets/`; browser fetches its generated manifest and Windows copies the same tree into `Assets/`.
+- Model/version 2.1 is the required generator. Exact model ID and generation provenance must be recorded; no silent substitution.
+- Minimum first asset batch: 8 seamless PBR map sets, 12 grayscale alpha stamp tips, 8 seamless grayscale brush tiles and 4 grayscale height maps.
+- Texture mixer is a deterministic layer stack, not a node graph: weighted and height-biased blends, mask composition, PBR map-specific blending, world-space triplanar projection, seeded anti-tiling and per-stroke brush variation.
+- Execution order and acceptance gates are in `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`; texture generation/mixing in `docs/TEXTURE_LIBRARY_AND_MIXER.md`; parity in `docs/CLIENT_PARITY_MATRIX.md`.
+
+### Status
+This update changes documentation and agent instructions only. It does not generate image assets, implement the texture mixer, or create native C++ source. Browser CI passed in run `47474294639`. Native development and generated 2.1 assets remain pending AI Studio execution.
