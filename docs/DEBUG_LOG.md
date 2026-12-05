@@ -1,0 +1,36 @@
+# Landscaper 3D — shared development and troubleshooting log
+
+**Purpose:** One chronological record for reproducible defects across browser and native Windows clients. Do not create a separate Markdown file for each bug.
+
+## Logging format
+
+For each issue, append one entry with:
+- Date and client/build/commit.
+- Affected subsystem and files.
+- Exact reproduction steps and expected versus actual behaviour.
+- Relevant log/error text, stripped of secrets and personal paths.
+- Root cause (or clearly marked unknown).
+- Fix and changed files.
+- Tests/build commands and actual results.
+- Remaining risk and parity-matrix update.
+
+Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parity fixtures and commits.
+
+## AI Studio development protocol
+
+1. Read `AGENTS.md` and `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` before changing native code.
+2. Keep the current stage buildable; do not combine unrelated fixes.
+3. Add a minimal deterministic reproduction before changing an algorithm.
+4. Fix the root cause, not just the visible symptom.
+5. Run the smallest relevant test, then full CMake/CTest and packaging checks.
+6. Record evidence here and update `docs/IMPLEMENTATION_STATUS.md` and `docs/CLIENT_PARITY_MATRIX.md`.
+7. If a failure cannot be reproduced, record the environment and logs; do not claim it fixed.
+
+## Entries
+
+### DBG-0001 — Initial handoff log
+
+- Date: 2026-12-05
+- Client: Shared project planning
+- Status: No native runtime defect logged yet.
+- Context: Browser integration is present and hosted TypeScript/Vite CI passed in run `47474294639`. Native C++ source, generated model-2.1 assets and the texture mixer are pending AI Studio implementation.
