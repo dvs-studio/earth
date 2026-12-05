@@ -57,4 +57,19 @@ Static hosting is not assumed to provide directory listing. Run `npm run assets:
 ## GitHub integration record
 
 - Commit: [`e50989a6f598f9256fc34dbf00f3b25e11951eca`](https://github.com/dvs-studio/earth/commit/e50989a6f598f9256fc34dbf00f3b25e11951eca)
-- Browser validation: [GitHub Actions run 47474294639](https://github.com/dvs-studio/earth/actions/runs/47474294639) was queued when recorded. Its final conclusion must be checked before considering the Vite build verified.
+- Browser validation: [GitHub Actions run 47474294639](https://github.com/dvs-studio/earth/actions/runs/47474294639) completed successfully: dependency install, asset-index validation, TypeScript type-check, Vite production build and artifact upload passed.
+
+
+## 2026-12-05 — Windows parity and asset-generation plan
+
+**Status:** Planning and agent handoff only. No native Windows source or generated 2.1 texture pack has been created by this documentation update.
+
+- The browser prototype remains the reference client; its hosted TypeScript check, asset-index validation, Vite build and artifact upload passed in run `47474294639`.
+- Google AI Studio is assigned the native C++20/Win32/Direct3D 11 implementation using `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` as its execution authority.
+- The selected native UI direction is a customised Dear ImGui docking workspace, subject to pinning a reviewed revision and recording its licence.
+- The native application must reproduce the browser's workspace hierarchy and current tool semantics, then follow the Stage 0–6 implementation order.
+- Image model/version 2.1 generation is pending: minimum 8 PBR map sets, 12 alpha brush stamps, 8 seamless brush tiles and 4 height maps. Outputs and provenance are not yet present.
+- The texture mixer is a design contract only. CPU reference, HLSL/browser shaders, seeded randomisation, manifest v2 and material persistence remain to be implemented.
+- The same `public/assets/` tree is the source for browser and Windows; Windows packaging copies it to `Assets/`.
+
+Next owner-facing acceptance: owner tests the browser prototype; AI Studio independently scaffolds and develops Windows; both update `docs/CLIENT_PARITY_MATRIX.md` as evidence accumulates.
