@@ -26,6 +26,10 @@ Read docs/UI_UX_DESIGN.md, docs/PROJECT_BRIEF.md, and AGENTS.md.
 13. Present texture assets in a fetch-indexed gallery with loading, empty, and error feedback.
 14. Make the PBR surface/height texture controls explain the difference between live shader preview and baked editable displacement.
 15. Capture screenshots, critique against the brief, and revise visual mismatches.
+16. Maintain a ToolDescriptor registry for every tool; each entry explains purpose, use case, a concrete example, controls/modifiers, brush tip and undo/preview behaviour.
+17. Show help on delayed mouse hover and keyboard focus; on touch use a 500–650 ms long press that opens help without activating the tool. Provide a visible info affordance too.
+18. Keep browser and native workspace hierarchy, labels, relative controller placement, icon meanings and control defaults aligned.
+19. Use a material layer stack with clear blend/mask/randomisation controls; do not introduce a node graph before the layer workflow is proven.
 
 ## Avoid
 
