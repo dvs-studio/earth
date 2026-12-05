@@ -23,7 +23,7 @@ The current deliverables are organised as follows:
 - **Future native Windows client:** C++20/CMake/Direct3D 11 implementation, to be added as a distinct runtime target when its scaffold is ready.
 - **Shared contracts:** document formats, terrain semantics, edit-command behaviour, material definitions, export expectations, and test fixtures keep the browser prototype aligned with the future native client.
 
-The repository contains an active browser prototype under `src/`, built with React, TypeScript, and Three.js. The native C++20/CMake project is not present yet, so the Windows workflow remains guarded until native source is introduced. The owner explicitly directed that the browser prototype remain in this repository for the current development stage (see D-012).
+The repository contains an active browser prototype under `src/`, built with React, TypeScript, and Three.js. The native C++20/CMake project is still not scaffolded; Google AI Studio has an ordered implementation plan in `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`. The browser remains the behaviour and visual reference while the native Windows runtime is developed as a separate target in this repository (D-012).
 
 ## Architecture direction
 
@@ -39,7 +39,7 @@ The uploaded research specification proposes:
 
 The updated engineering direction retains those ideas but treats **WebGPU as the preferred browser GPU path when available, WebGL 2 as a compatibility renderer, and Direct3D 11 as the first native Windows renderer**. Direct3D 9 is not a target for the initial product. Renderer capabilities must be detected at runtime, rather than assumed.
 
-See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Status
 
@@ -50,9 +50,13 @@ See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/
 | Feature roadmap | Initial proposal |
 | Native Windows source | Not started |
 | Browser client source | Prototype is present in this repository |
-| Browser CI workflow | Added; awaits hosted TypeScript/Vite verification |
+| Browser CI workflow | TypeScript, asset-index validation and Vite production build passed in run 47474294639 |
 | Native Windows CI | Prepared; waits for CMake source scaffold |
 | Agent skills and project instructions | Established and updated alongside prototype work |
+
+## AI Studio native development
+
+Google AI Studio should follow [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md) as its execution authority. The browser prototype is the reference for behaviour and layout; shared asset, project and command semantics are defined in the texture-mixer and client-parity documents. Native source is not implemented yet.
 
 ## Start here
 
