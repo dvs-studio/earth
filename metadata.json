@@ -1,0 +1,5 @@
+{
+  "name": "Landscaper 3D",
+  "description": "Terrain and volumetric environment authoring studio for heightfield sculpting, SDF caves, material painting, scatter, and GLB export.",
+  "requestFramePermissions": []
+}

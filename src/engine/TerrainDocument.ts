@@ -1,0 +1,1300 @@
+import { fbm2D, mulberry32, ridgedFbm2D } from './noise';
+import {
+  BrushSettings,
+  ChunkMetadata,
+  EnvironmentSettings,
+  FalloffCurve,
+  HistoryDelta,
+  MaterialChannel,
+  Point3,
+  ProjectManifestV1,
+  ScatterInstance,
+  ScatterRuleSettings,
+  SplinePath,
+  TerrainPreset,
+  TerrainTool,
+  VolumetricTool,
+} from './types';
+
+export const GRID_SIZE = 129; // 128x128 cells -> 129x129 corner samples
+export const TILE_CELLS = 32; // 4x4 tiles of 32x32 cells each
+export const TILES_PER_SIDE = 4;
+export const WORLD_SIZE = 128; // metres
+export const CELL_SIZE = WORLD_SIZE / (GRID_SIZE - 1); // 1.0 m
+export const HALF_WORLD = WORLD_SIZE / 2;
+
+export const SDF_DIMS: readonly [number, number, number] = [49, 29, 49];
+export const SDF_VOXEL_SIZE = 1.0;
+export const SDF_ORIGIN: readonly [number, number, number] = [-24, -4, -24];
+
+function evaluateFalloff(u: number, curve: FalloffCurve): number {
+  const t = Math.max(0, Math.min(1, u));
+  switch (curve) {
+    case 'linear':
+      return 1 - t;
+    case 'sharp':
+      return Math.pow(1 - t, 2.2);
+    case 'plateau':
+      return t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55;
+    case 'smoothstep':
+    default:
+      return 1 - t * t * (3 - 2 * t);
+  }
+}
+
+function distToSegment2D(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-8) {
+    return Math.hypot(px - ax, pz - az);
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  const cx = ax + t * dx;
+  const cz = az + t * dz;
+  return Math.hypot(px - cx, pz - cz);
+}
+
+function float32ToBase64(arr: Float32Array): string {
+  const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToFloat32(b64: string, expectedLength: number): Float32Array {
+  const binary = atob(b64);
+  if (binary.length !== expectedLength * 4) {
+    throw new Error(`Invalid binary payload length: expected ${expectedLength * 4}, got ${binary.length}`);
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const out = new Float32Array(bytes.buffer);
+  for (let i = 0; i < out.length; i++) {
+    if (!Number.isFinite(out[i])) {
+      throw new Error('Rejected NaN/Infinity sample in imported project payload');
+    }
+  }
+  return out;
+}
+
+export class TerrainDocument {
+  public projectUuid: string;
+  public projectName: string;
+  public createdAt: string;
+  public modifiedAt: string;
+  public heights: Float32Array;
+  public weights: Float32Array; // 4 floats per vertex: [grass, rock, sand, snow]
+  public sdf: Float32Array;
+  public paths: SplinePath[] = [];
+  public scatter: ScatterInstance[] = [];
+  public environment: EnvironmentSettings = {
+    waterEnabled: true,
+    waterLevel: 1.5,
+    sunAzimuth: 42,
+    sunElevation: 38,
+    fogDensity: 0.0038,
+    exposure: 1.08,
+    qualityTier: 'standard',
+  };
+  public chunks: ChunkMetadata[] = [];
+  public undoStack: HistoryDelta[] = [];
+  public redoStack: HistoryDelta[] = [];
+  public isDirtySave = false;
+
+  constructor(initialPreset: TerrainPreset = 'alpine') {
+    this.projectUuid =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `earth-${Date.now()}`;
+    this.projectName = 'Alpine Basin';
+    const now = new Date().toISOString();
+    this.createdAt = now;
+    this.modifiedAt = now;
+
+    this.heights = new Float32Array(GRID_SIZE * GRID_SIZE);
+    this.weights = new Float32Array(GRID_SIZE * GRID_SIZE * 4);
+    this.sdf = new Float32Array(SDF_DIMS[0] * SDF_DIMS[1] * SDF_DIMS[2]);
+    this.sdf.fill(10);
+
+    for (let tz = 0; tz < TILES_PER_SIDE; tz++) {
+      for (let tx = 0; tx < TILES_PER_SIDE; tx++) {
+        this.chunks.push({
+          id: tz * TILES_PER_SIDE + tx,
+          tileX: tx,
+          tileZ: tz,
+          revision: 1,
+          dirty: true,
+          minY: 0,
+          maxY: 0,
+        });
+      }
+    }
+
+    this.generatePresetInternal(initialPreset);
+    this.seedInitialScatter();
+    this.recomputeAllChunkBounds();
+    this.isDirtySave = false;
+  }
+
+  public gridToWorldX(gx: number): number {
+    return gx * CELL_SIZE - HALF_WORLD;
+  }
+
+  public gridToWorldZ(gz: number): number {
+    return gz * CELL_SIZE - HALF_WORLD;
+  }
+
+  public worldToGridX(wx: number): number {
+    return (wx + HALF_WORLD) / CELL_SIZE;
+  }
+
+  public worldToGridZ(wz: number): number {
+    return (wz + HALF_WORLD) / CELL_SIZE;
+  }
+
+  public getHeight(gx: number, gz: number): number {
+    const cx = Math.max(0, Math.min(GRID_SIZE - 1, gx));
+    const cz = Math.max(0, Math.min(GRID_SIZE - 1, gz));
+    return this.heights[cz * GRID_SIZE + cx];
+  }
+
+  public sampleHeightBilinear(wx: number, wz: number): number {
+    const fx = Math.max(0, Math.min(GRID_SIZE - 1.0001, this.worldToGridX(wx)));
+    const fz = Math.max(0, Math.min(GRID_SIZE - 1.0001, this.worldToGridZ(wz)));
+    const ix = Math.floor(fx);
+    const iz = Math.floor(fz);
+    const tx = fx - ix;
+    const tz = fz - iz;
+    const h00 = this.heights[iz * GRID_SIZE + ix];
+    const h10 = this.heights[iz * GRID_SIZE + ix + 1];
+    const h01 = this.heights[(iz + 1) * GRID_SIZE + ix];
+    const h11 = this.heights[(iz + 1) * GRID_SIZE + ix + 1];
+    const hx0 = h00 + (h10 - h00) * tx;
+    const hx1 = h01 + (h11 - h01) * tx;
+    return hx0 + (hx1 - hx0) * tz;
+  }
+
+  public sampleSlope(gx: number, gz: number): number {
+    const xm = Math.max(0, gx - 1);
+    const xp = Math.min(GRID_SIZE - 1, gx + 1);
+    const zm = Math.max(0, gz - 1);
+    const zp = Math.min(GRID_SIZE - 1, gz + 1);
+    const dx = (this.heights[gz * GRID_SIZE + xp] - this.heights[gz * GRID_SIZE + xm]) / ((xp - xm) * CELL_SIZE);
+    const dz = (this.heights[zp * GRID_SIZE + gx] - this.heights[zm * GRID_SIZE + gx]) / ((zp - zm) * CELL_SIZE);
+    return Math.hypot(dx, dz);
+  }
+
+  public sampleNormal(gx: number, gz: number): [number, number, number] {
+    const xm = Math.max(0, gx - 1);
+    const xp = Math.min(GRID_SIZE - 1, gx + 1);
+    const zm = Math.max(0, gz - 1);
+    const zp = Math.min(GRID_SIZE - 1, gz + 1);
+    const dx = (this.heights[gz * GRID_SIZE + xp] - this.heights[gz * GRID_SIZE + xm]) / ((xp - xm) * CELL_SIZE);
+    const dz = (this.heights[zp * GRID_SIZE + gx] - this.heights[zm * GRID_SIZE + gx]) / ((zp - zm) * CELL_SIZE);
+    const len = Math.hypot(-dx, 1, -dz) || 1;
+    return [-dx / len, 1 / len, -dz / len];
+  }
+
+  public computeAutoBiomeWeightsForRegion(minGx = 0, maxGx = GRID_SIZE - 1, minGz = 0, maxGz = GRID_SIZE - 1): void {
+    const water = this.environment.waterLevel;
+    for (let gz = minGz; gz <= maxGz; gz++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const i = gz * GRID_SIZE + gx;
+        const h = this.heights[i];
+        const slope = this.sampleSlope(gx, gz);
+        const wIdx = i * 4;
+
+        // Sand near/under water
+        const beachFactor = Math.max(0, 1 - Math.abs(h - water) / 2.2) * (slope < 0.5 ? 1 : 0.25);
+        const submerged = h < water + 0.35 ? 0.85 : 0;
+        let sand = Math.max(beachFactor, submerged);
+
+        // Rock on steep slopes
+        let rock = Math.max(0, Math.min(1, (slope - 0.34) * 2.1));
+
+        // Snow on high elevation + moderate slope
+        const snowElev = Math.max(0, Math.min(1, (h - 14.5) / 5.5));
+        let snow = snowElev * Math.max(0.15, 1 - slope * 0.85);
+
+        // Grass fills remaining gentle mid-elevation areas
+        let grass = Math.max(0, 1 - Math.max(rock, sand * 0.9, snow * 0.95));
+
+        const sum = grass + rock + sand + snow;
+        if (sum < 1e-6) {
+          grass = 1;
+          rock = 0;
+          sand = 0;
+          snow = 0;
+        } else {
+          grass /= sum;
+          rock /= sum;
+          sand /= sum;
+          snow /= sum;
+        }
+
+        this.weights[wIdx] = grass;
+        this.weights[wIdx + 1] = rock;
+        this.weights[wIdx + 2] = sand;
+        this.weights[wIdx + 3] = snow;
+      }
+    }
+  }
+
+  private generatePresetInternal(preset: TerrainPreset): void {
+    this.sdf.fill(10);
+    this.paths = [];
+
+    for (let gz = 0; gz < GRID_SIZE; gz++) {
+      for (let gx = 0; gx < GRID_SIZE; gx++) {
+        const wx = this.gridToWorldX(gx);
+        const wz = this.gridToWorldZ(gz);
+        const nx = wx / WORLD_SIZE;
+        const nz = wz / WORLD_SIZE;
+        let h = 0;
+
+        if (preset === 'alpine') {
+          const ridge = ridgedFbm2D(nx * 2.6 + 1.3, nz * 2.6 - 0.7, 42, 5);
+          const base = fbm2D(nx * 1.8 - 2.1, nz * 1.8 + 1.4, 99, 4);
+          const distFromCenter = Math.hypot(nx * 1.9, nz * 1.9);
+          const ring = Math.max(0, Math.min(1, (distFromCenter - 0.15) * 1.15));
+          const valleyCarve = Math.exp(-Math.pow((wx + wz * 0.45) / 18, 2)) * 4.2;
+          h = ridge * 17.5 * (0.45 + 0.55 * ring) + base * 5.0 - valleyCarve + 2.2;
+        } else if (preset === 'canyon') {
+          const raw = fbm2D(nx * 2.4 + 0.5, nz * 2.4 - 0.8, 128, 5) * 0.5 + 0.5;
+          const terraced = Math.floor(raw * 6) / 6 + ((raw * 6) % 1) * 0.25;
+          const riverChannel = Math.exp(-Math.pow((wx - Math.sin(wz * 0.06) * 16) / 10, 2));
+          h = terraced * 20.0 - riverChannel * 11.5 + 1.5;
+        } else if (preset === 'archipelago') {
+          const r = Math.hypot(nx * 2.1, nz * 2.1);
+          const islandMask = Math.max(0, 1 - r * r * 1.05);
+          const n = fbm2D(nx * 3.1 + 3.2, nz * 3.1 - 1.9, 777, 5) * 0.5 + 0.5;
+          h = islandMask * (n * 16.5 + 1.5) - (1 - islandMask) * 3.2;
+        } else if (preset === 'rolling') {
+          const hills = fbm2D(nx * 2.0 + 0.4, nz * 2.0 + 0.9, 314, 4);
+          const detail = fbm2D(nx * 5.2, nz * 5.2, 512, 3);
+          h = hills * 8.5 + detail * 1.4 + 4.0;
+        } else {
+          h = 2.0;
+        }
+
+        this.heights[gz * GRID_SIZE + gx] = Number.isFinite(h) ? h : 0;
+      }
+    }
+
+    if (preset === 'alpine') {
+      this.environment.waterLevel = 1.4;
+      this.environment.waterEnabled = true;
+    } else if (preset === 'canyon') {
+      this.environment.waterLevel = 0.2;
+      this.environment.waterEnabled = true;
+    } else if (preset === 'archipelago') {
+      this.environment.waterLevel = 1.6;
+      this.environment.waterEnabled = true;
+    } else {
+      this.environment.waterLevel = -2.0;
+      this.environment.waterEnabled = false;
+    }
+
+    this.computeAutoBiomeWeightsForRegion();
+  }
+
+  private seedInitialScatter(): void {
+    this.scatter = this.computeScatterCandidates({
+      kind: 'pine',
+      density: 0.36,
+      minSlopeDeg: 0,
+      maxSlopeDeg: 28,
+      minHeight: 2.5,
+      maxHeight: 13.5,
+      minSpacing: 3.4,
+      seed: 1024,
+    });
+    const rocks = this.computeScatterCandidates({
+      kind: 'rock',
+      density: 0.16,
+      minSlopeDeg: 14,
+      maxSlopeDeg: 52,
+      minHeight: 1.0,
+      maxHeight: 20.0,
+      minSpacing: 4.5,
+      seed: 2048,
+    });
+    this.scatter.push(...rocks);
+  }
+
+  public applyPreset(preset: TerrainPreset): number[] {
+    const beforeH = new Float32Array(this.heights);
+    const beforeW = new Float32Array(this.weights);
+    const beforeSdf = new Float32Array(this.sdf);
+    const beforePaths = structuredClone(this.paths);
+    const beforeScatter = structuredClone(this.scatter);
+
+    this.generatePresetInternal(preset);
+    if (preset === 'alpine' || preset === 'rolling' || preset === 'archipelago') {
+      this.seedInitialScatter();
+    } else {
+      this.scatter = [];
+    }
+
+    const hIdx = new Uint32Array(this.heights.length);
+    for (let i = 0; i < hIdx.length; i++) hIdx[i] = i;
+    const wIdx = new Uint32Array(this.weights.length);
+    for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
+    const sIdx = new Uint32Array(this.sdf.length);
+    for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Preset: ${preset}`,
+      timestamp: Date.now(),
+      heightIndices: hIdx,
+      beforeHeights: beforeH,
+      afterHeights: new Float32Array(this.heights),
+      weightIndices: wIdx,
+      beforeWeights: beforeW,
+      afterWeights: new Float32Array(this.weights),
+      sdfIndices: sIdx,
+      beforeSdf,
+      afterSdf: new Float32Array(this.sdf),
+      beforePaths,
+      afterPaths: structuredClone(this.paths),
+      beforeScatter,
+      afterScatter: structuredClone(this.scatter),
+    });
+
+    const allTiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(allTiles);
+    return allTiles;
+  }
+
+  public markTilesDirty(tileIds: number[]): void {
+    for (const id of tileIds) {
+      const c = this.chunks[id];
+      if (c) {
+        c.dirty = true;
+        c.revision++;
+      }
+    }
+    this.recomputeChunkBounds(tileIds);
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  public getTilesInGridBounds(minGx: number, maxGx: number, minGz: number, maxGz: number): number[] {
+    const minTx = Math.max(0, Math.floor(minGx / TILE_CELLS));
+    const maxTx = Math.min(TILES_PER_SIDE - 1, Math.floor(maxGx / TILE_CELLS));
+    const minTz = Math.max(0, Math.floor(minGz / TILE_CELLS));
+    const maxTz = Math.min(TILES_PER_SIDE - 1, Math.floor(maxGz / TILE_CELLS));
+    const ids: number[] = [];
+    for (let tz = minTz; tz <= maxTz; tz++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        ids.push(tz * TILES_PER_SIDE + tx);
+      }
+    }
+    // Also include neighbour tile if right on shared border
+    if (minGx > 0 && minGx % TILE_CELLS === 0) {
+      const prevTx = minGx / TILE_CELLS - 1;
+      for (let tz = minTz; tz <= maxTz; tz++) ids.push(tz * TILES_PER_SIDE + prevTx);
+    }
+    if (minGz > 0 && minGz % TILE_CELLS === 0) {
+      const prevTz = minGz / TILE_CELLS - 1;
+      for (let tx = minTx; tx <= maxTx; tx++) ids.push(prevTz * TILES_PER_SIDE + tx);
+    }
+    return Array.from(new Set(ids));
+  }
+
+  public recomputeAllChunkBounds(): void {
+    this.recomputeChunkBounds(this.chunks.map((c) => c.id));
+  }
+
+  public recomputeChunkBounds(tileIds: number[]): void {
+    for (const id of tileIds) {
+      const chunk = this.chunks[id];
+      if (!chunk) continue;
+      const startX = chunk.tileX * TILE_CELLS;
+      const endX = startX + TILE_CELLS;
+      const startZ = chunk.tileZ * TILE_CELLS;
+      const endZ = startZ + TILE_CELLS;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let gz = startZ; gz <= endZ; gz++) {
+        for (let gx = startX; gx <= endX; gx++) {
+          const h = this.heights[gz * GRID_SIZE + gx];
+          if (h < minY) minY = h;
+          if (h > maxY) maxY = h;
+        }
+      }
+      chunk.minY = minY;
+      chunk.maxY = maxY;
+    }
+  }
+
+  public applyHeightBrushSegment(
+    tool: Exclude<TerrainTool, 'sample'>,
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    settings: BrushSettings,
+    touchedMap?: Map<number, number>
+  ): number[] {
+    const r = Math.max(0.5, settings.radius);
+    const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
+    const maxGx = Math.min(GRID_SIZE - 1, Math.ceil(this.worldToGridX(Math.max(ax, bx) + r)));
+    const minGz = Math.max(0, Math.floor(this.worldToGridZ(Math.min(az, bz) - r)));
+    const maxGz = Math.min(GRID_SIZE - 1, Math.ceil(this.worldToGridZ(Math.max(az, bz) + r)));
+
+    // For smooth tool, read from an immutable copy of the affected neighbourhood (with 1-cell halo)
+    let readSnapshot: Float32Array | null = null;
+    if (tool === 'smooth') {
+      readSnapshot = new Float32Array(this.heights);
+    }
+
+    const strength = settings.strength;
+    let modified = false;
+
+    for (let gz = minGz; gz <= maxGz; gz++) {
+      const wz = this.gridToWorldZ(gz);
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const wx = this.gridToWorldX(gx);
+        const d = distToSegment2D(wx, wz, ax, az, bx, bz);
+        if (d > r) continue;
+        const f = evaluateFalloff(d / r, settings.falloff);
+        if (f <= 1e-4) continue;
+
+        const idx = gz * GRID_SIZE + gx;
+        const oldH = this.heights[idx];
+        if (touchedMap && !touchedMap.has(idx)) {
+          touchedMap.set(idx, oldH);
+        }
+
+        let newH = oldH;
+        if (tool === 'raise') {
+          newH = oldH + strength * f * 0.42;
+        } else if (tool === 'lower') {
+          newH = oldH - strength * f * 0.42;
+        } else if (tool === 'flatten') {
+          const alpha = Math.min(1, strength * f * 0.45);
+          newH = oldH + (settings.targetHeight - oldH) * alpha;
+        } else if (tool === 'smooth' && readSnapshot) {
+          let sum = 0;
+          let count = 0;
+          for (let oz = -1; oz <= 1; oz++) {
+            const nz = gz + oz;
+            if (nz < 0 || nz >= GRID_SIZE) continue;
+            for (let ox = -1; ox <= 1; ox++) {
+              const nx = gx + ox;
+              if (nx < 0 || nx >= GRID_SIZE) continue;
+              const w = ox === 0 && oz === 0 ? 4 : ox === 0 || oz === 0 ? 2 : 1;
+              sum += readSnapshot[nz * GRID_SIZE + nx] * w;
+              count += w;
+            }
+          }
+          const avg = sum / count;
+          const alpha = Math.min(1, strength * f * 0.65);
+          newH = oldH + (avg - oldH) * alpha;
+        } else if (tool === 'terrace') {
+          const step = Math.max(0.25, settings.terraceStep);
+          const scaled = oldH / step;
+          const floored = Math.floor(scaled);
+          const frac = scaled - floored;
+          const sharp = Math.max(0.05, Math.min(0.95, settings.terraceSharpness));
+          const smoothFrac =
+            frac < sharp
+              ? (frac / sharp) * 0.15
+              : 0.15 + ((frac - sharp) / (1 - sharp)) * 0.85;
+          const target = (floored + smoothFrac) * step;
+          newH = oldH + (target - oldH) * Math.min(1, strength * f * 0.55);
+        } else if (tool === 'noise') {
+          const n = fbm2D(
+            wx * settings.noiseScale * 0.08,
+            wz * settings.noiseScale * 0.08,
+            settings.noiseSeed,
+            4
+          );
+          newH = oldH + n * strength * f * 0.65;
+        }
+
+        const clamped = Math.max(-25, Math.min(60, newH));
+        if (Number.isFinite(clamped)) {
+          this.heights[idx] = clamped;
+          modified = true;
+        }
+      }
+    }
+
+    if (!modified) return [];
+    const tiles = this.getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public applyMaterialBrushSegment(
+    channel: MaterialChannel,
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    settings: BrushSettings,
+    touchedMap?: Map<number, number>
+  ): number[] {
+    const r = Math.max(0.5, settings.radius);
+    const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
+    const maxGx = Math.min(GRID_SIZE - 1, Math.ceil(this.worldToGridX(Math.max(ax, bx) + r)));
+    const minGz = Math.max(0, Math.floor(this.worldToGridZ(Math.min(az, bz) - r)));
+    const maxGz = Math.min(GRID_SIZE - 1, Math.ceil(this.worldToGridZ(Math.max(az, bz) + r)));
+
+    let modified = false;
+    for (let gz = minGz; gz <= maxGz; gz++) {
+      const wz = this.gridToWorldZ(gz);
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const wx = this.gridToWorldX(gx);
+        const d = distToSegment2D(wx, wz, ax, az, bx, bz);
+        if (d > r) continue;
+        const f = evaluateFalloff(d / r, settings.falloff);
+        if (f <= 1e-4) continue;
+
+        const wBase = (gz * GRID_SIZE + gx) * 4;
+        for (let c = 0; c < 4; c++) {
+          if (touchedMap && !touchedMap.has(wBase + c)) {
+            touchedMap.set(wBase + c, this.weights[wBase + c]);
+          }
+        }
+
+        const delta = Math.min(0.85, settings.strength * f * 0.35);
+        this.weights[wBase + channel] += delta;
+
+        // Normalize weights to sum to 1
+        let sum = 0;
+        for (let c = 0; c < 4; c++) {
+          this.weights[wBase + c] = Math.max(0, this.weights[wBase + c]);
+          sum += this.weights[wBase + c];
+        }
+        if (sum > 1e-6) {
+          for (let c = 0; c < 4; c++) {
+            this.weights[wBase + c] /= sum;
+          }
+        }
+        modified = true;
+      }
+    }
+
+    if (!modified) return [];
+    const tiles = this.getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public fillMaterialChannel(channel: MaterialChannel): number[] {
+    const beforeW = new Float32Array(this.weights);
+    const wIdx = new Uint32Array(this.weights.length);
+    for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
+
+    for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+      const base = i * 4;
+      this.weights[base] = channel === 0 ? 1 : 0;
+      this.weights[base + 1] = channel === 1 ? 1 : 0;
+      this.weights[base + 2] = channel === 2 ? 1 : 0;
+      this.weights[base + 3] = channel === 3 ? 1 : 0;
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Fill Material Channel ${channel + 1}`,
+      timestamp: Date.now(),
+      weightIndices: wIdx,
+      beforeWeights: beforeW,
+      afterWeights: new Float32Array(this.weights),
+    });
+
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public applyAutoBiomeCommand(): number[] {
+    const beforeW = new Float32Array(this.weights);
+    const wIdx = new Uint32Array(this.weights.length);
+    for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
+
+    this.computeAutoBiomeWeightsForRegion();
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: 'Auto-Biome Material Weights',
+      timestamp: Date.now(),
+      weightIndices: wIdx,
+      beforeWeights: beforeW,
+      afterWeights: new Float32Array(this.weights),
+    });
+
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public commitHeightStroke(label: string, touchedMap: Map<number, number>): void {
+    if (touchedMap.size === 0) return;
+    const indices = new Uint32Array(touchedMap.size);
+    const before = new Float32Array(touchedMap.size);
+    const after = new Float32Array(touchedMap.size);
+    let k = 0;
+    for (const [idx, oldVal] of touchedMap.entries()) {
+      indices[k] = idx;
+      before[k] = oldVal;
+      after[k] = this.heights[idx];
+      k++;
+    }
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      heightIndices: indices,
+      beforeHeights: before,
+      afterHeights: after,
+    });
+  }
+
+  public commitWeightStroke(label: string, touchedMap: Map<number, number>): void {
+    if (touchedMap.size === 0) return;
+    const indices = new Uint32Array(touchedMap.size);
+    const before = new Float32Array(touchedMap.size);
+    const after = new Float32Array(touchedMap.size);
+    let k = 0;
+    for (const [idx, oldVal] of touchedMap.entries()) {
+      indices[k] = idx;
+      before[k] = oldVal;
+      after[k] = this.weights[idx];
+      k++;
+    }
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      weightIndices: indices,
+      beforeWeights: before,
+      afterWeights: after,
+    });
+  }
+
+  public applyVolumetricBrush(
+    tool: VolumetricTool,
+    center: Point3,
+    radius: number,
+    strength: number,
+    touchedMap?: Map<number, number>
+  ): boolean {
+    const [nx, ny, nz] = SDF_DIMS;
+    const [ox, oy, oz] = SDF_ORIGIN;
+    const r = Math.max(1.2, radius);
+    const minX = Math.max(1, Math.floor((center.x - r - ox) / SDF_VOXEL_SIZE));
+    const maxX = Math.min(nx - 2, Math.ceil((center.x + r - ox) / SDF_VOXEL_SIZE));
+    const minY = Math.max(1, Math.floor((center.y - r - oy) / SDF_VOXEL_SIZE));
+    const maxY = Math.min(ny - 2, Math.ceil((center.y + r - oy) / SDF_VOXEL_SIZE));
+    const minZ = Math.max(1, Math.floor((center.z - r - oz) / SDF_VOXEL_SIZE));
+    const maxZ = Math.min(nz - 2, Math.ceil((center.z + r - oz) / SDF_VOXEL_SIZE));
+
+    if (minX > maxX || minY > maxY || minZ > maxZ) return false;
+
+    const readSdf = tool === 'smooth-sdf' ? new Float32Array(this.sdf) : null;
+    const idx = (x: number, y: number, z: number) => (z * ny + y) * nx + x;
+    let changed = false;
+
+    for (let z = minZ; z <= maxZ; z++) {
+      const wz = oz + z * SDF_VOXEL_SIZE;
+      for (let y = minY; y <= maxY; y++) {
+        const wy = oy + y * SDF_VOXEL_SIZE;
+        for (let x = minX; x <= maxX; x++) {
+          const wx = ox + x * SDF_VOXEL_SIZE;
+          const dist = Math.hypot(wx - center.x, wy - center.y, wz - center.z);
+          if (dist > r + 1.5) continue;
+
+          const i = idx(x, y, z);
+          const oldVal = this.sdf[i];
+          if (touchedMap && !touchedMap.has(i)) {
+            touchedMap.set(i, oldVal);
+          }
+
+          if (tool === 'add-solid') {
+            const sphereSdf = dist - r;
+            const nextVal = Math.min(oldVal, sphereSdf);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
+            changed = true;
+          } else if (tool === 'carve-void') {
+            const sphereSdf = -(dist - r);
+            const nextVal = Math.max(oldVal, sphereSdf);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
+            changed = true;
+          } else if (tool === 'smooth-sdf' && readSdf) {
+            const avg =
+              (readSdf[idx(x - 1, y, z)] +
+                readSdf[idx(x + 1, y, z)] +
+                readSdf[idx(x, y - 1, z)] +
+                readSdf[idx(x, y + 1, z)] +
+                readSdf[idx(x, y, z - 1)] +
+                readSdf[idx(x, y, z + 1)] +
+                readSdf[i] * 2) /
+              8;
+            const f = evaluateFalloff(dist / r, 'smoothstep');
+            this.sdf[i] = oldVal + (avg - oldVal) * Math.min(1, strength * f * 0.65);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      this.modifiedAt = new Date().toISOString();
+      this.isDirtySave = true;
+    }
+    return changed;
+  }
+
+  public seedVolumetricArch(): void {
+    const beforeSdf = new Float32Array(this.sdf);
+    const sIdx = new Uint32Array(this.sdf.length);
+    for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
+
+    const baseH = this.sampleHeightBilinear(0, 0);
+    const [nx, ny, nz] = SDF_DIMS;
+    const [ox, oy, oz] = SDF_ORIGIN;
+    const idx = (x: number, y: number, z: number) => (z * ny + y) * nx + x;
+
+    // Build an organic stone arch spanning x:[-11, 11] with a passable tunnel under it
+    for (let z = 1; z < nz - 1; z++) {
+      const wz = oz + z * SDF_VOXEL_SIZE;
+      for (let y = 1; y < ny - 1; y++) {
+        const wy = oy + y * SDF_VOXEL_SIZE;
+        for (let x = 1; x < nx - 1; x++) {
+          const wx = ox + x * SDF_VOXEL_SIZE;
+          const archY = baseH + 5.5 - Math.pow(wx / 10.5, 2) * 5.2;
+          const tubeDist = Math.hypot(wy - archY, wz * 1.15) - 3.6;
+          const noise = fbm2D(wx * 0.14, wz * 0.14 + wy * 0.1, 888, 3) * 1.1;
+          const pillarCap = Math.abs(wx) - 13.5;
+          const d = Math.max(tubeDist + noise, pillarCap);
+          this.sdf[idx(x, y, z)] = Math.min(this.sdf[idx(x, y, z)], d);
+        }
+      }
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: 'Generate Volumetric Stone Arch',
+      timestamp: Date.now(),
+      sdfIndices: sIdx,
+      beforeSdf,
+      afterSdf: new Float32Array(this.sdf),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  public clearVolumetricSdf(): void {
+    const beforeSdf = new Float32Array(this.sdf);
+    const sIdx = new Uint32Array(this.sdf.length);
+    for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
+    this.sdf.fill(10);
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: 'Clear Volumetric SDF',
+      timestamp: Date.now(),
+      sdfIndices: sIdx,
+      beforeSdf,
+      afterSdf: new Float32Array(this.sdf),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  public commitSdfStroke(label: string, touchedMap: Map<number, number>): void {
+    if (touchedMap.size === 0) return;
+    const indices = new Uint32Array(touchedMap.size);
+    const before = new Float32Array(touchedMap.size);
+    const after = new Float32Array(touchedMap.size);
+    let k = 0;
+    for (const [idx, oldVal] of touchedMap.entries()) {
+      indices[k] = idx;
+      before[k] = oldVal;
+      after[k] = this.sdf[idx];
+      k++;
+    }
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      sdfIndices: indices,
+      beforeSdf: before,
+      afterSdf: after,
+    });
+  }
+
+  public runThermalErosion(iterations: number, talusAngle: number, strength: number): number[] {
+    const beforeH = new Float32Array(this.heights);
+    const hIdx = new Uint32Array(this.heights.length);
+    for (let i = 0; i < hIdx.length; i++) hIdx[i] = i;
+
+    const talus = talusAngle * CELL_SIZE;
+    const temp = new Float32Array(this.heights.length);
+    const neighbors = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+
+    for (let iter = 0; iter < iterations; iter++) {
+      temp.set(this.heights);
+      for (let gz = 1; gz < GRID_SIZE - 1; gz++) {
+        for (let gx = 1; gx < GRID_SIZE - 1; gx++) {
+          const i = gz * GRID_SIZE + gx;
+          const h = temp[i];
+          let maxDiff = 0;
+          let totalDiff = 0;
+          const diffs = [0, 0, 0, 0];
+
+          for (let n = 0; n < 4; n++) {
+            const ni = (gz + neighbors[n][1]) * GRID_SIZE + (gx + neighbors[n][0]);
+            const d = h - temp[ni];
+            if (d > talus) {
+              diffs[n] = d - talus;
+              totalDiff += diffs[n];
+              if (d > maxDiff) maxDiff = d;
+            }
+          }
+
+          if (totalDiff > 1e-5) {
+            const moveAmount = strength * 0.35 * (maxDiff - talus);
+            this.heights[i] -= moveAmount;
+            for (let n = 0; n < 4; n++) {
+              if (diffs[n] > 0) {
+                const ni = (gz + neighbors[n][1]) * GRID_SIZE + (gx + neighbors[n][0]);
+                this.heights[ni] += moveAmount * (diffs[n] / totalDiff);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Thermal Erosion (${iterations} passes)`,
+      timestamp: Date.now(),
+      heightIndices: hIdx,
+      beforeHeights: beforeH,
+      afterHeights: new Float32Array(this.heights),
+    });
+
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public runHydraulicErosion(dropletCount: number, strength: number, seed = 9001): number[] {
+    const beforeH = new Float32Array(this.heights);
+    const hIdx = new Uint32Array(this.heights.length);
+    for (let i = 0; i < hIdx.length; i++) hIdx[i] = i;
+
+    const rng = mulberry32(seed);
+    const inertia = 0.25;
+    const gravity = 4.0;
+    const sedimentCapacityFactor = 4.0;
+    const minCapacity = 0.01;
+    const erodeSpeed = 0.35 * strength;
+    const depositSpeed = 0.35 * strength;
+    const evaporateSpeed = 0.025;
+    const maxSteps = 48;
+
+    for (let d = 0; d < dropletCount; d++) {
+      let px = 2 + rng() * (GRID_SIZE - 5);
+      let pz = 2 + rng() * (GRID_SIZE - 5);
+      let dirX = 0;
+      let dirZ = 0;
+      let speed = 1;
+      let water = 1;
+      let sediment = 0;
+
+      for (let step = 0; step < maxSteps; step++) {
+        const ix = Math.floor(px);
+        const iz = Math.floor(pz);
+        if (ix < 1 || ix >= GRID_SIZE - 2 || iz < 1 || iz >= GRID_SIZE - 2) break;
+
+        const u = px - ix;
+        const v = pz - iz;
+        const i00 = iz * GRID_SIZE + ix;
+        const h00 = this.heights[i00];
+        const h10 = this.heights[i00 + 1];
+        const h01 = this.heights[i00 + GRID_SIZE];
+        const h11 = this.heights[i00 + GRID_SIZE + 1];
+
+        const gradX = (h10 - h00) * (1 - v) + (h11 - h01) * v;
+        const gradZ = (h01 - h00) * (1 - u) + (h11 - h10) * u;
+        const oldHeight =
+          h00 * (1 - u) * (1 - v) + h10 * u * (1 - v) + h01 * (1 - u) * v + h11 * u * v;
+
+        dirX = dirX * inertia - gradX * (1 - inertia);
+        dirZ = dirZ * inertia - gradZ * (1 - inertia);
+        const len = Math.hypot(dirX, dirZ);
+        if (len > 1e-6) {
+          dirX /= len;
+          dirZ /= len;
+        }
+
+        const nx = px + dirX;
+        const nz = pz + dirZ;
+        if (nx < 1 || nx >= GRID_SIZE - 2 || nz < 1 || nz >= GRID_SIZE - 2) break;
+
+        const nix = Math.floor(nx);
+        const niz = Math.floor(nz);
+        const nu = nx - nix;
+        const nv = nz - niz;
+        const ni00 = niz * GRID_SIZE + nix;
+        const newHeight =
+          this.heights[ni00] * (1 - nu) * (1 - nv) +
+          this.heights[ni00 + 1] * nu * (1 - nv) +
+          this.heights[ni00 + GRID_SIZE] * (1 - nu) * nv +
+          this.heights[ni00 + GRID_SIZE + 1] * nu * nv;
+
+        const deltaH = newHeight - oldHeight;
+        const capacity = Math.max(-deltaH * speed * water * sedimentCapacityFactor, minCapacity);
+
+        if (sediment > capacity || deltaH > 0) {
+          const amountToDeposit =
+            deltaH > 0 ? Math.min(deltaH, sediment) : (sediment - capacity) * depositSpeed;
+          sediment -= amountToDeposit;
+          this.heights[i00] += amountToDeposit * (1 - u) * (1 - v);
+          this.heights[i00 + 1] += amountToDeposit * u * (1 - v);
+          this.heights[i00 + GRID_SIZE] += amountToDeposit * (1 - u) * v;
+          this.heights[i00 + GRID_SIZE + 1] += amountToDeposit * u * v;
+        } else {
+          const amountToErode = Math.min((capacity - sediment) * erodeSpeed, -deltaH);
+          sediment += amountToErode;
+          this.heights[i00] -= amountToErode * (1 - u) * (1 - v);
+          this.heights[i00 + 1] -= amountToErode * u * (1 - v);
+          this.heights[i00 + GRID_SIZE] -= amountToErode * (1 - u) * v;
+          this.heights[i00 + GRID_SIZE + 1] -= amountToErode * u * v;
+        }
+
+        speed = Math.sqrt(Math.max(0.05, speed * speed + Math.max(-deltaH, 0) * gravity));
+        water *= 1 - evaporateSpeed;
+        px = nx;
+        pz = nz;
+      }
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Hydraulic Erosion (${dropletCount} droplets)`,
+      timestamp: Date.now(),
+      heightIndices: hIdx,
+      beforeHeights: beforeH,
+      afterHeights: new Float32Array(this.heights),
+    });
+
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public bakePathsToTerrain(): number[] {
+    if (this.paths.length === 0) return [];
+
+    const beforeH = new Float32Array(this.heights);
+    const beforeW = new Float32Array(this.weights);
+    const hIdx = new Uint32Array(this.heights.length);
+    for (let i = 0; i < hIdx.length; i++) hIdx[i] = i;
+    const wIdx = new Uint32Array(this.weights.length);
+    for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
+
+    for (const path of this.paths) {
+      if (path.points.length < 2) continue;
+      const halfW = path.width * 0.5;
+      const totalReach = halfW + path.shoulderWidth;
+
+      for (let gz = 0; gz < GRID_SIZE; gz++) {
+        const wz = this.gridToWorldZ(gz);
+        for (let gx = 0; gx < GRID_SIZE; gx++) {
+          const wx = this.gridToWorldX(gx);
+          let bestDist = Infinity;
+          let targetY = 0;
+
+          for (let s = 0; s < path.points.length - 1; s++) {
+            const a = path.points[s];
+            const b = path.points[s + 1];
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const lenSq = dx * dx + dz * dz;
+            const t =
+              lenSq > 1e-6
+                ? Math.max(0, Math.min(1, ((wx - a.x) * dx + (wz - a.z) * dz) / lenSq))
+                : 0;
+            const cx = a.x + t * dx;
+            const cz = a.z + t * dz;
+            const d = Math.hypot(wx - cx, wz - cz);
+            if (d < bestDist) {
+              bestDist = d;
+              targetY = a.y + t * (b.y - a.y) + path.depthOffset;
+            }
+          }
+
+          if (bestDist <= totalReach) {
+            const idx = gz * GRID_SIZE + gx;
+            const blend =
+              bestDist <= halfW
+                ? 1
+                : 1 - evaluateFalloff(1 - (bestDist - halfW) / Math.max(0.1, path.shoulderWidth), 'smoothstep');
+            const factor = bestDist <= halfW ? 1 : 1 - ((bestDist - halfW) / Math.max(0.1, path.shoulderWidth));
+            const smoothFactor = factor * factor * (3 - 2 * factor);
+            const alpha = bestDist <= halfW ? 1 : smoothFactor;
+
+            this.heights[idx] = this.heights[idx] + (targetY - this.heights[idx]) * alpha;
+
+            // Paint road rock/gravel or river sand bed
+            const wBase = idx * 4;
+            const matChannel = path.kind === 'river' ? 2 : 1;
+            const paintStrength = Math.min(1, (bestDist <= halfW ? 0.92 : blend * 0.45));
+            for (let c = 0; c < 4; c++) {
+              this.weights[wBase + c] *= 1 - paintStrength;
+            }
+            this.weights[wBase + matChannel] += paintStrength;
+          }
+        }
+      }
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: 'Bake Paths to Terrain',
+      timestamp: Date.now(),
+      heightIndices: hIdx,
+      beforeHeights: beforeH,
+      afterHeights: new Float32Array(this.heights),
+      weightIndices: wIdx,
+      beforeWeights: beforeW,
+      afterWeights: new Float32Array(this.weights),
+    });
+
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public computeScatterCandidates(rules: ScatterRuleSettings): ScatterInstance[] {
+    const rng = mulberry32(rules.seed);
+    const out: ScatterInstance[] = [];
+    const targetAttempts = Math.round(rules.density * 380);
+    const minDistSq = rules.minSpacing * rules.minSpacing;
+
+    for (let i = 0; i < targetAttempts; i++) {
+      const wx = (rng() * 2 - 1) * (HALF_WORLD - 4);
+      const wz = (rng() * 2 - 1) * (HALF_WORLD - 4);
+      const gx = Math.round(this.worldToGridX(wx));
+      const gz = Math.round(this.worldToGridZ(wz));
+      const y = this.sampleHeightBilinear(wx, wz);
+
+      if (this.environment.waterEnabled && y < this.environment.waterLevel + 0.45) continue;
+      if (y < rules.minHeight || y > rules.maxHeight) continue;
+
+      const slopeRad = Math.atan(this.sampleSlope(gx, gz));
+      const slopeDeg = (slopeRad * 180) / Math.PI;
+      if (slopeDeg < rules.minSlopeDeg || slopeDeg > rules.maxSlopeDeg) continue;
+
+      let tooClose = false;
+      for (let j = 0; j < out.length; j++) {
+        const dx = out[j].x - wx;
+        const dz = out[j].z - wz;
+        if (dx * dx + dz * dz < minDistSq) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      out.push({
+        id: `${rules.kind}-${rules.seed}-${i}`,
+        kind: rules.kind,
+        x: wx,
+        y,
+        z: wz,
+        scale: 0.78 + rng() * 0.55,
+        yaw: rng() * Math.PI * 2,
+        tint: 0.85 + rng() * 0.3,
+      });
+    }
+    return out;
+  }
+
+  public applyAutoScatter(rules: ScatterRuleSettings, replaceExisting: boolean): void {
+    const beforeScatter = structuredClone(this.scatter);
+    const next = this.computeScatterCandidates(rules);
+    if (replaceExisting) {
+      this.scatter = [
+        ...this.scatter.filter((s) => s.kind !== rules.kind),
+        ...next,
+      ];
+    } else {
+      this.scatter = [...this.scatter, ...next];
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Auto-Scatter ${rules.kind}`,
+      timestamp: Date.now(),
+      beforeScatter,
+      afterScatter: structuredClone(this.scatter),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  public pushCommand(cmd: HistoryDelta): void {
+    this.undoStack.push(cmd);
+    if (this.undoStack.length > 50) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+  }
+
+  public undo(): { label: string; affectedTiles: number[] } | null {
+    const cmd = this.undoStack.pop();
+    if (!cmd) return null;
+
+    if (cmd.heightIndices && cmd.beforeHeights) {
+      for (let i = 0; i < cmd.heightIndices.length; i++) {
+        this.heights[cmd.heightIndices[i]] = cmd.beforeHeights[i];
+      }
+    }
+    if (cmd.weightIndices && cmd.beforeWeights) {
+      for (let i = 0; i < cmd.weightIndices.length; i++) {
+        this.weights[cmd.weightIndices[i]] = cmd.beforeWeights[i];
+      }
+    }
+    if (cmd.sdfIndices && cmd.beforeSdf) {
+      for (let i = 0; i < cmd.sdfIndices.length; i++) {
+        this.sdf[cmd.sdfIndices[i]] = cmd.beforeSdf[i];
+      }
+    }
+    if (cmd.beforePaths) {
+      this.paths = structuredClone(cmd.beforePaths);
+    }
+    if (cmd.beforeScatter) {
+      this.scatter = structuredClone(cmd.beforeScatter);
+    }
+
+    this.redoStack.push(cmd);
+    const allTiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(allTiles);
+    return { label: cmd.label, affectedTiles: allTiles };
+  }
+
+  public redo(): { label: string; affectedTiles: number[] } | null {
+    const cmd = this.redoStack.pop();
+    if (!cmd) return null;
+
+    if (cmd.heightIndices && cmd.afterHeights) {
+      for (let i = 0; i < cmd.heightIndices.length; i++) {
+        this.heights[cmd.heightIndices[i]] = cmd.afterHeights[i];
+      }
+    }
+    if (cmd.weightIndices && cmd.afterWeights) {
+      for (let i = 0; i < cmd.weightIndices.length; i++) {
+        this.weights[cmd.weightIndices[i]] = cmd.afterWeights[i];
+      }
+    }
+    if (cmd.sdfIndices && cmd.afterSdf) {
+      for (let i = 0; i < cmd.sdfIndices.length; i++) {
+        this.sdf[cmd.sdfIndices[i]] = cmd.afterSdf[i];
+      }
+    }
+    if (cmd.afterPaths) {
+      this.paths = structuredClone(cmd.afterPaths);
+    }
+    if (cmd.afterScatter) {
+      this.scatter = structuredClone(cmd.afterScatter);
+    }
+
+    this.undoStack.push(cmd);
+    const allTiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(allTiles);
+    return { label: cmd.label, affectedTiles: allTiles };
+  }
+
+  public toManifest(): ProjectManifestV1 {
+    return {
+      format: 'landscaper-3d-earth',
+      version: 1,
+      projectUuid: this.projectUuid,
+      name: this.projectName,
+      createdAt: this.createdAt,
+      modifiedAt: this.modifiedAt,
+      units: 'metres',
+      axisConvention: 'y-up-right-handed',
+      gridSize: GRID_SIZE,
+      tileCells: TILE_CELLS,
+      worldSize: WORLD_SIZE,
+      cellSize: CELL_SIZE,
+      sdfDims: [SDF_DIMS[0], SDF_DIMS[1], SDF_DIMS[2]],
+      sdfOrigin: [SDF_ORIGIN[0], SDF_ORIGIN[1], SDF_ORIGIN[2]],
+      sdfVoxelSize: SDF_VOXEL_SIZE,
+      environment: structuredClone(this.environment),
+      heightsBase64: float32ToBase64(this.heights),
+      weightsBase64: float32ToBase64(this.weights),
+      sdfBase64: float32ToBase64(this.sdf),
+      paths: structuredClone(this.paths),
+      scatter: structuredClone(this.scatter),
+    };
+  }
+
+  public loadManifest(data: unknown): void {
+    if (!data || typeof data !== 'object') {
+      throw new Error('Malformed project file: expected JSON object');
+    }
+    const m = data as Partial<ProjectManifestV1>;
+    if (m.format !== 'landscaper-3d-earth' || m.version !== 1) {
+      throw new Error('Unsupported project format or version');
+    }
+    if (m.gridSize !== GRID_SIZE || m.worldSize !== WORLD_SIZE) {
+      throw new Error(`Unsupported grid dimensions: expected ${GRID_SIZE}x${GRID_SIZE}`);
+    }
+    if (!m.heightsBase64 || !m.weightsBase64 || !m.sdfBase64) {
+      throw new Error('Missing binary terrain buffers in project manifest');
+    }
+
+    const nextHeights = base64ToFloat32(m.heightsBase64, GRID_SIZE * GRID_SIZE);
+    const nextWeights = base64ToFloat32(m.weightsBase64, GRID_SIZE * GRID_SIZE * 4);
+    const nextSdf = base64ToFloat32(
+      m.sdfBase64,
+      SDF_DIMS[0] * SDF_DIMS[1] * SDF_DIMS[2]
+    );
+
+    this.projectUuid = m.projectUuid || this.projectUuid;
+    this.projectName = typeof m.name === 'string' && m.name.trim() ? m.name.slice(0, 80) : 'Imported Landscape';
+    this.createdAt = m.createdAt || this.createdAt;
+    this.modifiedAt = m.modifiedAt || new Date().toISOString();
+    this.heights.set(nextHeights);
+    this.weights.set(nextWeights);
+    this.sdf.set(nextSdf);
+    if (m.environment) {
+      this.environment = { ...this.environment, ...m.environment };
+    }
+    this.paths = Array.isArray(m.paths) ? m.paths : [];
+    this.scatter = Array.isArray(m.scatter) ? m.scatter : [];
+    this.undoStack = [];
+    this.redoStack = [];
+    this.markTilesDirty(this.chunks.map((c) => c.id));
+    this.isDirtySave = false;
+  }
+}
