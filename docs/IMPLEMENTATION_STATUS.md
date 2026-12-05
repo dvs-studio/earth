@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-05  
 **Repository:** `dvs-studio/earth`  
-**Status:** Browser application prototype; changes pushed to `main`; hosted build verification pending.
+**Status:** Browser application prototype; changes pushed to `main`; hosted TypeScript/Vite build passed.
 
 ## Archive comparison
 
@@ -42,7 +42,7 @@ Static hosting is not assumed to provide directory listing. Run `npm run assets:
 
 ## Build and verification limits
 
-`npm install --offline` could not complete because required packages were absent from the local npm cache, and a regular install timed out in this environment. TypeScript transpilation parsed all 15 TS/TSX files with zero syntax diagnostics. A global `tsc` run had no non-dependency diagnostics after filtering errors caused by missing React/Three.js packages, but this is not a full semantic type-check. The Vite build and real browser validation are not yet confirmed. Do not claim those checks passed. CI should run the normal install, build and lint commands before this integration is considered verified.
+`npm install --offline` could not complete because required packages were absent from the local npm cache, and a regular install timed out in this environment. Local TypeScript transpilation parsed all 15 TS/TSX files with zero syntax diagnostics; local dependency-backed semantic checking was unavailable. Hosted GitHub Actions run `47474294639` subsequently passed dependency installation, asset-index validation, the full TypeScript type-check, the Vite production build, and build-artifact upload. Manual interaction, mobile-device and visual shader validation remain outstanding.
 
 ## Next work
 
