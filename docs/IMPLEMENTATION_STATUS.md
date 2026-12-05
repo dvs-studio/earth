@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-05  
 **Repository:** `dvs-studio/earth`  
-**Status:** Browser application prototype; integration changes not yet build-verified.
+**Status:** Browser application prototype; changes pushed to `main`; hosted build verification pending.
 
 ## Archive comparison
 
@@ -52,3 +52,9 @@ Static hosting is not assumed to provide directory listing. Run `npm run assets:
 4. Persist portable material/height/mask asset references and relevant brush settings in a versioned project manifest.
 5. Repeat the 16-bit PNG decoder/metadata check using a real project terrain and in-browser download path.
 6. Review screenshots at phone, tablet, desktop and ultrawide dimensions; verify touch gestures on at least one touch device.
+
+
+## GitHub integration record
+
+- Commit: [`e50989a6f598f9256fc34dbf00f3b25e11951eca`](https://github.com/dvs-studio/earth/commit/e50989a6f598f9256fc34dbf00f3b25e11951eca)
+- Browser validation: [GitHub Actions run 47474294639](https://github.com/dvs-studio/earth/actions/runs/47474294639) was queued when recorded. Its final conclusion must be checked before considering the Vite build verified.
