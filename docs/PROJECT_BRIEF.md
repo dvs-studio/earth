@@ -114,3 +114,10 @@ The first meaningful prototype should demonstrate:
 - A low-capability renderer has a documented fallback rather than failing silently.
 
 These criteria should become automated or repeatable acceptance tests when implementation begins.
+
+
+## Shared browser and Windows product experience
+
+The browser prototype is the current behaviour and visual reference while the native Windows client is developed. Both clients should present the same viewport-first workspace, tool shelf placement, independent side panels, contextual inspector, tool descriptions, brush-mask and brush-tile controls, PBR material layer workflow, texture mixer, displacement preview/bake semantics, paths, scatter and volumetric tools. They may use different platform UI/rendering code, but must preserve shared project semantics, asset IDs, control names/defaults and deterministic acceptance fixtures. See `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` and `docs/CLIENT_PARITY_MATRIX.md`.
+
+The material workflow is intended to go beyond a single painted texture: it includes triplanar PBR map sets, layered mask-driven blending, height-biased mixing, and deterministic world-space texture randomisation to reduce visible repetition. This is a design/implementation target; do not mark it complete until both clients have matching tests and owner acceptance.
