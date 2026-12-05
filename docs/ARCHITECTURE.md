@@ -168,3 +168,10 @@ Define capability tiers from queried runtime limits, not device marketing names.
 - **Diagnostic:** exposes format support, resource limits, backend selection, tile residency, and performance counters.
 
 Users must be able to lower quality manually. Do not silently reduce terrain data precision or overwrite project settings to match a lower tier.
+
+
+## 11. Native/browser implementation parity
+
+The browser source is the current interaction reference. The native C++20/Win32/D3D11 client is a separate runtime target in this repository and must implement the same logical terrain document, edit-command semantics, material stack, brush influence, project persistence and export expectations. Use `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` for the fixed development order and `docs/CLIENT_PARITY_MATRIX.md` for acceptance evidence. The initial native UI direction is a customised Dear ImGui docking workspace; keep UI state separate from core terrain/document logic.
+
+The asset source of truth is `public/assets/`. The browser fetches its generated manifest; the Windows installer copies the same directory tree into `Assets/` and loads the same stable IDs and relative paths. Do not create a second hand-maintained Windows texture library.
