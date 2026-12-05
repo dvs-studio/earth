@@ -108,3 +108,10 @@ GeoTIFF/DEM import/export may be useful for real-world terrain, but requires coo
 Treat every project file as untrusted input. Validate archive entry paths, sizes, total expansion ratio, dimensions, integer overflow, checksums, codec support, manifest schema, object counts, and referenced asset paths. Reject path traversal, duplicate critical entries, malformed offsets, and excessive memory requests.
 
 Do not extract archives directly into arbitrary user paths. Do not permit absolute paths or parent-directory traversal in project references.
+
+
+## 8. PBR material stack and asset references
+
+The versioned document must preserve material layer order, stable material-pack ID, relative asset references, map roles (albedo, normal, roughness, height, optional AO), world texture scale, triplanar sharpness, opacity, mask source/remap/composition, blend mode, height influence/transition, randomisation parameters and persistent seeds. Do not serialize GPU handles or absolute filesystem paths. Asset references may resolve from the shared installed library or be embedded in the project for portability. Missing maps must produce a clear fallback/warning, not silently point to a different material.
+
+Browser and native clients must read the same generated asset manifest version. The browser fetches it; native reads the packaged file. A manifest migration path is required while moving from flat version 1 assets to grouped material-pack version 2.
