@@ -11,7 +11,7 @@
 - [ ] Define deterministic edit-command API and CPU reference tests.
 - [ ] Create a small heightfield fixture and an independent GLB validation fixture.
 - [ ] Prototype D3D11 device creation and capability reporting.
-- [ ] Decide the separate browser repository name and initial ownership boundaries.
+- [x] Record current ownership boundary: browser prototype remains in `dvs-studio/earth`; future native Windows runtime is a distinct target (D-012).
 
 **Exit gate:** native CI configures, builds, runs tests, and uploads a Windows package. No terrain renderer is required yet.
 
@@ -86,3 +86,20 @@ UI design tokens, import/export prototypes, material experiments, and browser-cl
 - General node-based game-engine systems.
 
 Do not promote a deferred item into the critical path without a clear user requirement and an implementation proposal.
+
+
+## Current browser-prototype implementation note — 2026-12-05
+
+The repository now contains a React/TypeScript/Three.js application prototype based on the 6:06 pm archive. It has a controller/document/persistence separation, chunked terrain view, Surface Nets volume meshing, independent side panels, material-weight painting, paths, scatter, autosave, and project import/export. The 6:09 pm archive was reviewed for unique UX/masking ideas; its height/slope constraint controls and isometric camera concept were incorporated without replacing the current architecture.
+
+The following prototype-level additions are now present in source and still require build/runtime acceptance tests:
+- Grayscale alpha-mask and brush-tile sampling for height, material, SDF-volume and scatter brushes.
+- Terrain height/slope selection masks.
+- Folder-indexed image gallery for brush masks, brush tiles, material textures and height maps.
+- World-space triplanar albedo texture overlay on the selected material weight channel.
+- Height-map shader preview for terrain displacement and derivative-based bump detail, plus undoable heightfield bake.
+- Horizontal tool shelf below the top bar, independent side-panel triggers, mobile camera presets including isometric, and larger touch controls.
+- Selectable spline paths with width, shoulder/bank and elevation/depth profile editing.
+- True 16-bit grayscale PNG heightmap export with a metadata sidecar (in addition to the 8-bit preview export).
+
+Do not mark the native C++ client, WebGPU backend, advanced SDF adaptive LOD, or production-grade texture persistence complete from these browser-prototype changes.

@@ -17,9 +17,10 @@ When a task crosses several systems, read every affected specification. Do not a
 ## Product boundaries
 
 - Landscaper 3D is a focused terrain-authoring application, not a general-purpose game engine.
-- This repository is the planning, shared-contract, native Windows build, and agent-guidance home.
-- Browser application source belongs in a separately maintained web-client repository. Do not place browser application source here unless the owner explicitly changes this boundary.
-- Keep the native and browser clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
+- This repository currently contains the active browser prototype plus shared contracts, agent guidance, and native Windows planning.
+- The owner has explicitly directed that the browser prototype remain in `dvs-studio/earth` during this development stage. Do not split it into another repository unless the owner asks or the boundary is explicitly revised.
+- The native Windows client remains a planned C++20/CMake/Direct3D 11 implementation; do not imply it exists because browser source is present.
+- Keep browser and future native clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
 - Preserve offline-first local authoring. Do not make login, a remote service, or a network connection mandatory for core editing.
 
 ## Truth and status discipline

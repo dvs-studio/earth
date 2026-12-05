@@ -36,6 +36,8 @@ export type TerrainPreset = 'alpine' | 'canyon' | 'archipelago' | 'rolling' | 'f
 
 export type QualityTier = 'basic' | 'standard' | 'advanced';
 
+export type BrushPatternMode = 'stamp' | 'tile';
+
 export interface BrushSettings {
   radius: number;
   strength: number;
@@ -46,6 +48,38 @@ export interface BrushSettings {
   terraceSharpness: number;
   noiseScale: number;
   noiseSeed: number;
+  /** Grayscale alpha texture used by terrain, material, volume and scatter brushes. */
+  maskEnabled: boolean;
+  maskMode: BrushPatternMode;
+  maskId: string;
+  maskName: string;
+  maskData?: Float32Array;
+  maskWidth: number;
+  maskHeight: number;
+  maskRepeat: number;
+  maskRotation: number;
+  maskInvert: boolean;
+  /** Optional height/slope constraints for terrain and material painting. */
+  terrainMaskEnabled: boolean;
+  slopeMinDeg: number;
+  slopeMaxDeg: number;
+  maskHeightMin: number;
+  maskHeightMax: number;
+  /** Preview-only triplanar surface texture. */
+  surfaceTextureUrl: string | null;
+  surfaceTextureName: string;
+  surfaceTextureEnabled: boolean;
+  textureScale: number;
+  /** Grayscale height map can drive live vertex displacement and bump detail. */
+  heightTextureUrl: string | null;
+  heightTextureName: string;
+  heightTextureData?: Float32Array;
+  heightTextureWidth: number;
+  heightTextureHeight: number;
+  heightTextureEnabled: boolean;
+  displacementEnabled: boolean;
+  displacementScale: number;
+  bumpStrength: number;
 }
 
 export interface Point3 {
@@ -64,7 +98,7 @@ export interface SplinePath {
   points: Point3[];
 }
 
-export type ScatterKind = 'pine' | 'oak' | 'rock';
+export type ScatterKind = 'pine' | 'oak' | 'shrub' | 'rock';
 
 export interface ScatterInstance {
   id: string;

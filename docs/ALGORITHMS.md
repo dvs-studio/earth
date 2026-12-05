@@ -157,3 +157,35 @@ Create a compact fixture set shared by native and browser implementations:
 - Scatter seed stability across save/load and tile streaming.
 
 Test numeric tolerance, topology, seams, and output hashes where exact determinism is expected. GPU floating-point paths may require a documented tolerance rather than bit-identical output.
+
+
+## 10. Alpha-textured brush influence
+
+Brush influence is the product of the radial falloff and an optional grayscale image sample:
+
+    influence = radialFalloff(distance / radius) * alphaMask(u, v) * terrainSelectionMask
+
+- Decode the source image to linear grayscale and multiply by its alpha channel.
+- In **stamp** mode, map the image once across the brush footprint.
+- In **tile** mode, repeat the pattern across the stroke using a stable stroke origin so neighbouring pointer samples do not restart the texture.
+- Apply rotation before sampling and support optional inversion.
+- The same alpha influence must be used by heightfield sculpting, material-weight painting, volumetric SDF brushes, scatter painting, and scatter erasing.
+- Height/slope selection limits are applicable to heightfield, material, and scatter operations. They are not silently interpreted as volumetric SDF constraints.
+- The selected mask is an editor brush setting; it must not be baked into the source terrain data as a hidden renderer-only change.
+
+Image assets are indexed from predefined folders by `scripts/generate-asset-manifest.mjs`. The browser fetches the generated `/assets/asset-manifest.json`; static hosting does not guarantee directory-listing support. `npm run dev` and `npm run build` regenerate the index.
+
+## 11. Texture-driven displacement and bump detail
+
+PBR material colour uses world-space triplanar projections, blended by absolute world-normal components. A user-selected grayscale height map can be used in two distinct ways:
+
+1. **Live displacement preview:** sample the height field in the terrain vertex shader and offset terrain vertices around the neutral midpoint (0.5). This is a GPU preview and does not modify the authoritative document samples.
+2. **Bump preview:** use local height variation to perturb shading normals. The current browser implementation is a lightweight derivative-based preview, not a full tangent-space normal-map pipeline.
+3. **Bake displacement:** sample the grayscale height map over the document grid, apply `(sample - 0.5) * scale`, clamp to the valid elevation range, and commit before/after height samples to the undo history.
+
+The authoritative baked result is the edited heightfield. Shader textures and preview settings are derived resources and must be recoverable from project asset references before they can be treated as portable project state.
+
+
+## 10. Stroke continuity and scatter masks
+
+For repeating brush tiles, sample texture coordinates relative to a stroke's initial anchor rather than re-centering the tile at every pointer event. This prevents visible pattern resets as a stroke is segmented into many updates. Stamp masks remain centred on the closest point of the swept stroke segment. Scatter paint uses the mask as an acceptance probability; scatter erase uses the same mask as a removal probability. On pointer cancellation, close the active edit stroke and commit its accumulated undo delta exactly as on pointer release.

@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "brush-masks/cloud-soft",
+      "name": "Cloud Soft",
+      "kind": "brush-mask",
+      "url": "/assets/brush-masks/cloud-soft.svg",
+      "description": "Grayscale alpha mask for shaping brush influence."
+    },
+    {
+      "id": "brush-masks/hard-round",
+      "name": "Hard Round",
+      "kind": "brush-mask",
+      "url": "/assets/brush-masks/hard-round.svg",
+      "description": "Grayscale alpha mask for shaping brush influence."
+    },
+    {
+      "id": "brush-masks/soft-round",
+      "name": "Soft Round",
+      "kind": "brush-mask",
+      "url": "/assets/brush-masks/soft-round.svg",
+      "description": "Grayscale alpha mask for shaping brush influence."
+    },
+    {
+      "id": "brush-masks/speckle",
+      "name": "Speckle",
+      "kind": "brush-mask",
+      "url": "/assets/brush-masks/speckle.svg",
+      "description": "Grayscale alpha mask for shaping brush influence."
+    },
+    {
+      "id": "brush-tiles/crackle",
+      "name": "Crackle",
+      "kind": "brush-tile",
+      "url": "/assets/brush-tiles/crackle.svg",
+      "description": "Repeating grayscale detail pattern for brush strokes."
+    },
+    {
+      "id": "brush-tiles/grass-fleck",
+      "name": "Grass Fleck",
+      "kind": "brush-tile",
+      "url": "/assets/brush-tiles/grass-fleck.svg",
+      "description": "Repeating grayscale detail pattern for brush strokes."
+    },
+    {
+      "id": "brush-tiles/rock-grain",
+      "name": "Rock Grain",
+      "kind": "brush-tile",
+      "url": "/assets/brush-tiles/rock-grain.svg",
+      "description": "Repeating grayscale detail pattern for brush strokes."
+    },
+    {
+      "id": "height-maps/ridge-height",
+      "name": "Ridge Height",
+      "kind": "height",
+      "url": "/assets/height-maps/ridge-height.svg",
+      "description": "Grayscale height source for displacement and bump preview."
+    },
+    {
+      "id": "height-maps/rolling-height",
+      "name": "Rolling Height",
+      "kind": "height",
+      "url": "/assets/height-maps/rolling-height.svg",
+      "description": "Grayscale height source for displacement and bump preview."
+    },
+    {
+      "id": "textures/alpine-rock",
+      "name": "Alpine Rock",
+      "kind": "texture",
+      "url": "/assets/textures/alpine-rock.svg",
+      "description": "Colour surface texture for triplanar material painting."
+    },
+    {
+      "id": "textures/loam-soil",
+      "name": "Loam Soil",
+      "kind": "texture",
+      "url": "/assets/textures/loam-soil.svg",
+      "description": "Colour surface texture for triplanar material painting."
+    },
+    {
+      "id": "textures/sandstone",
+      "name": "Sandstone",
+      "kind": "texture",
+      "url": "/assets/textures/sandstone.svg",
+      "description": "Colour surface texture for triplanar material painting."
+    }
+  ]
+}

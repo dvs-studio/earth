@@ -93,7 +93,7 @@ Primary mesh and scene interchange. Export terrain chunks, volumetric meshes, ma
 
 ### Heightmap
 
-Support 16-bit PNG for convenient visual interchange and a lossless raw/float format for precision workflows. Always provide sidecar or embedded metadata describing sample dimensions, spacing, scale, offset, origin, and axis convention. A heightmap image without scale metadata is ambiguous.
+Support 16-bit grayscale PNG for higher-precision interchange and a lossless raw/float format for precision workflows. The browser prototype now includes a 16-bit PNG export with a JSON metadata sidecar; the existing 8-bit preview export remains available. Always provide metadata describing sample dimensions, spacing, scale, offset, origin, elevation range, and axis convention. A heightmap image without scale metadata is ambiguous.
 
 ### Textures
 

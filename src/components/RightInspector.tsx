@@ -1,9 +1,12 @@
 import React from 'react';
+import { AssetGallery } from './AssetGallery';
+import type { LibraryAsset, LibraryAssetKind } from '../engine/assetLibrary';
 import {
   Box,
   Check,
   Download,
   Droplets,
+  Layers,
   FileJson,
   ImageDown,
   ImageUp,
@@ -31,6 +34,8 @@ interface RightInspectorProps {
   terrainTool: TerrainTool;
   brush: BrushSettings;
   onChangeBrush: (patch: Partial<BrushSettings>) => void;
+  onSelectLibraryAsset: (asset: LibraryAsset) => void;
+  onBakeDisplacement: () => void;
   erosion: ErosionSettings;
   onChangeErosion: (patch: Partial<ErosionSettings>) => void;
   onRunErosion: () => void;
@@ -38,6 +43,9 @@ interface RightInspectorProps {
   onClearVolumetric: () => void;
   volumetricTriangles: number;
   paths: SplinePath[];
+  activePathId: string | null;
+  onSelectPath: (id: string) => void;
+  onUpdatePath: (id: string, patch: Partial<SplinePath>) => void;
   onFinishPath: () => void;
   onBakePaths: () => void;
   onDeletePath: (id: string) => void;
@@ -50,6 +58,7 @@ interface RightInspectorProps {
   onChangeEnvironment: (patch: Partial<EnvironmentSettings>) => void;
   onExportGlb: (binary: boolean) => void;
   onExportHeightmap: () => void;
+  onExportHeightmap16Bit: () => void;
   onImportHeightmapClick: () => void;
   onExportProject: () => void;
   exportStatus: string | null;
@@ -89,6 +98,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   terrainTool,
   brush,
   onChangeBrush,
+  onSelectLibraryAsset,
+  onBakeDisplacement,
   erosion,
   onChangeErosion,
   onRunErosion,
@@ -96,6 +107,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onClearVolumetric,
   volumetricTriangles,
   paths,
+  activePathId,
+  onSelectPath,
+  onUpdatePath,
   onFinishPath,
   onBakePaths,
   onDeletePath,
@@ -108,10 +122,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onChangeEnvironment,
   onExportGlb,
   onExportHeightmap,
+  onExportHeightmap16Bit,
   onImportHeightmapClick,
   onExportProject,
   exportStatus,
 }) => {
+  const [galleryOpen, setGalleryOpen] = React.useState(false);
+  const [galleryKind, setGalleryKind] = React.useState<LibraryAssetKind>('brush-mask');
+  const openGallery = (kind: LibraryAssetKind) => {
+    setGalleryKind(kind);
+    setGalleryOpen(true);
+  };
+
   const showBrush =
     workspace === 'terrain' ||
     workspace === 'materials' ||
@@ -119,7 +141,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     workspace === 'scatter';
 
   return (
-    <aside className="w-64 bg-[#16191d] border-l border-[#282e36] overflow-y-auto shrink-0 z-10 p-3 space-y-5">
+    <>
+    <aside className="landscaper-inspector bg-[#16191d] border-l border-[#282e36] overflow-y-auto shrink-0 z-10 p-3 space-y-5">
       {/* Shared Brush Inspector */}
       {showBrush && (
         <section className="space-y-3">
@@ -222,6 +245,65 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 />
               </div>
             </div>
+          )}
+
+          <section className="space-y-2 pt-3 border-t border-[#282e36]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">Image-based Brush Shape</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" onClick={() => openGallery('brush-mask')}
+                className="min-h-[48px] rounded border border-[#33485e] bg-[#1b2732] px-2 text-left text-[11px] text-[#c8e8f2]">
+                <span className="block font-semibold">Alpha Mask</span>
+                <span className="block truncate text-[#8fa8b6]">{brush.maskName || 'Choose image'}</span>
+              </button>
+              <button type="button" onClick={() => openGallery('brush-tile')}
+                className="min-h-[48px] rounded border border-[#3c4654] bg-[#202630] px-2 text-left text-[11px] text-[#d4dbe4]">
+                <span className="block font-semibold">Brush Tile</span>
+                <span className="block truncate text-[#9aa3af]">{brush.maskMode === 'tile' ? brush.maskName : 'Choose pattern'}</span>
+              </button>
+            </div>
+            <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+              <span>Use alpha texture</span>
+              <input type="checkbox" checked={brush.maskEnabled} onChange={(e) => onChangeBrush({ maskEnabled: e.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+            </label>
+            {brush.maskEnabled && (
+              <>
+                <div className="grid grid-cols-2 gap-1">
+                  {(['stamp', 'tile'] as const).map((mode) => (
+                    <button key={mode} type="button" aria-pressed={brush.maskMode === mode}
+                      onClick={() => onChangeBrush({ maskMode: mode })}
+                      className={`min-h-[40px] rounded border text-xs capitalize ${brush.maskMode === mode ? 'border-[#367087] bg-[#1b303b] text-[#7dd3ec]' : 'border-[#303844] bg-[#171c22] text-[#a9b4c0]'}`}>
+                      {mode === 'stamp' ? 'Single Stamp' : 'Repeating Tile'}
+                    </button>
+                  ))}
+                </div>
+                {brush.maskMode === 'tile' && (
+                  <SliderField label="Tile Repeat" value={brush.maskRepeat} min={1} max={12} step={1} onChange={(maskRepeat) => onChangeBrush({ maskRepeat })} />
+                )}
+                <SliderField label="Mask Rotation" value={brush.maskRotation} min={-180} max={180} step={5} unit="°" onChange={(maskRotation) => onChangeBrush({ maskRotation })} />
+                <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+                  <span>Invert alpha</span>
+                  <input type="checkbox" checked={brush.maskInvert} onChange={(e) => onChangeBrush({ maskInvert: e.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                </label>
+              </>
+            )}
+          </section>
+
+          {(workspace === 'terrain' || workspace === 'materials') && (
+            <section className="space-y-2 pt-3 border-t border-[#282e36]">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">Terrain Selection Masks</div>
+              <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+                <span>Limit by slope and elevation</span>
+                <input type="checkbox" checked={brush.terrainMaskEnabled} onChange={(e) => onChangeBrush({ terrainMaskEnabled: e.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+              </label>
+              {brush.terrainMaskEnabled && (
+                <>
+                  <SliderField label="Minimum Slope" value={brush.slopeMinDeg} min={0} max={85} step={1} unit="°" onChange={(slopeMinDeg) => onChangeBrush({ slopeMinDeg })} />
+                  <SliderField label="Maximum Slope" value={brush.slopeMaxDeg} min={0} max={85} step={1} unit="°" onChange={(slopeMaxDeg) => onChangeBrush({ slopeMaxDeg })} />
+                  <SliderField label="Minimum Elevation" value={brush.maskHeightMin} min={-25} max={50} step={1} unit=" m" onChange={(maskHeightMin) => onChangeBrush({ maskHeightMin })} />
+                  <SliderField label="Maximum Elevation" value={brush.maskHeightMax} min={-25} max={60} step={1} unit=" m" onChange={(maskHeightMax) => onChangeBrush({ maskHeightMax })} />
+                </>
+              )}
+            </section>
           )}
         </section>
       )}
@@ -330,6 +412,47 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
+      {/* PBR surface, height and bump texture controls */}
+      {workspace === 'materials' && (
+        <section className="space-y-3 pt-4 border-t border-[#282e36]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+            <Layers className="w-3 h-3 text-[#34d399]" /><span>Triplanar PBR Layer</span>
+          </div>
+          <button type="button" onClick={() => openGallery('texture')}
+            className="w-full min-h-[50px] rounded border border-[#315448] bg-[#1b2b27] px-3 text-left text-xs text-[#9ce1c6]">
+            <span className="block font-semibold">Surface Texture</span>
+            <span className="block truncate text-[#91aa9f]">{brush.surfaceTextureEnabled ? brush.surfaceTextureName : 'Choose albedo texture'}</span>
+          </button>
+          <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+            <span>Apply to active material channel</span>
+            <input type="checkbox" checked={brush.surfaceTextureEnabled} onChange={(e) => onChangeBrush({ surfaceTextureEnabled: e.target.checked })} className="accent-[#34d399] w-4 h-4" />
+          </label>
+          <SliderField label="World Texture Scale" value={brush.textureScale} min={0.01} max={0.4} step={0.01} onChange={(textureScale) => onChangeBrush({ textureScale })} />
+          <div className="pt-2 border-t border-[#282e36]">
+            <button type="button" onClick={() => openGallery('height')}
+              className="w-full min-h-[50px] rounded border border-[#46506a] bg-[#222638] px-3 text-left text-xs text-[#c5c9f1]">
+              <span className="block font-semibold">Height / Displacement Map</span>
+              <span className="block truncate text-[#a1a5c3]">{brush.heightTextureEnabled ? brush.heightTextureName : 'Choose grayscale height image'}</span>
+            </button>
+            <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+              <span>Enable height detail</span>
+              <input type="checkbox" checked={brush.heightTextureEnabled} onChange={(e) => onChangeBrush({ heightTextureEnabled: e.target.checked })} className="accent-[#a5a9ed] w-4 h-4" />
+            </label>
+            <label className="flex min-h-[38px] items-center justify-between text-xs text-[#c7cdd6]">
+              <span>Displace terrain geometry</span>
+              <input type="checkbox" checked={brush.displacementEnabled} onChange={(e) => onChangeBrush({ displacementEnabled: e.target.checked })} className="accent-[#a5a9ed] w-4 h-4" />
+            </label>
+            <SliderField label="Displacement Height" value={brush.displacementScale} min={0} max={12} step={0.25} unit=" m" onChange={(displacementScale) => onChangeBrush({ displacementScale })} />
+            <SliderField label="Bump Detail" value={brush.bumpStrength} min={0} max={3} step={0.05} onChange={(bumpStrength) => onChangeBrush({ bumpStrength })} />
+            <button type="button" onClick={onBakeDisplacement} disabled={!brush.heightTextureData}
+              className="w-full min-h-[42px] mt-2 rounded border border-[#665b36] bg-[#342d1d] text-xs font-semibold text-[#f3d78b] disabled:opacity-40">
+              Bake Height into Terrain (Undoable)
+            </button>
+            <p className="text-[10px] leading-relaxed text-[#808b9a]">Live displacement and bump are shader previews. Baking commits the grayscale height map to editable terrain elevations.</p>
+          </div>
+        </section>
+      )}
+
       {/* Spline Paths Inspector */}
       {workspace === 'paths' && (
         <section className="space-y-3">
@@ -365,28 +488,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </p>
             ) : (
               paths.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between bg-[#111315] border border-[#242931] rounded px-2.5 py-2 text-xs"
-                >
-                  <div>
-                    <div className="font-medium text-[#e6e8eb]">{p.name}</div>
-                    <div className="text-[11px] text-[#7e8794] tabular-nums">
-                      {p.points.length} nodes · {p.width}m wide
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeletePath(p.id)}
-                    aria-label={`Delete ${p.name}`}
-                    className="p-1 text-[#8d96a3] hover:text-[#f43f5e] cursor-pointer"
-                  >
+                <div key={p.id} className={`flex items-center justify-between rounded border px-2.5 py-2 text-xs ${activePathId === p.id ? 'bg-[#292217] border-[#8a622c]' : 'bg-[#111315] border-[#242931]'}`}>
+                  <button type="button" onClick={() => onSelectPath(p.id)} aria-pressed={activePathId === p.id} className="min-w-0 flex-1 text-left">
+                    <span className="block truncate font-medium text-[#e6e8eb]">{p.name}</span>
+                    <span className="block text-[11px] text-[#7e8794] tabular-nums">{p.points.length} nodes · {p.width}m wide</span>
+                  </button>
+                  <button type="button" onClick={() => onDeletePath(p.id)} aria-label={`Delete ${p.name}`} className="ml-2 min-h-[40px] min-w-[40px] grid place-items-center text-[#8d96a3] hover:text-[#f43f5e]">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))
             )}
           </div>
+
+          {paths.find((path) => path.id === activePathId) && (() => {
+            const activePath = paths.find((path) => path.id === activePathId)!;
+            return (
+              <div className="space-y-3 rounded border border-[#3b3326] bg-[#1b1a17] p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#d7a85d]">Selected Path Profile</div>
+                <SliderField label="Path Width" value={activePath.width} min={1} max={24} step={0.5} unit=" m" onChange={(width) => onUpdatePath(activePath.id, { width })} />
+                <SliderField label={activePath.kind === 'river' ? 'Bank Width' : 'Shoulder Width'} value={activePath.shoulderWidth} min={0} max={18} step={0.5} unit=" m" onChange={(shoulderWidth) => onUpdatePath(activePath.id, { shoulderWidth })} />
+                <SliderField label={activePath.kind === 'river' ? 'Channel Depth' : 'Elevation Offset'} value={activePath.depthOffset} min={-8} max={4} step={0.25} unit=" m" onChange={(depthOffset) => onUpdatePath(activePath.id, { depthOffset })} />
+                <div className="text-[10px] text-[#8e969f]">Select a path to edit its profile. Continue clicking the viewport to add points to the selected path.</div>
+              </div>
+            );
+          })()}
         </section>
       )}
 
@@ -584,6 +710,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           <button
             type="button"
+            onClick={onExportHeightmap16Bit}
+            className="w-full flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
+          >
+            <ImageDown className="w-3.5 h-3.5 text-[#34d399]" />
+            <span>Export 16-bit Heightmap PNG</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onImportHeightmapClick}
             className="w-full flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
           >
@@ -608,5 +743,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
     </aside>
+    <AssetGallery
+      open={galleryOpen}
+      initialKind={galleryKind}
+      onClose={() => setGalleryOpen(false)}
+      onSelect={(asset) => {
+        onSelectLibraryAsset(asset);
+        setGalleryOpen(false);
+      }}
+    />
+    </>
   );
 };

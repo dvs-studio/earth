@@ -1,0 +1,63 @@
+name: Browser prototype checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/assets/**"
+      - "scripts/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/web-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/assets/**"
+      - "scripts/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/web-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-check:
+    name: TypeScript, asset index and Vite production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Generate and validate the local asset index
+        run: |
+          npm run assets:scan
+          node -e "const m=require('./public/assets/asset-manifest.json'); if(m.version!==1 || !Array.isArray(m.assets) || m.assets.length===0) process.exit(1); console.log('Indexed',m.assets.length,'assets')"
+      - name: Type-check
+        run: npm run lint
+      - name: Build browser prototype
+        run: npm run build
+      - name: Upload browser build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Landscaper-3D-Web-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

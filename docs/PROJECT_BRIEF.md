@@ -51,7 +51,8 @@ GLB is the convenient single-file 3D export. glTF with external buffers and text
 The interface should centre on one large perspective viewport and a consistent set of editing spaces:
 
 - **Terrain:** elevation sculpting, stamps, smoothing, flattening, terraces, noise, and terrain layers.
-- **Materials:** surface layers, texture assignment, blend masks, triplanar scale, and material preview.
+- **Materials:** surface layers, PBR texture assignment, blend masks, world-space triplanar projection, and material preview.
+- **Texture-driven relief:** grayscale height textures can preview vertex displacement and bump detail, then be baked into editable heightfield elevations.
 - **Volumetric:** add/remove solid, carve caves, sculpt cliffs, remesh, and inspect density.
 - **Paths and structures:** roads, rivers, retaining walls, bridges, archways, and spline-driven features.
 - **Scatter:** paint density, select object collections, control slope/height masks, and preview instances.
@@ -68,6 +69,8 @@ Panels should adapt to the active workspace without hiding the scene hierarchy, 
 - Heightfield generation from a flat plane, preset, or imported elevation image.
 - Raise, lower, flatten, smooth, and height-sample tools.
 - Brush size, strength, falloff, spacing, and pressure response where supported.
+- Image-based alpha masks and repeatable brush tiles shared across terrain, material, volumetric, and scatter editing.
+- Optional height/slope selection masks and a fetch-indexed local library for brush masks, tiles, surface textures, and height maps.
 - Undo/redo and reliable autosave.
 - Chunked terrain rendering, camera navigation, and quality controls.
 - Basic material layers and world-space texture mapping.

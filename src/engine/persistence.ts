@@ -72,6 +72,80 @@ export function exportProjectEarthFile(doc: TerrainDocument): void {
   triggerDownload(blob, `${slug}.earth.json`);
 }
 
+
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function pngCrc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = PNG_CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const output = new Uint8Array(12 + data.length);
+  const view = new DataView(output.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) output[4 + i] = type.charCodeAt(i);
+  output.set(data, 8);
+  view.setUint32(8 + data.length, pngCrc32(output.subarray(4, 8 + data.length)), false);
+  return output;
+}
+
+/** Export a lossless 16-bit grayscale PNG and a scale/origin metadata sidecar. */
+export async function exportHeightmap16BitPng(doc: TerrainDocument): Promise<void> {
+  const size = GRID_SIZE;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of doc.heights) { min = Math.min(min, value); max = Math.max(max, value); }
+  const range = Math.max(0.001, max - min);
+  const stride = 1 + size * 2;
+  const raw = new Uint8Array(stride * size);
+  for (let z = 0; z < size; z++) {
+    const row = z * stride;
+    raw[row] = 0;
+    for (let x = 0; x < size; x++) {
+      const normalized = Math.max(0, Math.min(1, (doc.heights[z * size + x] - min) / range));
+      const value = Math.round(normalized * 65535);
+      const offset = row + 1 + x * 2;
+      raw[offset] = value >>> 8;
+      raw[offset + 1] = value & 0xff;
+    }
+  }
+
+  if (typeof CompressionStream === 'undefined') throw new Error('16-bit PNG export requires browser CompressionStream support');
+  const stream = new CompressionStream('deflate');
+  const writer = stream.writable.getWriter();
+  await writer.write(raw);
+  await writer.close();
+  const compressed = new Uint8Array(await new Response(stream.readable).arrayBuffer());
+  const ihdr = new Uint8Array(13);
+  const header = new DataView(ihdr.buffer);
+  header.setUint32(0, size, false);
+  header.setUint32(4, size, false);
+  ihdr[8] = 16; // true 16-bit greyscale
+  ihdr[9] = 0;
+  const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const chunks = [makePngChunk('IHDR', ihdr), makePngChunk('IDAT', compressed), makePngChunk('IEND', new Uint8Array())];
+  const pngParts: BlobPart[] = [signature.buffer as ArrayBuffer, ...chunks.map((chunk) => chunk.buffer as ArrayBuffer)];
+  const png = new Blob(pngParts, { type: 'image/png' });
+  const slug = doc.projectName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'landscape';
+  triggerDownload(png, `${slug}-heightmap-16bit.png`);
+  const metadata = {
+    format: 'landscaper3d-heightmap-sidecar', version: '1.0.0', dimensions: { width: size, height: size },
+    sampleSpacingMeters: CELL_SIZE, worldSizeMeters: WORLD_SIZE, origin: [-WORLD_SIZE / 2, 0, -WORLD_SIZE / 2],
+    axisConvention: 'Y-up right-handed', bitDepth: 16, minElevationMeters: min, maxElevationMeters: max, verticalScaleMeters: range,
+  };
+  triggerDownload(new Blob([JSON.stringify(metadata, null, 2)], { type: 'application/json' }), `${slug}-heightmap-meta.json`);
+}
+
 export function exportHeightmapPng(doc: TerrainDocument): { minY: number; maxY: number } {
   let minY = Infinity;
   let maxY = -Infinity;

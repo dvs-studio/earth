@@ -55,7 +55,7 @@ jobs:
           else {
             "has_cmake=false" >> $env:GITHUB_OUTPUT
             Write-Host "No root CMakeLists.txt exists yet."
-            Write-Host "This repository is currently documentation-first; no binary will be produced."
+            Write-Host "The browser prototype is present, but the native CMake source is not yet available; no Windows binary will be produced."
           }
 
       - name: Report source scaffold is not present
@@ -114,7 +114,7 @@ jobs:
         if: steps.project.outputs.has_cmake == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: Earth-Sculptor-Windows-x64-${{ github.sha }}
+          name: Landscaper-3D-Windows-x64-${{ github.sha }}
           path: Landscaper-3D-Windows-x64.zip
           if-no-files-found: error
           compression-level: 0

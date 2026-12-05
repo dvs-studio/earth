@@ -4,7 +4,7 @@ Read AGENTS.md first. It is the controlling project instruction file.
 
 Before code work, read README.md, docs/PROJECT_BRIEF.md, docs/DECISIONS.md, docs/ARCHITECTURE.md, docs/FEATURE_ROADMAP.md, and the focused subsystem document. Activate the matching workspace skill from .agents/skills/ when available.
 
-Treat this repository as the native-project specification and Windows build home. The browser application belongs in a separate repository; do not generate browser app source here.
+This repository currently contains the active React/TypeScript/Three.js browser prototype as well as the shared project specification and agent guidance. The owner explicitly directed that browser development continue here during this stage. The native Windows C++20/CMake/Direct3D 11 client remains planned and must not be confused with the browser prototype.
 
 Preserve the one logical terrain-document model across all renderers. Do not treat GPU textures as the only saved copy of terrain. Do not mark proposals as implemented. Check official, current documentation before adopting new dependencies or APIs.
 
