@@ -38,3 +38,22 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 | Water surface readability | Partial; transparent reflective plane exists | Not visually verified | Visible wave/normal/depth response and quality-tier screenshots |
 | Memory/performance budget | Partial diagnostics/cache exist | Partial device/CPU diagnostics | GPU memory/cache metrics, profiling, adaptive scale/LOD/culling and low-spec evidence |
 | Nano Banana 2.1 asset provenance | Not verified; generation log names Gemini 4 Hydrogen | Shared asset source | Exact model ID and real generated/validated outputs |
+
+
+---
+
+## 2026-12-07 owner UI/interaction audit
+
+| Capability | Current source finding | Status |
+|---|---|---|
+| Procedural grass-card generator | Historical request exists; no complete spec or verified generator found | Pending |
+| 65% compact tool shelf | Current shelf uses standard button/icon/font sizes | Pending |
+| Double tap contextual right N-panel | No double-tap handler in shelf | Pending |
+| Left N-panel upper asset/brush + lower sample projects | Not verified in current UI | Pending |
+| Texture fill bucket | Existing channel fill only; dedicated texture bucket not verified | Pending |
+| Pixel selection for texture export | Not found in inspected export workflow | Pending |
+| 800ms two-finger Hand override | Current viewport pointer handlers do not implement it | Pending |
+| Orbit polar-axis unlock | Current OrbitControls maxPolarAngle is clamped near horizon | Pending |
+| Responsiveness-first optimisation | Basic diagnostics/cache exist; measurable interaction improvements not yet established | Pending |
+| Road/river spline | Point creation, global width/shoulder/depth, list/delete and terrain bake exist | Partial |
+| Independent path mesh generation | Bake to Mesh currently calls terrain height/material bake | Pending |
