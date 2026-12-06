@@ -88,3 +88,8 @@ For renderer or algorithm work, compare at least one deterministic test fixture 
 - Add or update tests when fixing a defect.
 - Update the handover when a new AI engine or development session needs context.
 - Do not invent branches, repositories, issue numbers, API capabilities, or test results.
+
+
+## Current owner-directed execution command
+
+Before starting the next AI Studio implementation session, read and execute `docs/AI_STUDIO_EXECUTION_COMMAND.md`. It is the current consolidated command for the two-ZIP feature reconciliation, Google Nano Banana 2.1 gallery generation, responsive floating-control collision repair, browser verification and native Windows stages. The model requirement is specifically Google Nano Banana 2.1; do not substitute another generator.
