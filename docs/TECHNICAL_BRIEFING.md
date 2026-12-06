@@ -23,7 +23,7 @@ The strongest ideas to preserve are the heightfield/SDF pairing, the shared logi
 4. **Treat GPU data as a cache.** Saving, undo/redo, and project portability must be driven by the document model and edit-command history.
 5. **Do not make D3D11 tessellation mandatory.** Chunk meshes and deterministic seam handling work across more backends. Use tessellation only as an optional optimization.
 6. **Build heightfields first.** The first vertical slice should include brush edits, undo/redo, chunk boundaries, save/load, and export before volumetric terrain is attempted.
-7. **Keep runtime boundaries explicit, not repo boundaries accidental.** The owner has directed that the active browser prototype remain in `dvs-studio/earth` for the current stage. Keep native C++/D3D11 code as a distinct runtime target and share document/command contracts.
+7. **Keep the browser implementation separate.** The current repository should not become a mixed native/web monorepo by accident.
 
 ## Feature opportunities worth planning
 
@@ -51,7 +51,7 @@ The strongest ideas to preserve are the heightfield/SDF pairing, the shared logi
 
 ## Current repository result
 
-This briefing records the initial planning stage (2026-12-03). Since then, a React/TypeScript/Three.js browser prototype has been committed under `src/` and the owner has directed that it remain in this repository. Native C++/CMake source is still absent; the Windows Actions workflow remains a source-guarded scaffold and has not produced a native Windows binary. The current browser prototype ledger is in `docs/IMPLEMENTATION_STATUS.md`.
+The repository was initially empty. A product README and a documentation/agent foundation are being added. There is no existing application source, no CMakeLists.txt, and no web-client repository confirmed in this work. The GitHub Actions workflow is therefore a scaffold with an explicit no-source guard, not a verified Windows binary build.
 
 ## Gemini conversation limitation
 

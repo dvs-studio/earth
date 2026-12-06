@@ -13,10 +13,7 @@ import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { LeftToolShelf } from './components/LeftToolShelf';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
-import { loadGrayscaleAsset } from './engine/assetLibrary';
-import type { LibraryAsset } from './engine/assetLibrary';
 import {
-  exportHeightmap16BitPng,
   exportHeightmapPng,
   exportProjectEarthFile,
   exportSceneAsGlb,
@@ -95,32 +92,6 @@ export function App() {
     terraceSharpness: 0.55,
     noiseScale: 1.2,
     noiseSeed: 42,
-    maskEnabled: false,
-    maskMode: 'stamp',
-    maskId: '',
-    maskName: 'Radial default',
-    maskWidth: 0,
-    maskHeight: 0,
-    maskRepeat: 3,
-    maskRotation: 0,
-    maskInvert: false,
-    terrainMaskEnabled: false,
-    slopeMinDeg: 0,
-    slopeMaxDeg: 80,
-    maskHeightMin: -20,
-    maskHeightMax: 60,
-    surfaceTextureUrl: null,
-    surfaceTextureName: 'None',
-    surfaceTextureEnabled: false,
-    textureScale: 0.08,
-    heightTextureUrl: null,
-    heightTextureName: 'None',
-    heightTextureWidth: 0,
-    heightTextureHeight: 0,
-    heightTextureEnabled: false,
-    displacementEnabled: false,
-    displacementScale: 3,
-    bumpStrength: 0,
   });
 
   const [erosion, setErosion] = useState<ErosionSettings>({
@@ -145,7 +116,6 @@ export function App() {
     ...doc.environment,
   }));
   const [pathsList, setPathsList] = useState<SplinePath[]>(() => [...doc.paths]);
-  const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [hoverPoint, setHoverPoint] = useState<Point3 | null>(null);
   const [hoverSlopeDeg, setHoverSlopeDeg] = useState<number | null>(null);
@@ -225,8 +195,7 @@ export function App() {
         setHoverPoint(pt);
         setHoverSlopeDeg(slope);
       },
-      onActivePathUpdated: (id) => {
-        setSelectedPathId(id);
+      onActivePathUpdated: () => {
         setPathsList([...doc.paths]);
         setIsDirtySave(true);
       },
@@ -385,7 +354,6 @@ export function App() {
   };
 
   const handleBakePaths = () => {
-    controllerRef.current?.selectActivePath(null);
     const dirty = doc.bakePathsToTerrain();
     if (dirty.length > 0) {
       controllerRef.current?.rebuildTiles(dirty);
@@ -396,33 +364,9 @@ export function App() {
     }
   };
 
-  const handleSelectPath = (id: string) => {
-    setSelectedPathId(id);
-    controllerRef.current?.selectActivePath(id);
-  };
-
-  const handleUpdatePath = (id: string, patch: Partial<SplinePath>) => {
-    controllerRef.current?.selectActivePath(id);
-    const path = doc.paths.find((item) => item.id === id);
-    if (!path) return;
-    const before = structuredClone(doc.paths);
-    Object.assign(path, patch);
-    doc.pushCommand({
-      id: `cmd-${Date.now()}`, label: 'Adjust Spline Path', timestamp: Date.now(),
-      beforePaths: before, afterPaths: structuredClone(doc.paths),
-    });
-    controllerRef.current?.rebuildPathOverlays();
-    syncAfterDocChange();
-  };
-
   const handleDeletePath = (id: string) => {
-    controllerRef.current?.selectActivePath(null);
     const before = structuredClone(doc.paths);
     doc.paths = doc.paths.filter((p) => p.id !== id);
-    if (selectedPathId === id) {
-      setSelectedPathId(null);
-      controllerRef.current?.selectActivePath(null);
-    }
     doc.pushCommand({
       id: `cmd-${Date.now()}`,
       label: 'Delete Spline Path',
@@ -519,77 +463,6 @@ export function App() {
     }
   };
 
-  const handleSelectLibraryAsset = async (asset: LibraryAsset) => {
-    try {
-      if (asset.kind === 'brush-mask' || asset.kind === 'brush-tile') {
-        const loaded = await loadGrayscaleAsset(asset.url);
-        setBrush((prev) => ({
-          ...prev,
-          maskEnabled: true,
-          maskMode: asset.kind === 'brush-tile' ? 'tile' : 'stamp',
-          maskId: asset.id,
-          maskName: asset.name,
-          maskData: loaded.data,
-          maskWidth: loaded.width,
-          maskHeight: loaded.height,
-        }));
-        setStatusBanner(`${asset.name} applied as ${asset.kind === 'brush-tile' ? 'brush tile' : 'alpha mask'}`);
-      } else if (asset.kind === 'texture') {
-        setBrush((prev) => ({
-          ...prev,
-          surfaceTextureUrl: asset.url,
-          surfaceTextureName: asset.name,
-          surfaceTextureEnabled: true,
-        }));
-        setStatusBanner(`${asset.name} assigned to the active PBR material layer`);
-      } else {
-        const loaded = await loadGrayscaleAsset(asset.url);
-        setBrush((prev) => ({
-          ...prev,
-          heightTextureUrl: asset.url,
-          heightTextureName: asset.name,
-          heightTextureData: loaded.data,
-          heightTextureWidth: loaded.width,
-          heightTextureHeight: loaded.height,
-          heightTextureEnabled: true,
-          displacementEnabled: true,
-        }));
-        setStatusBanner(`${asset.name} loaded for displacement and bump preview`);
-      }
-    } catch (error) {
-      setStatusBanner(error instanceof Error ? error.message : 'Could not load selected asset');
-    }
-  };
-
-  const handleExportHeightmap16Bit = async () => {
-    try {
-      await exportHeightmap16BitPng(doc);
-      setExportStatus('Downloaded 16-bit PNG heightmap and metadata sidecar.');
-    } catch (error) {
-      setExportStatus(error instanceof Error ? error.message : '16-bit heightmap export failed');
-    }
-  };
-
-  const handleBakeTextureDisplacement = () => {
-    if (!brush.heightTextureData || brush.heightTextureWidth < 2 || brush.heightTextureHeight < 2) {
-      setStatusBanner('Choose a height map before baking displacement');
-      return;
-    }
-    try {
-      const dirty = doc.applyHeightDisplacementMap(
-        brush.heightTextureData,
-        brush.heightTextureWidth,
-        brush.heightTextureHeight,
-        brush.displacementScale
-      );
-      controllerRef.current?.rebuildTiles(dirty);
-      syncAfterDocChange();
-      setStatusBanner(`Baked height displacement into ${dirty.length} terrain chunks · undo is available`);
-    } catch (error) {
-      setStatusBanner(error instanceof Error ? error.message : 'Displacement bake failed');
-    }
-  };
-
   const undoLabel = doc.undoStack[doc.undoStack.length - 1]?.label;
   const redoLabel = doc.redoStack[doc.redoStack.length - 1]?.label;
 
@@ -638,32 +511,31 @@ export function App() {
         onToggleDiagnostics={() => setDiagnosticsOpen((o) => !o)}
       />
 
-      {/* Context-sensitive horizontal tools shelf sits immediately below the application bar. */}
-      {leftOpen && (
-        <LeftToolShelf
-          workspace={workspace}
-          terrainTool={terrainTool}
-          onSelectTerrainTool={setTerrainTool}
-          materialTool={materialTool}
-          onSelectMaterialTool={setMaterialTool}
-          materialChannel={materialChannel}
-          onSelectMaterialChannel={setMaterialChannel}
-          volumetricTool={volumetricTool}
-          onSelectVolumetricTool={setVolumetricTool}
-          pathTool={pathTool}
-          onSelectPathTool={setPathTool}
-          scatterTool={scatterTool}
-          onSelectScatterTool={setScatterTool}
-          scatterKind={scatterKind}
-          onSelectScatterKind={setScatterKind}
-          onApplyPreset={handleApplyPreset}
-          onApplyAutoBiome={handleApplyAutoBiome}
-          onFillMaterial={handleFillMaterial}
-        />
-      )}
-
       {/* Main Studio Workspace */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        {leftOpen && (
+          <LeftToolShelf
+            workspace={workspace}
+            terrainTool={terrainTool}
+            onSelectTerrainTool={setTerrainTool}
+            materialTool={materialTool}
+            onSelectMaterialTool={setMaterialTool}
+            materialChannel={materialChannel}
+            onSelectMaterialChannel={setMaterialChannel}
+            volumetricTool={volumetricTool}
+            onSelectVolumetricTool={setVolumetricTool}
+            pathTool={pathTool}
+            onSelectPathTool={setPathTool}
+            scatterTool={scatterTool}
+            onSelectScatterTool={setScatterTool}
+            scatterKind={scatterKind}
+            onSelectScatterKind={setScatterKind}
+            onApplyPreset={handleApplyPreset}
+            onApplyAutoBiome={handleApplyAutoBiome}
+            onFillMaterial={handleFillMaterial}
+          />
+        )}
+
         {/* Dominant 3D Viewport */}
         <main className="flex-1 relative min-w-0 min-h-0 bg-[#141a21]">
           <div ref={viewportMountRef} className="w-full h-full" />
@@ -744,7 +616,6 @@ export function App() {
                   { id: 'perspective', label: '3D' },
                   { id: 'top', label: 'Top' },
                   { id: 'front', label: 'Front' },
-                  { id: 'isometric', label: 'Iso' },
                 ] as const
               ).map((cam) => (
                 <button
@@ -767,22 +638,6 @@ export function App() {
                 <Grid className="w-3.5 h-3.5" />
               </button>
             </div>
-          </div>
-
-          {/* Compact camera presets remain available on touch-sized viewports. */}
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex md:hidden items-center gap-1 z-10 rounded-lg border border-[#2a313a] bg-[#16191d]/95 p-1 shadow-xl">
-            {([
-              { id: 'perspective', label: '3D' },
-              { id: 'top', label: 'Top' },
-              { id: 'front', label: 'Front' },
-              { id: 'isometric', label: 'Iso' },
-            ] as const).map((cam) => (
-              <button key={cam.id} type="button"
-                onClick={() => controllerRef.current?.animateCameraPreset(cam.id)}
-                className="min-w-[42px] min-h-[42px] px-2 rounded text-xs text-[#c7cdd6] active:bg-[#263441]">
-                {cam.label}
-              </button>
-            ))}
           </div>
 
           {/* Top-Right Inspector Toggle */}
@@ -819,8 +674,6 @@ export function App() {
             terrainTool={terrainTool}
             brush={brush}
             onChangeBrush={(patch) => setBrush((prev) => ({ ...prev, ...patch }))}
-            onSelectLibraryAsset={handleSelectLibraryAsset}
-            onBakeDisplacement={handleBakeTextureDisplacement}
             erosion={erosion}
             onChangeErosion={(patch) => setErosion((prev) => ({ ...prev, ...patch }))}
             onRunErosion={handleRunErosion}
@@ -828,12 +681,8 @@ export function App() {
             onClearVolumetric={handleClearVolumetric}
             volumetricTriangles={diagnostics.volumetricTriangles}
             paths={pathsList}
-            activePathId={selectedPathId}
-            onSelectPath={handleSelectPath}
-            onUpdatePath={handleUpdatePath}
             onFinishPath={() => {
               controllerRef.current?.finishActivePath();
-              setSelectedPathId(null);
               setStatusBanner('Started new spline path');
             }}
             onBakePaths={handleBakePaths}
@@ -847,7 +696,6 @@ export function App() {
             onChangeEnvironment={handleChangeEnvironment}
             onExportGlb={handleExportGlb}
             onExportHeightmap={handleExportHeightmap}
-            onExportHeightmap16Bit={handleExportHeightmap16Bit}
             onImportHeightmapClick={() => heightmapInputRef.current?.click()}
             onExportProject={() => {
               exportProjectEarthFile(doc);

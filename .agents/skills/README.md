@@ -8,7 +8,7 @@ These skills use the Agent Skills directory convention: one folder per capabilit
 - terrain-engine — terrain representation, sculpting, meshing, LOD, and simulation.
 - terrain-ui — creative-tool workspace design and interaction.
 - native-windows-build — C++20, CMake, MSVC, Direct3D 11, and GitHub Actions.
-- web-terrain-client — the in-repository browser prototype, WebGPU/WebGL 2, workers, assets, and responsive UI.
+- web-terrain-client — separate browser client, WebGPU/WebGL 2, workers, and responsive UI.
 - research-validation — source verification, algorithm comparison, and dependency review.
 
 ## Gemini CLI

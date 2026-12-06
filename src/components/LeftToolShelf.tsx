@@ -105,7 +105,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   onFillMaterial,
 }) => {
   return (
-    <aside className="landscaper-tool-shelf flex flex-col shrink-0 z-10">
+    <aside className="w-56 bg-[#16191d] border-r border-[#282e36] flex flex-col justify-between overflow-y-auto shrink-0 z-10">
       <div className="p-2.5 space-y-4">
         {/* Context-Sensitive Tool Shelf */}
         <div>
@@ -303,7 +303,6 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
                     [
                       { id: 'pine', label: 'Alpine Pine' },
                       { id: 'oak', label: 'Broadleaf Oak' },
-                      { id: 'shrub', label: 'Meadow Shrub' },
                       { id: 'rock', label: 'Granite Boulder' },
                     ] as const
                   ).map((item) => (

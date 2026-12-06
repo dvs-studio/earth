@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildSurfaceNetsMesh } from './SurfaceNets';
-import { evaluateBrushInfluence } from './brushMasks';
 import {
   CELL_SIZE,
   GRID_SIZE,
@@ -23,7 +22,6 @@ import {
   MaterialTool,
   PathTool,
   Point3,
-  ScatterKind,
   ScatterTool,
   SplinePath,
   TerrainTool,
@@ -41,7 +39,7 @@ export interface ActiveToolContext {
   volumetricTool: VolumetricTool;
   pathTool: PathTool;
   scatterTool: ScatterTool;
-  scatterKind: ScatterKind;
+  scatterKind: 'pine' | 'oak' | 'rock';
   brush: BrushSettings;
   overlay: ViewOverlay;
   showChunkBounds: boolean;
@@ -52,7 +50,7 @@ export interface ViewportCallbacks {
   onDocumentMutated: () => void;
   onDiagnostics: (diag: DiagnosticsState) => void;
   onHoverPoint: (pt: Point3 | null, slopeDeg: number | null) => void;
-  onActivePathUpdated: (id: string) => void;
+  onActivePathUpdated: () => void;
 }
 
 const _vec3A = new THREE.Vector3();
@@ -130,19 +128,7 @@ export class TerrainViewportController {
   private terrainMaterial: THREE.MeshStandardMaterial;
   private terrainShaderUniforms = {
     uOverlayMode: { value: 0 },
-    uAlbedoTexture: { value: null as THREE.Texture | null },
-    uAlbedoEnabled: { value: 0 },
-    uHeightTexture: { value: null as THREE.Texture | null },
-    uHeightEnabled: { value: 0 },
-    uDisplacementEnabled: { value: 0 },
-    uDisplacementScale: { value: 0 },
-    uBumpStrength: { value: 0 },
-    uTextureScale: { value: 0.08 },
-    uTextureChannel: { value: 0 },
   };
-  private textureLoader = new THREE.TextureLoader();
-  private loadedAlbedoUrl: string | null = null;
-  private loadedHeightUrl: string | null = null;
 
   private volumetricGroup: THREE.Group;
   private volumetricMesh: THREE.Mesh | null = null;
@@ -163,12 +149,10 @@ export class TerrainViewportController {
   private pointerNdc = new THREE.Vector2();
   private isSculpting = false;
   private lastBrushPos: Point3 | null = null;
-  private activeStrokeOrigin: Point3 | null = null;
   private activeHeightTouched = new Map<number, number>();
   private activeWeightTouched = new Map<number, number>();
   private activeSdfTouched = new Map<number, number>();
   private activePathId: string | null = null;
-  private activePathBefore: SplinePath[] | null = null;
 
   private frameId = 0;
   private renderBusy = false;
@@ -222,8 +206,6 @@ export class TerrainViewportController {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.touchAction = 'none';
-    this.renderer.domElement.style.userSelect = 'none';
-    this.renderer.domElement.style.setProperty('-webkit-tap-highlight-color', 'transparent');
     container.appendChild(this.renderer.domElement);
 
     // Studio RoomEnvironment reflection map
@@ -384,24 +366,11 @@ export class TerrainViewportController {
   private configureTerrainShader(mat: THREE.MeshStandardMaterial): void {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uOverlayMode = this.terrainShaderUniforms.uOverlayMode;
-      shader.uniforms.uAlbedoTexture = this.terrainShaderUniforms.uAlbedoTexture;
-      shader.uniforms.uAlbedoEnabled = this.terrainShaderUniforms.uAlbedoEnabled;
-      shader.uniforms.uHeightTexture = this.terrainShaderUniforms.uHeightTexture;
-      shader.uniforms.uHeightEnabled = this.terrainShaderUniforms.uHeightEnabled;
-      shader.uniforms.uDisplacementEnabled = this.terrainShaderUniforms.uDisplacementEnabled;
-      shader.uniforms.uDisplacementScale = this.terrainShaderUniforms.uDisplacementScale;
-      shader.uniforms.uBumpStrength = this.terrainShaderUniforms.uBumpStrength;
-      shader.uniforms.uTextureScale = this.terrainShaderUniforms.uTextureScale;
-      shader.uniforms.uTextureChannel = this.terrainShaderUniforms.uTextureChannel;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
-          uniform sampler2D uHeightTexture;
-          uniform float uDisplacementEnabled;
-          uniform float uDisplacementScale;
-          uniform float uTextureScale;
           attribute vec4 aWeights;
           varying vec4 vWeights;
           varying vec3 vWorldPos;
@@ -410,11 +379,6 @@ export class TerrainViewportController {
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          if (uDisplacementEnabled > 0.5) {
-            vec2 heightUv = clamp((transformed.xz + vec2(64.0)) / 128.0, vec2(0.001), vec2(0.999));
-            float heightSample = texture2D(uHeightTexture, heightUv).r;
-            transformed.y += (heightSample - 0.5) * uDisplacementScale;
-          }
           vWeights = aWeights;
           vec4 wp = modelMatrix * vec4(transformed, 1.0);
           vWorldPos = wp.xyz;
@@ -426,21 +390,10 @@ export class TerrainViewportController {
           '#include <common>',
           `#include <common>
           uniform int uOverlayMode;
-          uniform sampler2D uAlbedoTexture;
-          uniform float uAlbedoEnabled;
-          uniform sampler2D uHeightTexture;
-          uniform float uHeightEnabled;
-          uniform float uBumpStrength;
-          uniform float uTextureScale;
-          uniform int uTextureChannel;
           varying vec4 vWeights;
           varying vec3 vWorldPos;
           varying vec3 vWorldNormal;
 
-          vec3 getTriWeights() {
-            vec3 weights = pow(abs(normalize(vWorldNormal)), vec3(4.0));
-            return weights / max(dot(weights, vec3(1.0)), 0.0001);
-          }
           float hashTri(vec2 p) {
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
           }
@@ -453,18 +406,6 @@ export class TerrainViewportController {
               mix(hashTri(i + vec2(0.0, 1.0)), hashTri(i + vec2(1.0, 1.0)), f.x),
               f.y
             );
-          }
-          vec3 triplanarSample(sampler2D tex, vec3 p, vec3 weights) {
-            vec3 x = texture2D(tex, p.zy * uTextureScale).rgb;
-            vec3 y = texture2D(tex, p.xz * uTextureScale).rgb;
-            vec3 z = texture2D(tex, p.xy * uTextureScale).rgb;
-            return x * weights.x + y * weights.y + z * weights.z;
-          }
-          float triplanarHeight(vec3 p, vec3 weights) {
-            float x = texture2D(uHeightTexture, p.zy * uTextureScale).r;
-            float y = texture2D(uHeightTexture, p.xz * uTextureScale).r;
-            float z = texture2D(uHeightTexture, p.xy * uTextureScale).r;
-            return x * weights.x + y * weights.y + z * weights.z;
           }`
         )
         .replace(
@@ -474,6 +415,7 @@ export class TerrainViewportController {
           blendW = pow(blendW, vec3(4.0));
           blendW /= max(dot(blendW, vec3(1.0)), 0.0001);
 
+          // Procedural triplanar micro-variation (world-space)
           float nXY = noiseTri(vWorldPos.xy * 0.45);
           float nYZ = noiseTri(vWorldPos.yz * 0.45);
           float nXZ = noiseTri(vWorldPos.xz * 0.45);
@@ -484,19 +426,14 @@ export class TerrainViewportController {
           vec3 rockCol = mix(vec3(0.30, 0.29, 0.28), vec3(0.45, 0.43, 0.40), strata * 0.65 + triDetail * 0.35);
           vec3 sandCol = mix(vec3(0.66, 0.58, 0.43), vec3(0.76, 0.68, 0.52), triDetail);
           vec3 snowCol = mix(vec3(0.84, 0.89, 0.94), vec3(0.96, 0.98, 1.00), triDetail);
+
           vec4 w = max(vWeights, vec4(0.0));
           float wSum = max(w.x + w.y + w.z + w.w, 0.0001);
           w /= wSum;
           vec3 litAlbedo = grassCol * w.x + rockCol * w.y + sandCol * w.z + snowCol * w.w;
 
-          if (uAlbedoEnabled > 0.5) {
-            vec3 painted = triplanarSample(uAlbedoTexture, vWorldPos, blendW);
-            float layerWeight = uTextureChannel == 0 ? w.x :
-              (uTextureChannel == 1 ? w.y : (uTextureChannel == 2 ? w.z : w.w));
-            litAlbedo = mix(litAlbedo, litAlbedo * painted * 1.5, clamp(layerWeight, 0.0, 1.0));
-          }
-
           if (uOverlayMode == 1) {
+            // Elevation hypsometric ramp
             float t = clamp((vWorldPos.y + 4.0) / 26.0, 0.0, 1.0);
             vec3 lowC = vec3(0.11, 0.32, 0.48);
             vec3 midC = vec3(0.24, 0.58, 0.36);
@@ -506,86 +443,23 @@ export class TerrainViewportController {
               ? mix(lowC, midC, t / 0.33)
               : (t < 0.72 ? mix(midC, highC, (t - 0.33) / 0.39) : mix(highC, peakC, (t - 0.72) / 0.28));
           } else if (uOverlayMode == 2) {
+            // Slope gradient overlay
             float slope = 1.0 - clamp(normalize(vWorldNormal).y, 0.0, 1.0);
-            litAlbedo = mix(vec3(0.18, 0.55, 0.38), vec3(0.88, 0.26, 0.22), clamp(slope * 2.4, 0.0, 1.0));
+            float sNorm = clamp(slope * 2.4, 0.0, 1.0);
+            litAlbedo = mix(vec3(0.18, 0.55, 0.38), vec3(0.88, 0.26, 0.22), sNorm);
           } else if (uOverlayMode == 3) {
+            // Topographic contour isolines every 1.0m and 5.0m
             float major = abs(fract(vWorldPos.y * 0.2 - 0.5) - 0.5) / max(fwidth(vWorldPos.y * 0.2), 0.001);
             float minor = abs(fract(vWorldPos.y - 0.5) - 0.5) / max(fwidth(vWorldPos.y), 0.001);
-            litAlbedo = mix(litAlbedo, vec3(0.14, 0.76, 0.88), (1.0 - smoothstep(0.0, 1.2, minor)) * 0.38);
-            litAlbedo = mix(litAlbedo, vec3(0.98, 0.75, 0.22), (1.0 - smoothstep(0.0, 1.6, major)) * 0.78);
+            float lineMajor = 1.0 - smoothstep(0.0, 1.6, major);
+            float lineMinor = 1.0 - smoothstep(0.0, 1.2, minor);
+            litAlbedo = mix(litAlbedo, vec3(0.14, 0.76, 0.88), lineMinor * 0.38);
+            litAlbedo = mix(litAlbedo, vec3(0.98, 0.75, 0.22), lineMajor * 0.78);
           }
+
           diffuseColor.rgb *= litAlbedo;`
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-          if (uHeightEnabled > 0.5 && uBumpStrength > 0.0001) {
-            float bumpHeight = triplanarHeight(vWorldPos, getTriWeights());
-            vec3 worldDx = dFdx(vWorldPos);
-            vec3 worldDy = dFdy(vWorldPos);
-            vec3 r1 = cross(worldDy, normalize(vWorldNormal));
-            vec3 r2 = cross(normalize(vWorldNormal), worldDx);
-            float determinant = dot(worldDx, r1);
-            vec3 bumpGradient = sign(determinant) * (dFdx(bumpHeight) * r1 + dFdy(bumpHeight) * r2);
-            vec3 bumpedWorldNormal = normalize(abs(determinant) * normalize(vWorldNormal) - uBumpStrength * bumpGradient);
-            normal = normalize((viewMatrix * vec4(bumpedWorldNormal, 0.0)).xyz);
-          }`
         );
     };
-    mat.customProgramCacheKey = () => 'landscaper-terrain-pbr-triplanar-v2';
-  }
-
-  private syncBrushTextures(): void {
-    const brush = this.toolContext.brush;
-    const albedoUrl = brush.surfaceTextureEnabled ? brush.surfaceTextureUrl : null;
-    const heightUrl = brush.heightTextureEnabled ? brush.heightTextureUrl : null;
-
-    this.terrainShaderUniforms.uAlbedoEnabled.value = albedoUrl ? 1 : 0;
-    this.terrainShaderUniforms.uHeightEnabled.value = heightUrl ? 1 : 0;
-    this.terrainShaderUniforms.uDisplacementEnabled.value =
-      heightUrl && brush.displacementEnabled ? 1 : 0;
-    this.terrainShaderUniforms.uDisplacementScale.value = brush.displacementScale;
-    this.terrainShaderUniforms.uBumpStrength.value = brush.bumpStrength;
-    this.terrainShaderUniforms.uTextureScale.value = Math.max(0.001, brush.textureScale);
-    this.terrainShaderUniforms.uTextureChannel.value = this.toolContext.materialChannel;
-
-    if (albedoUrl !== this.loadedAlbedoUrl) {
-      this.loadedAlbedoUrl = albedoUrl;
-      const previous = this.terrainShaderUniforms.uAlbedoTexture.value;
-      if (previous) previous.dispose();
-      this.terrainShaderUniforms.uAlbedoTexture.value = null;
-      if (albedoUrl) {
-        this.textureLoader.load(albedoUrl, (texture) => {
-          if (this.loadedAlbedoUrl !== albedoUrl) { texture.dispose(); return; }
-          texture.wrapS = THREE.RepeatWrapping;
-          texture.wrapT = THREE.RepeatWrapping;
-          texture.colorSpace = THREE.SRGBColorSpace;
-          texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-          texture.needsUpdate = true;
-          this.terrainShaderUniforms.uAlbedoTexture.value = texture;
-          this.requestRender();
-        });
-      }
-    }
-
-    if (heightUrl !== this.loadedHeightUrl) {
-      this.loadedHeightUrl = heightUrl;
-      const previous = this.terrainShaderUniforms.uHeightTexture.value;
-      if (previous) previous.dispose();
-      this.terrainShaderUniforms.uHeightTexture.value = null;
-      if (heightUrl) {
-        this.textureLoader.load(heightUrl, (texture) => {
-          if (this.loadedHeightUrl !== heightUrl) { texture.dispose(); return; }
-          texture.wrapS = THREE.RepeatWrapping;
-          texture.wrapT = THREE.RepeatWrapping;
-          texture.colorSpace = THREE.NoColorSpace;
-          texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-          texture.needsUpdate = true;
-          this.terrainShaderUniforms.uHeightTexture.value = texture;
-          this.requestRender();
-        });
-      }
-    }
   }
 
   private initTileMeshes(): void {
@@ -738,7 +612,6 @@ export class TerrainViewportController {
 
     const pines = this.doc.scatter.filter((s) => s.kind === 'pine');
     const oaks = this.doc.scatter.filter((s) => s.kind === 'oak');
-    const shrubs = this.doc.scatter.filter((s) => s.kind === 'shrub');
     const rocks = this.doc.scatter.filter((s) => s.kind === 'rock');
 
     // Composite Pine Trees: Trunk + 3 Foliage Tiers (4-part InstancedMesh hierarchy)
@@ -828,38 +701,6 @@ export class TerrainViewportController {
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.computeBoundingSphere();
         this.scatterGroup.add(m);
-      });
-    }
-
-    // Meadow Shrubs: short woody base with a clustered, low canopy.
-    if (shrubs.length > 0) {
-      const baseGeo = new THREE.CylinderGeometry(0.08, 0.13, 0.42, 6);
-      baseGeo.translate(0, 0.21, 0);
-      const canopyGeo = new THREE.IcosahedronGeometry(0.58, 1);
-      canopyGeo.scale(1.18, 0.76, 1.08);
-      canopyGeo.translate(0, 0.48, 0);
-      const baseMat = new THREE.MeshStandardMaterial({ color: 0x574330, roughness: 0.94, metalness: 0.0 });
-      const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.0 });
-      const bases = new THREE.InstancedMesh(baseGeo, baseMat, shrubs.length);
-      const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, shrubs.length);
-      bases.castShadow = canopies.castShadow = !this.isSoftwareGl;
-      bases.receiveShadow = canopies.receiveShadow = !this.isSoftwareGl;
-      shrubs.forEach((p, i) => {
-        const y = this.doc.sampleHeightBilinear(p.x, p.z);
-        _vec3A.set(p.x, y, p.z);
-        _quat.setFromAxisAngle(_up, p.yaw);
-        _scale.setScalar(p.scale);
-        _mat4.compose(_vec3A, _quat, _scale);
-        bases.setMatrixAt(i, _mat4);
-        canopies.setMatrixAt(i, _mat4);
-        _color.setRGB(0.30 * p.tint, 0.43 * p.tint, 0.20 * p.tint);
-        canopies.setColorAt(i, _color);
-      });
-      [bases, canopies].forEach((mesh) => {
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        mesh.computeBoundingSphere();
-        this.scatterGroup.add(mesh);
       });
     }
 
@@ -972,7 +813,6 @@ export class TerrainViewportController {
     this.toolContext = next;
     this.chunkBoundsGroup.visible = next.showChunkBounds;
     this.applyOverlaySettings();
-    this.syncBrushTextures();
     this.requestRender();
   }
 
@@ -986,7 +826,7 @@ export class TerrainViewportController {
     this.terrainShaderUniforms.uOverlayMode.value = modeInt;
   }
 
-  public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon' | 'isometric'): void {
+  public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon'): void {
     if (preset === 'perspective') {
       this.cameraTargetPos = new THREE.Vector3(78, 56, 86);
       this.cameraTargetLook = new THREE.Vector3(0, 6, 0);
@@ -996,9 +836,6 @@ export class TerrainViewportController {
     } else if (preset === 'front') {
       this.cameraTargetPos = new THREE.Vector3(0, 26, 95);
       this.cameraTargetLook = new THREE.Vector3(0, 6, 0);
-    } else if (preset === 'isometric') {
-      this.cameraTargetPos = new THREE.Vector3(92, 78, 92);
-      this.cameraTargetLook = new THREE.Vector3(0, 5, 0);
     } else {
       this.cameraTargetPos = new THREE.Vector3(24, 18, 32);
       this.cameraTargetLook = new THREE.Vector3(0, 5, 0);
@@ -1011,34 +848,8 @@ export class TerrainViewportController {
     return this.exportRoot;
   }
 
-  public selectActivePath(id: string | null): void {
-    this.commitActivePathEdit();
-    this.activePathId = id;
-    this.lastBrushPos = null;
-    this.rebuildPathOverlays();
-  }
-
   public finishActivePath(): void {
-    this.commitActivePathEdit();
     this.activePathId = null;
-    this.rebuildPathOverlays();
-  }
-
-  private commitActivePathEdit(): void {
-    if (!this.activePathBefore) return;
-    const after = structuredClone(this.doc.paths);
-    const beforeJson = JSON.stringify(this.activePathBefore);
-    if (beforeJson !== JSON.stringify(after)) {
-      this.doc.pushCommand({
-        id: `cmd-${Date.now()}`,
-        label: 'Draw / Extend Spline Path',
-        timestamp: Date.now(),
-        beforePaths: this.activePathBefore,
-        afterPaths: after,
-      });
-      this.callbacks.onDocumentMutated();
-    }
-    this.activePathBefore = null;
   }
 
   private updateBrushPreview(hitPoint: Point3 | null): void {
@@ -1136,8 +947,7 @@ export class TerrainViewportController {
         pt.x,
         pt.z,
         ctx.brush,
-        this.activeHeightTouched,
-        this.activeStrokeOrigin ?? { x: prev.x, z: prev.z }
+        this.activeHeightTouched
       );
       if (dirtyTiles.length > 0) {
         this.rebuildTiles(dirtyTiles);
@@ -1152,8 +962,7 @@ export class TerrainViewportController {
         pt.x,
         pt.z,
         ctx.brush,
-        this.activeWeightTouched,
-        this.activeStrokeOrigin ?? { x: prev.x, z: prev.z }
+        this.activeWeightTouched
       );
       if (dirtyTiles.length > 0) {
         this.rebuildTiles(dirtyTiles);
@@ -1166,9 +975,7 @@ export class TerrainViewportController {
         pt,
         r,
         ctx.brush.strength,
-        this.activeSdfTouched,
-        ctx.brush,
-        this.activeStrokeOrigin ?? { x: pt.x, z: pt.z }
+        this.activeSdfTouched
       );
       if (changed) {
         this.rebuildVolumetricMesh();
@@ -1176,7 +983,6 @@ export class TerrainViewportController {
       this.lastBrushPos = pt;
     } else if (ctx.workspace === 'paths' && isFirst) {
       let path: SplinePath | undefined = this.doc.paths.find((p) => p.id === this.activePathId);
-      if (!this.activePathBefore) this.activePathBefore = structuredClone(this.doc.paths);
       if (!path) {
         path = {
           id: `path-${Date.now()}`,
@@ -1192,7 +998,7 @@ export class TerrainViewportController {
       }
       path.points.push({ x: pt.x, y: pt.y, z: pt.z });
       this.rebuildPathOverlays();
-      this.callbacks.onActivePathUpdated(path.id);
+      this.callbacks.onActivePathUpdated();
     } else if (ctx.workspace === 'scatter') {
       const before = isFirst ? structuredClone(this.doc.scatter) : null;
       if (ctx.scatterTool === 'paint-scatter') {
@@ -1204,15 +1010,8 @@ export class TerrainViewportController {
           const wx = THREE.MathUtils.clamp(pt.x + Math.cos(ang) * dist, -HALF_WORLD + 2, HALF_WORLD - 2);
           const wz = THREE.MathUtils.clamp(pt.z + Math.sin(ang) * dist, -HALF_WORLD + 2, HALF_WORLD - 2);
           const wy = this.doc.sampleHeightBilinear(wx, wz);
-          const gx = Math.round(this.doc.worldToGridX(wx));
-          const gz = Math.round(this.doc.worldToGridZ(wz));
-          const slopeDeg = (Math.atan(this.doc.sampleSlope(gx, gz)) * 180) / Math.PI;
-          const maskAnchor = ctx.brush.maskMode === 'tile' && this.activeStrokeOrigin
-            ? this.activeStrokeOrigin
-            : pt;
-          const alpha = evaluateBrushInfluence(ctx.brush, wx - maskAnchor.x, wz - maskAnchor.z, wy, slopeDeg);
           const tooClose = this.doc.scatter.some((s) => Math.hypot(s.x - wx, s.z - wz) < 1.8);
-          if (Math.random() <= alpha && !tooClose) {
+          if (!tooClose) {
             this.doc.scatter.push({
               id: `paint-${Date.now()}-${Math.random()}`,
               kind: ctx.scatterKind,
@@ -1229,25 +1028,7 @@ export class TerrainViewportController {
       } else {
         const r = ctx.brush.radius;
         const prevLen = this.doc.scatter.length;
-        this.doc.scatter = this.doc.scatter.filter((instance) => {
-          const dx = instance.x - pt.x;
-          const dz = instance.z - pt.z;
-          if (Math.hypot(dx, dz) > r) return true;
-          const gx = Math.round(this.doc.worldToGridX(instance.x));
-          const gz = Math.round(this.doc.worldToGridZ(instance.z));
-          const slopeDeg = (Math.atan(this.doc.sampleSlope(gx, gz)) * 180) / Math.PI;
-          const maskAnchor = ctx.brush.maskMode === 'tile' && this.activeStrokeOrigin
-            ? this.activeStrokeOrigin
-            : pt;
-          const alpha = evaluateBrushInfluence(
-            ctx.brush,
-            instance.x - maskAnchor.x,
-            instance.z - maskAnchor.z,
-            instance.y,
-            slopeDeg
-          );
-          return Math.random() > alpha;
-        });
+        this.doc.scatter = this.doc.scatter.filter((s) => Math.hypot(s.x - pt.x, s.z - pt.z) > r);
         if (this.doc.scatter.length !== prevLen) {
           this.rebuildScatterInstances();
         }
@@ -1290,7 +1071,6 @@ export class TerrainViewportController {
       this.controls.enabled = false;
       this.isSculpting = true;
       this.lastBrushPos = hit;
-      this.activeStrokeOrigin = hit;
       this.activeHeightTouched.clear();
       this.activeWeightTouched.clear();
       this.activeSdfTouched.clear();
@@ -1322,7 +1102,6 @@ export class TerrainViewportController {
       if (this.isSculpting) {
         this.isSculpting = false;
         this.lastBrushPos = null;
-        this.activeStrokeOrigin = null;
         if (dom.hasPointerCapture(e.pointerId)) {
           dom.releasePointerCapture(e.pointerId);
         }
@@ -1471,8 +1250,6 @@ export class TerrainViewportController {
 
   public dispose(): void {
     this.disposed = true;
-    this.terrainShaderUniforms.uAlbedoTexture.value?.dispose();
-    this.terrainShaderUniforms.uHeightTexture.value?.dispose();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.cleanupListeners();

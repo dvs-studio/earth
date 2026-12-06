@@ -77,12 +77,3 @@ Later add format/lint checks, dependency scanning, static analysis, and a second
 ## 7. Runner and action maintenance
 
 Hosted runner images and GitHub Action major versions change. Re-check official action release pages and runner documentation before updating the workflow. If using self-hosted runners with Node 24-based Actions, ensure the runner version meets the action's stated minimum. Pin actions to reviewed commit SHAs for high-assurance release workflows.
-
-
-## 8. Native implementation authority
-
-The ordered native feature and coding plan is [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md). Google AI Studio must follow its Stage 0–6 sequence, use the browser prototype as the behaviour/layout reference, and update [docs/CLIENT_PARITY_MATRIX.md](CLIENT_PARITY_MATRIX.md) after each vertical slice. The chosen native UI direction is a customised Dear ImGui docking workspace over Win32/D3D11; pin and record the reviewed revision and licence before adding it. Keep the document/algorithm core independent of the UI framework and D3D11.
-
-The Windows install package must include the same asset source tree used by the browser: copy `public/assets/` to `Assets/` preserving relative paths. Native gallery and browser gallery consume the same generated manifest schema and stable asset IDs. No Windows-only duplicate texture set is permitted.
-
-The native client must implement the browser reference's current tool and project semantics: Float32 heightfield, brush alpha stamp/tile influence, height/slope constraints, PBR triplanar material layers, live height displacement/bump preview, undoable displacement bake, spline profiles, masked scatter, SDF brushes, 16-bit heightmap export and project persistence. Follow the staged plan; do not attempt all features in one unbuildable change.

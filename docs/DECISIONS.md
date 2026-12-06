@@ -44,8 +44,8 @@ Use a versioned .earth container with JSON manifest and independently compressed
 
 ## D-009 — Browser client repository boundary
 
-**Status:** Superseded by D-012 for the current development stage.  
-The earlier plan called for a separate browser repository. The owner later directed that the browser prototype be integrated and continued directly in `dvs-studio/earth`; the prior boundary must not be used to block current work.
+**Status:** Accepted boundary; target repository name pending.  
+The browser application is to be built in its own repository. This repository holds shared contracts and the native application plan/source. The browser repository has not been created or linked yet.
 
 ## D-010 — UI direction
 
@@ -57,30 +57,3 @@ Use a viewport-first creative-application workspace with dockable panels, contex
 
 **Status:** Accepted as a development constraint.  
 Implement Landscaper 3D independently from public standards and independently written code. Do not copy proprietary source, assets, or undocumented file behaviours from the legacy third-party application. Do not claim old project-file compatibility without a documented, lawful specification and tests.
-
-
-## D-012 — Keep the active browser prototype in dvs-studio/earth
-
-**Status:** Accepted by explicit owner direction (2026-12-05).  
-The React/TypeScript/Three.js browser application remains in `dvs-studio/earth` alongside the shared contracts and agent instructions for the current development stage. Preserve the existing modular viewport controller, terrain document, persistence layer, and SDF mesher while integrating the two supplied archive variants. Do not create or move to a separate browser repository unless the owner explicitly requests it. The future native Windows C++20/D3D11 client remains a separate planned implementation.
-
-## D-013 — Texture-driven brush influence and surface relief
-
-**Status:** Accepted as the current browser-prototype interaction model (2026-12-05).  
-A grayscale alpha source may modulate terrain-height, material-weight, volumetric-SDF, and scatter brush influence. Brush masks support a single stamp or a repeatable tile, rotation, inversion, and slope/elevation selection limits where applicable. PBR colour textures use world-space triplanar projection. A grayscale height texture can drive shader-preview displacement and bump detail; baking applies its displacement to editable height samples as an undoable document command. Live shader preview settings and external asset references require explicit persistence work before being treated as fully portable project data.
-
-
-## D-014 — Browser/native visual and behavioural parity
-
-**Status:** Accepted by owner direction (2026-12-05).  
-The browser prototype is the current behaviour and layout reference while the native Windows client is developed. Both clients must share project semantics, tool names, control meanings/defaults, material stack rules, asset IDs and deterministic test fixtures. They may use different renderers and UI code, but should remain recognisably the same application. Track evidence in `docs/CLIENT_PARITY_MATRIX.md`.
-
-## D-015 — Native Windows UI implementation direction
-
-**Status:** Accepted implementation direction (2026-12-05), subject to dependency pin/licence review.  
-Use C++20, Win32 and Direct3D 11, with a customised Dear ImGui docking workspace as the initial native UI framework. Keep terrain/document logic independent of ImGui. Build a tailored Landscaper 3D visual system; do not ship the default demo appearance. Pin an immutable upstream revision and record its licence before adding the dependency. No D3D9 target.
-
-## D-016 — Shared texture library and layered texture mixer
-
-**Status:** Accepted design contract (2026-12-05); implementation pending.  
-Use `public/assets/` as the source library for both clients. Browser uses the generated fetch manifest; native packages the same tree as `Assets/`. Generate PBR material packs, alpha stamp masks, repeatable grayscale brush tiles and height maps using image model/version 2.1, with provenance and quality validation. Implement a deterministic CPU texture mixer first, then browser/HLSL shader paths. Support weighted and height-biased blending, mask composition, PBR map-specific blending, and seeded world-space anti-tiling randomisation. See `docs/TEXTURE_LIBRARY_AND_MIXER.md`.

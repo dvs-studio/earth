@@ -1,5 +1,4 @@
 import { fbm2D, mulberry32, ridgedFbm2D } from './noise';
-import { evaluateBrushInfluence, sampleBrushAlpha } from './brushMasks';
 import {
   BrushSettings,
   ChunkMetadata,
@@ -61,22 +60,6 @@ function distToSegment2D(
   const cx = ax + t * dx;
   const cz = az + t * dz;
   return Math.hypot(px - cx, pz - cz);
-}
-
-
-function closestPointOnSegment2D(
-  px: number,
-  pz: number,
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number
-): { x: number; z: number } {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const lenSq = dx * dx + dz * dz;
-  const t = lenSq < 1e-8 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
-  return { x: ax + dx * t, z: az + dz * t };
 }
 
 function float32ToBase64(arr: Float32Array): string {
@@ -466,8 +449,7 @@ export class TerrainDocument {
     bx: number,
     bz: number,
     settings: BrushSettings,
-    touchedMap?: Map<number, number>,
-    maskOrigin?: { x: number; z: number }
+    touchedMap?: Map<number, number>
   ): number[] {
     const r = Math.max(0.5, settings.radius);
     const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
@@ -491,14 +473,7 @@ export class TerrainDocument {
         const d = distToSegment2D(wx, wz, ax, az, bx, bz);
         if (d > r) continue;
         const f = evaluateFalloff(d / r, settings.falloff);
-        const closest = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
-        const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
-        const maskOffset = settings.maskMode === 'tile' && maskOrigin
-          ? { x: wx - maskOrigin.x, z: wz - maskOrigin.z }
-          : { x: wx - closest.x, z: wz - closest.z };
-        const mask = evaluateBrushInfluence(settings, maskOffset.x, maskOffset.z, this.heights[gz * GRID_SIZE + gx], slopeDeg);
-        const influence = f * mask;
-        if (influence <= 1e-4) continue;
+        if (f <= 1e-4) continue;
 
         const idx = gz * GRID_SIZE + gx;
         const oldH = this.heights[idx];
@@ -508,11 +483,11 @@ export class TerrainDocument {
 
         let newH = oldH;
         if (tool === 'raise') {
-          newH = oldH + strength * influence * 0.42;
+          newH = oldH + strength * f * 0.42;
         } else if (tool === 'lower') {
-          newH = oldH - strength * influence * 0.42;
+          newH = oldH - strength * f * 0.42;
         } else if (tool === 'flatten') {
-          const alpha = Math.min(1, strength * influence * 0.45);
+          const alpha = Math.min(1, strength * f * 0.45);
           newH = oldH + (settings.targetHeight - oldH) * alpha;
         } else if (tool === 'smooth' && readSnapshot) {
           let sum = 0;
@@ -529,7 +504,7 @@ export class TerrainDocument {
             }
           }
           const avg = sum / count;
-          const alpha = Math.min(1, strength * influence * 0.65);
+          const alpha = Math.min(1, strength * f * 0.65);
           newH = oldH + (avg - oldH) * alpha;
         } else if (tool === 'terrace') {
           const step = Math.max(0.25, settings.terraceStep);
@@ -542,7 +517,7 @@ export class TerrainDocument {
               ? (frac / sharp) * 0.15
               : 0.15 + ((frac - sharp) / (1 - sharp)) * 0.85;
           const target = (floored + smoothFrac) * step;
-          newH = oldH + (target - oldH) * Math.min(1, strength * influence * 0.55);
+          newH = oldH + (target - oldH) * Math.min(1, strength * f * 0.55);
         } else if (tool === 'noise') {
           const n = fbm2D(
             wx * settings.noiseScale * 0.08,
@@ -550,7 +525,7 @@ export class TerrainDocument {
             settings.noiseSeed,
             4
           );
-          newH = oldH + n * strength * influence * 0.65;
+          newH = oldH + n * strength * f * 0.65;
         }
 
         const clamped = Math.max(-25, Math.min(60, newH));
@@ -574,8 +549,7 @@ export class TerrainDocument {
     bx: number,
     bz: number,
     settings: BrushSettings,
-    touchedMap?: Map<number, number>,
-    maskOrigin?: { x: number; z: number }
+    touchedMap?: Map<number, number>
   ): number[] {
     const r = Math.max(0.5, settings.radius);
     const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
@@ -591,14 +565,7 @@ export class TerrainDocument {
         const d = distToSegment2D(wx, wz, ax, az, bx, bz);
         if (d > r) continue;
         const f = evaluateFalloff(d / r, settings.falloff);
-        const closest = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
-        const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
-        const maskOffset = settings.maskMode === 'tile' && maskOrigin
-          ? { x: wx - maskOrigin.x, z: wz - maskOrigin.z }
-          : { x: wx - closest.x, z: wz - closest.z };
-        const mask = evaluateBrushInfluence(settings, maskOffset.x, maskOffset.z, this.heights[gz * GRID_SIZE + gx], slopeDeg);
-        const influence = f * mask;
-        if (influence <= 1e-4) continue;
+        if (f <= 1e-4) continue;
 
         const wBase = (gz * GRID_SIZE + gx) * 4;
         for (let c = 0; c < 4; c++) {
@@ -607,7 +574,7 @@ export class TerrainDocument {
           }
         }
 
-        const delta = Math.min(0.85, settings.strength * influence * 0.35);
+        const delta = Math.min(0.85, settings.strength * f * 0.35);
         this.weights[wBase + channel] += delta;
 
         // Normalize weights to sum to 1
@@ -728,9 +695,7 @@ export class TerrainDocument {
     center: Point3,
     radius: number,
     strength: number,
-    touchedMap?: Map<number, number>,
-    settings?: BrushSettings,
-    maskOrigin?: { x: number; z: number }
+    touchedMap?: Map<number, number>
   ): boolean {
     const [nx, ny, nz] = SDF_DIMS;
     const [ox, oy, oz] = SDF_ORIGIN;
@@ -756,13 +721,6 @@ export class TerrainDocument {
           const wx = ox + x * SDF_VOXEL_SIZE;
           const dist = Math.hypot(wx - center.x, wy - center.y, wz - center.z);
           if (dist > r + 1.5) continue;
-          const radial = evaluateFalloff(Math.min(1, dist / r), settings?.falloff ?? 'smoothstep');
-          const alphaOffset = settings?.maskMode === 'tile' && maskOrigin
-            ? { x: wx - maskOrigin.x, z: wz - maskOrigin.z }
-            : { x: wx - center.x, z: wz - center.z };
-          const alpha = settings ? sampleBrushAlpha({ ...settings, radius: r }, alphaOffset.x, alphaOffset.z) : 1;
-          const influence = radial * alpha;
-          if (influence <= 1e-4) continue;
 
           const i = idx(x, y, z);
           const oldVal = this.sdf[i];
@@ -773,12 +731,12 @@ export class TerrainDocument {
           if (tool === 'add-solid') {
             const sphereSdf = dist - r;
             const nextVal = Math.min(oldVal, sphereSdf);
-            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * influence * 0.85 + 0.15);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
             changed = true;
           } else if (tool === 'carve-void') {
             const sphereSdf = -(dist - r);
             const nextVal = Math.max(oldVal, sphereSdf);
-            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * influence * 0.85 + 0.15);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
             changed = true;
           } else if (tool === 'smooth-sdf' && readSdf) {
             const avg =
@@ -790,7 +748,8 @@ export class TerrainDocument {
                 readSdf[idx(x, y, z + 1)] +
                 readSdf[i] * 2) /
               8;
-            this.sdf[i] = oldVal + (avg - oldVal) * Math.min(1, strength * influence * 0.65);
+            const f = evaluateFalloff(dist / r, 'smoothstep');
+            this.sdf[i] = oldVal + (avg - oldVal) * Math.min(1, strength * f * 0.65);
             changed = true;
           }
         }
@@ -802,51 +761,6 @@ export class TerrainDocument {
       this.isDirtySave = true;
     }
     return changed;
-  }
-
-  public applyHeightDisplacementMap(
-    data: Float32Array,
-    width: number,
-    height: number,
-    scale: number
-  ): number[] {
-    if (width < 2 || height < 2 || data.length !== width * height || !Number.isFinite(scale)) {
-      throw new Error('Invalid height texture dimensions or displacement scale');
-    }
-    for (let i = 0; i < data.length; i++) {
-      if (!Number.isFinite(data[i])) throw new Error('Height texture contains non-finite values');
-    }
-
-    const touched = new Map<number, number>();
-    for (let gz = 0; gz < GRID_SIZE; gz++) {
-      const v = gz / (GRID_SIZE - 1);
-      const fy = v * (height - 1);
-      const y0 = Math.floor(fy);
-      const y1 = Math.min(height - 1, y0 + 1);
-      const ty = fy - y0;
-      for (let gx = 0; gx < GRID_SIZE; gx++) {
-        const u = gx / (GRID_SIZE - 1);
-        const fx = u * (width - 1);
-        const x0 = Math.floor(fx);
-        const x1 = Math.min(width - 1, x0 + 1);
-        const tx = fx - x0;
-        const a = data[y0 * width + x0] * (1 - tx) + data[y0 * width + x1] * tx;
-        const b = data[y1 * width + x0] * (1 - tx) + data[y1 * width + x1] * tx;
-        const sample = a * (1 - ty) + b * ty;
-        const index = gz * GRID_SIZE + gx;
-        const next = Math.max(-25, Math.min(60, this.heights[index] + (sample - 0.5) * scale));
-        if (Math.abs(next - this.heights[index]) > 1e-5) {
-          touched.set(index, this.heights[index]);
-          this.heights[index] = next;
-        }
-      }
-    }
-
-    if (touched.size === 0) return [];
-    this.commitHeightStroke('Bake Height Texture Displacement', touched);
-    const allTiles = this.chunks.map((chunk) => chunk.id);
-    this.markTilesDirty(allTiles);
-    return allTiles;
   }
 
   public seedVolumetricArch(): void {

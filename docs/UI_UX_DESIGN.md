@@ -37,7 +37,7 @@ Do not change the location of core viewport navigation or undo/redo between work
 
 The right inspector should show only settings relevant to the selected tool, object, layer, or material. Common controls need consistent labels, units, keyboard entry, slider precision, reset behaviour, and tooltip explanations.
 
-A brush inspector should expose radius, strength, falloff, spacing, target mode, and pressure handling where supported. Image-based brush tools also expose alpha-mask selection, repeatable brush tiles, rotation, repeat count, and invert. Terrain/material brushes may use slope and elevation constraints. Advanced controls can be collapsed but should not be hidden behind unclear icons.
+A brush inspector should expose at least radius, strength, falloff, spacing, target mode, and pressure handling where supported. Advanced controls can be collapsed but should not be hidden behind unclear icons.
 
 ## 5. Visual identity proposal
 
@@ -61,10 +61,6 @@ Do not lock exact colours or fonts before an initial visual prototype. The palet
 - Surface GPU backend, frame time, tile residency, and memory usage in a diagnostics view rather than permanently cluttering the viewport.
 - Use predictable keyboard shortcuts with a searchable shortcut map.
 - Make destructive layer merges and project conversions explicit and undoable where possible.
-- Keep independent tool-shelf and inspector triggers visible in the viewport; do not collapse both panels behind one global toggle.
-- Keep the context-sensitive tool shelf below the application bar and horizontally scrollable rather than consuming permanent viewport width.
-- Provide a fetch-indexed asset gallery for alpha masks, brush tiles, surface textures, and height maps; show thumbnails, categories, loading, empty, and error states.
-- Make touch targets at least 44 CSS pixels where practical. Tool mode uses touch/pen strokes; orbit mode hands gestures to camera navigation. Keep camera presets, including isometric, accessible on narrow screens.
 - Avoid hidden hover-only actions on tablet layouts.
 
 ## 7. Accessibility and responsive layout
@@ -91,19 +87,3 @@ Before writing UI code, the design agent should:
 7. Remove unnecessary decoration and generic component repetition.
 
 Recommended reusable skill references are listed in docs/RESEARCH_AND_REFERENCES.md. Treat external skills as examples to adapt, not as a replacement for this project’s design brief.
-
-
-## 9. PBR and relief controls
-
-The materials workspace should offer texture assignment to the active material channel, triplanar world-scale controls, and a separate grayscale height-map slot. Height maps may be previewed as vertex displacement and bump detail; a clearly labelled bake action commits height displacement to document samples and must remain undoable. Make it explicit that a shader preview is not a committed terrain edit.
-
-
-## 10. Tool help and native/browser parity
-
-Every tool button must have a ToolDescriptor entry containing purpose, when-to-use guidance, one short example, primary controls/modifiers, relevant brush tip and undo/preview behaviour. Use delayed hover on mouse, visible keyboard-focus help, and a 500–650 ms touch long press that opens a help card without activating the tool. A visible info affordance must also open the card; do not make essential information hover-only.
-
-The same tool descriptor content and relative workspace hierarchy should be used in browser and Windows. The native UI uses a customised docking workspace; its tool shelf remains directly below the application bar, with independent left and right panel triggers, dominant viewport, contextual inspector and bottom status/history. Use matching labels, icon metaphors, parameter names, units and defaults.
-
-## 11. Texture mixer workspace
-
-Provide a simple material layer stack rather than a node graph. Show one preview per material pack and map completeness. Keep blend mode, mask source, opacity and texture scale visible; place mask remap, height influence, triplanar sharpness and randomisation settings in a collapsible advanced section. Provide live mask/material preview, solo/enable/reorder, lock seed and randomise seed. See `docs/TEXTURE_LIBRARY_AND_MIXER.md`.
