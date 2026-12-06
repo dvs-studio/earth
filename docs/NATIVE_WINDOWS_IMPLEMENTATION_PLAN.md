@@ -126,7 +126,7 @@ Each ToolDescriptor must contain name/icon, purpose, when-to-use, a concrete exa
 
 ## Image library assignment — model/version 2.1
 
-Generate the actual starter assets with the image-generation model/version identified as **2.1** in the AI Studio environment. Record exact provider/model ID, generation date, prompt ID/text, dimensions and post-processing in `public/assets/provenance/generation-log.json`. Do not silently substitute another model. If 2.1 is unavailable, report the exact blocker and wait for owner direction.
+Generate the actual starter assets with **Google Nano Banana 2.1** (the image-generation model/version 2.1) in the Google AI Studio environment. Record the exact provider/model ID exposed by the active Studio model selector; do not guess or relabel the model. Record exact provider/model ID, generation date, prompt ID/text, dimensions and post-processing in `public/assets/provenance/generation-log.json`. Do not silently substitute another model. If 2.1 is unavailable, report the exact blocker and wait for owner direction.
 
 Minimum batch:
 - 8 seamless PBR material map sets: alpine rock, granite, sandstone, slate, compact soil, loam, moss/lichen, weathered clay or gravel.
@@ -174,3 +174,10 @@ The owner will test the browser while AI Studio develops Windows. Do not block n
 Start with Stage 0 and model-2.1 asset generation. In parallel prepare the Stage 1 design tokens and ToolDescriptor registry. Do not start SDF or GPU texture-mixer acceleration until the native scaffold, test harness and CPU mixer reference exist.
 
 First report: native project tree, pinned dependency revisions/licences, Windows CI result, actual image model ID, asset counts by category, rejected-asset report and current parity matrix.
+
+
+## Owner-requested gallery generation and UI repair gate (2026-12-06)
+
+The required generator is explicitly **Google Nano Banana 2.1**. The image-library assignment above is a deliverable, not an optional research prompt. The agent must generate and commit the actual files, regenerate the manifest, validate the images, and show the populated gallery. SVG starter placeholders do not satisfy the generated-asset task.
+
+Before declaring the workspace UI complete, audit every floating/viewport overlay in the browser reference and its native counterpart. In particular check the top-left panel/mode controls, centred overlay/camera strip, right inspector trigger, phone camera strip, brush/status feedback and any contextual popovers. Prevent collisions, clipping, occlusion of the viewport's active editing area, and controls becoming unreachable behind open panels. See the acceptance checklist in `docs/UI_UX_DESIGN.md` and the runnable handoff command in `docs/AI_STUDIO_EXECUTION_COMMAND.md`.
