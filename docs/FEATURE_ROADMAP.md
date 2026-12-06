@@ -149,3 +149,19 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] **Performance/memory optimisation:** profile first; add GPU/CPU metrics, memory/cache budgets, adaptive render scale, texture LRU/disposal, chunk/frustum/LOD culling, scatter instancing/LOD and low-memory recovery.
 - [ ] **Full historical-prompt audit:** verify terrain/SDF, erosion, brush masks/tiles, paths, scatter, PBR, asset gallery/provenance, save/recovery, export, touch UI, tool help, responsive overlays, environment/water, and native Windows parity against actual tests.
 - [ ] **Nano Banana 2.1 provenance correction:** current log names Gemini 4 Hydrogen for six generated primary files; actual Nano Banana 2.1 generation is not verified. Do not relabel existing files; generate/record exact model ID and validated outputs before closing.
+
+
+---
+
+## Owner UI refinements — 2026-12-07
+
+- [ ] Procedural grass-card generator: transparent blade/clump atlases, crossed-card preview, deterministic shape/palette/alpha/seed controls, scatter integration and LOD.
+- [ ] Reduce tool shelf visual button/icon/font scale to 65%, preserving 44px touch hit areas.
+- [ ] Double tap/click tool opens right contextual N-panel flyout; single tap selects; long-press help remains functional.
+- [ ] Split left N-panel into upper asset/brush preset selector and lower sample/example project browser.
+- [ ] Add material-aware Texture Fill Bucket with contiguous/global fill and tolerance.
+- [ ] Add pixel/rectangle/lasso selection and non-destructive selected-region texture export.
+- [ ] Remove forced orbit polar/vertical axis lock without allowing unstable camera inversion.
+- [ ] Implement 800ms touch brush-start grace period and temporary two-finger Hand override for pan/pinch; restore prior tool after all fingers release.
+- [ ] Optimise perceived responsiveness (brush latency, frame pacing, navigation, texture preview, asset loading, panel response); keep 1K textures unless profiling proves a bottleneck.
+- [ ] Expand path editor after interaction work: editable nodes/handles, path types/profiles, and separate terrain bake from actual path mesh generation.
