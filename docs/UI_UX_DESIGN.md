@@ -132,3 +132,35 @@ Capture and inspect screenshots at widths 320, 390, 520, 768, 900, 1024, 1280, 1
 - **2026-12-06 Architectural Repair:** Replaced competing top-left/center/right `position: absolute` viewport overlays in `src/App.tsx` with one docked `flex-wrap` Viewport Controls Bar above the panels and `<main>` canvas wrapper, keeping `>=44px` mobile hit targets and eliminating canvas button collisions across breakpoints. Visual screenshot confirmation in Chromium/device viewports remains required before closing `DBG-0002`.
 
 
+
+
+---
+
+## 13. First-person terrain navigation (FPV)
+
+Add an explicit camera navigation mode independent from the existing Tool/Orbit editing interaction mode:
+- Camera toggle: Orbit / FPV; preserve the orbit pose when leaving FPV.
+- Desktop: click-to-lock pointer, mouse look, WASD movement, optional run modifier, configurable speed/sensitivity, Escape to release, clamped pitch.
+- Touch: visible movement joystick and separate look pad/drag region, with a Mouse/Keyboard versus Touch control selector and responsive portrait/landscape placement.
+- Keep navigation input isolated from brush/tool input. FPV is navigation-only and must never paint/sculpt from the same pointer gesture.
+- Follow terrain height with configurable eye height; handle slopes, terrain bounds, SDF collision and chunk availability without jitter.
+- Provide recenter/reset and accessible help. Preserve camera position/target on return to Orbit.
+- Use equivalent labels and movement semantics in native Windows.
+
+## 14. Texture layer stack actions and composite bake
+
+The mixer stack needs explicit Add Layer, Delete, Duplicate and Rename actions. Place actions on the stack header and each layer row with touch-friendly hit areas. Gallery selection must offer assignment to the selected layer or creation of a new layer. Make layer mutations undoable and persistent.
+
+Provide a separate Bake Composite Material command. It evaluates the full material stack into output maps and stores the baked result separately. Preserve the editable source layers by default; only flatten/replace through an explicit confirmed undoable action. Keep this distinct from Bake Relief to Terrain.
+
+## 15. Material randomisation controls
+
+The existing advanced section exposes Anti-Tiling Random amount, seed lock and reroll. Extend it with manual numeric seed entry and deterministic position/offset, rotation and scale variation controls. Keep seed state reproducible and project-persistent. Expose the controls clearly rather than hiding the only randomisation affordance in an obscure collapsed section.
+
+## 16. Water surface readability
+
+Water must read visually as a water surface, not only as transparent reflection. Provide inspector controls for water tint/depth colour, opacity, roughness, reflection, wave/normal scale and speed, with a lightweight fallback. Validate under multiple sun angles and quality tiers. Preserve transparency and reflection while adding visible surface normal variation and depth/shore response.
+
+## 17. Performance diagnostics and quality
+
+Add diagnostics for CPU/GPU frame time, draw calls, triangles, geometry/texture counts, estimated GPU memory, terrain chunk residency, scatter count and cache usage. Provide quality controls for render scale/pixel ratio, shadows, texture filtering and water effects. Keep the viewport responsive on low-spec hardware without silently degrading source assets.
