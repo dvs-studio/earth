@@ -40,10 +40,11 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 
 - Date: 2026-12-06
 - Client: Browser reference UI; native parity review required.
-- Status: Open — no visual reproduction or fix has been verified yet.
+- Status: Mitigation applied; visual verification still open.
 - Affected areas: viewport overlay controls in `src/App.tsx`, top bar, left tool shelf, right inspector, camera/view controls, help/popover and transient status UI.
 - Report: The owner reports that some floating buttons overlap one another.
 - Reproduction matrix required: widths 320, 390, 520, 768, 900, 1024, 1280, 1440 and ultrawide; portrait/landscape; left/right panels independently open and closed; each workspace; camera strip, gallery, help and status overlays.
 - Expected: distinct non-overlapping control zones, all panel triggers reachable, no control clipped or occluded, touch targets approximately 44×44 CSS px, safe-area-aware mobile placement.
 - Actual: exact overlapping pairs and viewport sizes have not yet been captured; do not invent a root cause.
-- Next action: inspect screenshots and DOM bounds, fix layout ownership/zone allocation rather than shrinking controls, capture before/after screenshots, and record exact test results here.
+- Initial mitigation applied: the wide centred overlay/camera strip now waits until the `lg` breakpoint (1024px) instead of appearing at `md` (768px); the compact camera strip remains available below 1024px; the transient status banner is raised above the compact camera strip and respects the bottom safe-area inset.
+- Next action: inspect screenshots and DOM bounds at every required width/orientation and with panels/overlays open; identify any remaining overlapping pairs, fix layout ownership/zone allocation rather than shrinking controls, capture before/after screenshots, and record exact test results here.
