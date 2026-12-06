@@ -1,8 +1,8 @@
 # Landscaper 3D — implementation status
 
-**Updated:** 2026-12-05  
+**Updated:** 2026-12-06  
 **Repository:** `dvs-studio/earth`  
-**Status:** Browser application prototype; changes pushed to `main`; hosted TypeScript/Vite build passed.
+**Status:** Browser application prototype plus native C++20/D3D11 source and CPU core present; owner acceptance gaps and verification limits are recorded below and in `docs/CLIENT_PARITY_MATRIX.md`.
 
 ## Archive comparison
 
