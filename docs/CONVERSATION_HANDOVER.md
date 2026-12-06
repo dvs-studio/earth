@@ -189,3 +189,28 @@ The browser application source remains in this repository under `src/`. The prev
 1. Run the web workflow on the reconciled `main` head and review its result.
 2. Compare the retained AI Studio source changes against the restored architecture and feature contracts; repair conflicts rather than discarding useful implementation.
 3. Keep the native Windows implementation and generated model-2.1 asset tasks explicitly separate from the browser source until actual files/builds verify completion.
+
+
+## 2026-12-06 — downloaded backup audit and owner-directed execution prompt
+
+### Owner clarification
+The owner supplied the downloaded archive `earth-3756cf35985e1d53ef730b828fbb03a2ca24a940.zip` and clarified that they expected the two December 4 ZIPs to have been merged, with their unique features retained, rather than merely having a backup of the initial baseline.
+
+### What the supplied archive proves
+- It is the `3756cf35985e1d53ef730b828fbb03a2ca24a940` repository snapshot.
+- It contains the 6:06/6:09 merge-era browser source, manifest gallery and responsive CSS.
+- It includes 12 SVG placeholders (4 masks, 3 tiles, 3 textures, 2 height maps), not the requested generated Nano Banana 2.1 library.
+- It does not contain the 8 PBR map sets, 12 generated stamp masks, 8 generated seamless brush tiles, 4 generated height maps or provenance log. Those remain outstanding.
+
+### Changes made after inspecting this archive
+- Restored responsive workspace/gallery styles from the archive because the live `src/index.css` had reverted to base styles only.
+- Reconnected the existing asset-manifest generator through `assets:scan`, `predev` and `prebuild` package scripts.
+- Created `docs/AI_STUDIO_EXECUTION_COMMAND.md`, a consolidated implementation prompt carrying the 6:06/6:09 feature merge, Nano Banana 2.1 image-generation prompts and deliverable counts, gallery validation, UI overlap repair, and native Windows execution sequence.
+- Linked that command from `AGENTS.md` and `GEMINI.md`; made Nano Banana 2.1 explicit in the native implementation plan.
+- Expanded `docs/UI_UX_DESIGN.md` with the reported floating-button collision and responsive screenshot/interaction acceptance matrix.
+
+### Important correction to earlier status
+The earlier recovery record said the package configuration and responsive styles had been retained. The live-file audit showed the package manifest scanner scripts and responsive CSS were absent from the live branch; they have now been restored from the supplied archive. The asset scanner source itself was present already.
+
+### Remaining work
+Run the browser workflow on the latest main commit; visually inspect and fix overlay collisions at the documented sizes; generate and validate the Nano Banana 2.1 assets; then continue the ordered native Windows stages. Do not mark any of those tasks complete until evidence is recorded.
