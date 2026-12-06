@@ -583,7 +583,7 @@ export function App() {
           </div>
 
           {/* Top-Center Compact Viewport Overlay & Camera Strip */}
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 hidden md:flex items-center gap-2 z-10">
+          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-2 z-10">
             <div className="flex items-center bg-[#16191d]/95 border border-[#2a313a] rounded p-0.5 text-xs">
               {(
                 [
@@ -655,7 +655,7 @@ export function App() {
 
           {/* Transient Bottom-Center Feedback Pill */}
           {statusBanner && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#16191d]/95 border border-[#2d3642] px-3 py-1 rounded text-xs text-[#c7cdd6] z-10 flex items-center gap-2">
+            <div className="viewport-status-banner absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#16191d]/95 border border-[#2d3642] px-3 py-1 rounded text-xs text-[#c7cdd6] z-10 flex items-center gap-2">
               <span>{statusBanner}</span>
               <button
                 type="button"
