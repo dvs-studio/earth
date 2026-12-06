@@ -84,3 +84,29 @@ Next owner-facing acceptance: owner tests the browser prototype; AI Studio indep
 - Reconciliation commit: `37d0f99d7564c40445c65bb9e1ab1ea8f8164d8e`.
 - The current source tree still contains the browser prototype under `src/`. Native Windows source/build completion and generated model-2.1 assets must be reported only after their presence and tests are verified.
 - No workflow run was returned for the documentation reconciliation commit at the time of this update. Do not treat the documentation commit as a new passing build.
+
+
+## 2026-12-06 — owner-downloaded recovery archive audit
+
+**Archive inspected:** `earth-3756cf35985e1d53ef730b828fbb03a2ca24a940.zip`, rooted at commit `3756cf35985e1d53ef730b828fbb03a2ca24a940`.
+
+### Confirmed feature merge contract
+
+The prior 6:06 pm architecture remains the foundation; the unique 6:09 pm features remain required integrations: height/slope filters, isometric camera, editable spline profiles, 16-bit heightmap PNG plus metadata, and meadow shrub scatter. Shared alpha stamp/tile masking, brush rotation/repeat/invert, terrain constraints, triplanar texture/height preview and manifest gallery remain part of the merged browser reference. See `docs/AI_STUDIO_EXECUTION_COMMAND.md` for the exact checklist.
+
+### Actual archive contents versus generated-asset requirement
+
+The supplied archive contains the manifest/gallery code and 12 SVG starter assets: 4 brush masks, 3 brush tiles, 3 surface textures and 2 height maps. It does **not** contain the required Nano Banana 2.1 outputs, complete PBR map sets, or generation provenance log. The SVGs are placeholders and must not be counted as generated deliverables.
+
+Required Nano Banana 2.1 batch remains: 8 PBR map sets, 12 alpha stamps, 8 seamless brush tiles and 4 height maps. This is still pending until the files are generated, validated, committed and visible in the gallery.
+
+### Recovered live integration gaps
+
+- Restored the responsive workspace and asset-gallery CSS rules from the supplied archive into `src/index.css`; the live version had only the base styling.
+- Reconnected the existing asset-manifest generator through `assets:scan`, `predev` and `prebuild` package scripts.
+- Added `docs/AI_STUDIO_EXECUTION_COMMAND.md` as the consolidated agentic execution prompt and linked it from `AGENTS.md` and `GEMINI.md`.
+- Made Google Nano Banana 2.1 explicit in the native implementation plan and documented the owner-reported floating viewport button collision as a required UI defect/acceptance gate.
+
+### Verification status
+
+These are repository/documentation/source integration changes only. No Nano Banana 2.1 images were generated in this update. No browser build or screenshot-based overlay QA has yet been run for this update. Trigger and inspect the browser workflow before treating the restored package/CSS integration as verified.
