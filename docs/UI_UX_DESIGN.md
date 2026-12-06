@@ -107,3 +107,25 @@ The same tool descriptor content and relative workspace hierarchy should be used
 ## 11. Texture mixer workspace
 
 Provide a simple material layer stack rather than a node graph. Show one preview per material pack and map completeness. Keep blend mode, mask source, opacity and texture scale visible; place mask remap, height influence, triplanar sharpness and randomisation settings in a collapsible advanced section. Provide live mask/material preview, solo/enable/reorder, lock seed and randomise seed. See `docs/TEXTURE_LIBRARY_AND_MIXER.md`.
+
+
+## 12. Floating controls and overlay collision audit — owner-reported defect
+
+The owner reports that some floating viewport buttons currently overlap. Treat this as an open UI defect, not a cosmetic suggestion. The current browser layout contains several independently positioned controls: top-left panel and interaction-mode buttons, a centred view-overlay/camera strip on medium-and-larger viewports, a right-side inspector trigger, a compact mobile camera strip, and transient brush/status feedback. Their independent positioning can collide as the viewport narrows, panels open, labels appear/disappear, or browser safe areas change.
+
+### Required repair
+
+- Inventory every absolutely/fixed-positioned viewport control, including controls rendered by child components and popovers.
+- Define non-overlapping layout zones for left controls, centre controls, right controls, bottom camera controls and transient feedback. Use a responsive toolbar row, wrapping/scrolling, or a deliberate secondary row when the available width is insufficient; do not solve collisions by merely reducing hit targets.
+- Keep left and right panel triggers independently visible and operable. When a panel overlays the viewport on tablet/phone, its trigger must remain reachable and must not sit underneath the panel.
+- Keep the centred camera/view strip out of the left and right control hit areas. Hide nonessential text before controls collide; retain accessible labels and tooltips.
+- Keep bottom camera controls clear of the status banner, brush cursor and mobile browser safe-area insets.
+- Popovers, help cards and galleries must have deliberate z-order, viewport-bound placement and dismissal behaviour. They must not cover the active brush cursor or trap controls behind themselves.
+- Use minimum 44×44 CSS-pixel touch targets where practical; preserve spacing between adjacent targets.
+- Respect portrait and landscape orientation, dynamic viewport height, safe-area insets and browser zoom. Do not assume one fixed mobile viewport.
+- Avoid adding more floating buttons when an existing toolbar, inspector section or menu can own the action.
+
+### Required visual/interaction review
+
+Capture and inspect screenshots at widths 320, 390, 520, 768, 900, 1024, 1280, 1440 and ultrawide, in both portrait and landscape where applicable. Test with left and right panels independently open/closed and both open, with each workspace selected, and with gallery/help/status overlays visible. Also test keyboard focus, pointer use, touch activation, long-press help and camera gestures. No controls may overlap, be clipped, or become unreachable in any accepted layout. Record screenshots and exact results in the single `docs/DEBUG_LOG.md` and update the parity matrix.
+
