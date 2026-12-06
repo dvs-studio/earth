@@ -232,3 +232,22 @@ Run the browser workflow on the latest main commit; visually inspect and fix ove
 1. Capture live browser screenshots / DOM bounding-box audits across `320..ultrawide` to verify and close `DBG-0002` (Chromium/Playwright was absent in the container).
 2. Run `.github/workflows/windows-build.yml` (`windows-2022` MSVC x64) to verify D3D11/Win32 target build & CTest packaging end-to-end, then proceed with Stage 1 terrain mesh rendering and pinned Dear ImGui docking UI.
 
+
+
+---
+
+## 2026-12-06 — owner acceptance feedback: FPV, mixer, GLB assets, performance and water
+
+The owner tested the newer Landscaper 3D programme and requested a first-person FPV navigation mode with mouse and touch control selection, proper texture-layer add/delete, full manual material randomisation, a separate material-stack bake, a future owner-supplied GLB library for rocks/trees/debris, performance/memory optimisation and a water-surface visual repair.
+
+Source audit at main commit 8949a7cadceb471107efa2d8e0481c2705500361 found:
+- OrbitControls only; no FPV movement controller.
+- Existing mixer stack has enable/solo/reorder and advanced anti-tiling random amount/seed lock/reroll, but no add/delete/duplicate actions or numeric/spatial randomisation controls.
+- Existing bake is height relief to terrain, not composite material-stack bake.
+- Water plane is present and uses transparent low-roughness/clearcoat shading; owner reports reflections/transparency without a readable water surface.
+- Basic frame-time/scene diagnostics and a loaded texture cache exist, but no demonstrated comprehensive GPU memory budget or measured low-spec optimisation.
+- Procedural scatter kinds are pine/oak/rock/shrub. Owner GLB samples and custom shipped-model folder are awaited.
+
+Critical provenance: the current generation log identifies six AI-generated primary files as AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap), plus derived and procedural entries. This does not prove Nano Banana 2.1 usage. Keep provenance truthful and retain the exact Nano Banana 2.1 task as pending until actual outputs/model ID are verified.
+
+Detailed implementation and acceptance instructions are in docs/AI_STUDIO_EXECUTION_COMMAND.md; issues DBG-0003 through DBG-0008 are in docs/DEBUG_LOG.md. The owner-provided GLB task must remain blocked on receiving the actual files.
