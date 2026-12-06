@@ -125,3 +125,107 @@ Report:
 - blockers and next vertical slice.
 
 Keep all work on the agreed mainline unless the owner explicitly changes that instruction. Never invent generated files, test passes, model IDs or parity evidence.
+
+
+---
+
+## Owner-requested follow-up programme — 2026-12-06 (highest-priority browser acceptance)
+
+The owner has tested the newer programme and identified additional gaps. Implement the following in the browser client first, then carry matching semantics into native Windows. This is an execution requirement, not optional design discussion.
+
+### A. First-person / FPV terrain navigation
+
+The current browser controller creates a Three.js PerspectiveCamera with OrbitControls; it does not implement a true first-person walking camera. Add a separate, explicit FPV / Walk camera mode without removing Orbit mode or confusing camera navigation with the existing Tool/Orbit sculpt-interaction mode.
+
+Requirements:
+- Camera-mode toggle: Orbit / FPV, with clear active-state indication and a reliable return to the previous orbit pose.
+- Desktop profile: click-to-capture pointer lock, mouse-look, WASD movement, vertical look clamp, configurable walk speed, optional run modifier, Escape to release pointer lock, and no camera movement while a text field or UI control has focus.
+- Touch profile: visible left virtual movement joystick and right look pad/drag region, adjustable sensitivity and an explicit Mouse/Keyboard versus Touch control selector. Support portrait and landscape layouts and 44px minimum touch targets.
+- Terrain-aware movement: sample terrain height continuously, maintain configurable eye height, prevent walking through terrain/solid collision bounds, clamp to project/world limits, and handle slopes/steps without camera jitter. Define safe behaviour around SDF caves/tunnels and unloaded chunks.
+- FPV is navigation-only: disable sculpt/material/path/scatter pointer strokes while walking; do not let UI overlay interaction leak into camera input.
+- Preserve orbit camera position/target when switching back. Add speed/sensitivity controls and reset/recenter.
+- Add tests for movement vectors, terrain-following, collision, pitch limits, pointer-lock loss, touch input and mode transitions. Add browser/device acceptance and native Stage 1 parity.
+
+### B. Texture mixer layer management and baking
+
+The current RightInspector has a stack renderer, per-layer enable/solo, reorder, blend/mask selectors, opacity/world-scale controls and advanced controls. It has no add-layer or delete-layer action. Do not report full stack editing as complete.
+
+Implement:
+- Add Layer (blank/default material layer), Delete Layer per row, Duplicate Layer, rename, reorder, enable/disable, solo and optional lock. Deleting/duplicating/reordering must be undoable and persisted.
+- Picking a material from the gallery must support both assigning to the selected layer and creating a new layer from that material; do not silently overwrite an existing layer when the user intends to add.
+- Add an explicit Bake Composite Material operation distinct from Bake Relief to Terrain. Bake the evaluated stack to a documented set of output maps (at minimum albedo; include normal/roughness/AO/height where supported), with resolution, world bounds/scale, progress, cancellation, validation and export/GLB assignment.
+- Baking preserves the original editable stack by default. Store the baked composite as a separate generated output/layer/reference. Offer destructive flatten/replace only as a separate explicit, confirmed, undoable operation.
+- Ensure GPU preview, CPU reference, saved project, reopened project and exported GLB use consistent material results. Never confuse shader preview, relief bake and composite material bake.
+
+### C. Manual material randomisation controls
+
+The current UI already contains an advanced Anti-Tiling Random amount slider plus seed lock and randomise-seed button. The current CPU reference uses deterministic luminance jitter from randomAmount and seed; it does not yet expose or implement the complete planned spatial variation workflow.
+
+Add visible, editable per-layer controls for:
+- randomisation amount;
+- numeric seed entry, reroll and seed lock;
+- position/UV offset variation;
+- rotation variation;
+- scale variation;
+- optional per-channel/colour variation and repeat/anti-tiling controls where supported.
+Use deterministic world-cell hashing and stable neighbouring-cell blending; never use per-frame randomness. Provide a manual deterministic seed and reproducible randomise action. Persist and undo every setting. Match TypeScript, HLSL and C++20 CPU behaviour with shared fixtures.
+
+### D. Owner-supplied GLB model library — awaiting owner files
+
+Add this as a blocked/pending owner-input task, not as a request to generate replacement models. The owner will supply sample GLB assets for rocks, trees and debris, plus a folder containing the custom-built, built-in 3D models intended to ship with Landscaper 3D.
+
+When the owner supplies the sample GLBs and model folder:
+- inspect file structure, meshes, materials, textures, scale, origins/pivots, bounding boxes, animation and licence/provenance;
+- define a stable model manifest with IDs, category, preview/thumbnail, relative path, bounds, default scale, variants and scatter suitability;
+- integrate a shipped-model browser/gallery and preview/import workflow;
+- make assets selectable by scatter paint, erase, rule-based distribution and manual placement;
+- support per-instance scale, rotation, slope/elevation constraints, density and deterministic seed;
+- use instancing or merged LOD-aware batches where appropriate;
+- preserve missing-model warnings and graceful project reopen when an asset is unavailable;
+- package the same model library for browser and Windows clients without duplicating or silently modifying source models.
+Do not close this task until the owner-provided files have actually been received and tested.
+
+### E. Performance and memory optimisation
+
+Profile before changing quality. Add diagnostics for CPU frame time, GPU frame time where available, draw calls, triangles, renderer geometry/texture counts, estimated texture memory, resident/dirty terrain chunks, scatter instances, cache usage and selected quality tier.
+
+Investigate and implement measured improvements:
+- adaptive device-pixel ratio/render scale and configurable antialiasing;
+- quality-tier shadow-map sizing and shadow distance;
+- bounded LRU texture cache, duplicate-load prevention and explicit disposal of replaced/unreferenced GPU resources;
+- mipmaps, anisotropy caps and optional GPU-friendly compressed texture formats (KTX2/Basis where support and packaging justify them);
+- frustum/chunk culling, distance-based terrain LOD and scatter LOD/instancing;
+- avoid rebuilding unchanged terrain/material meshes and avoid unnecessary continuous render loops;
+- background/worker execution for expensive CPU generation, erosion, asset decoding and baking where safe;
+- memory budgets, cache purge and low-memory recovery.
+Measure baseline and after-state on at least a low-spec integrated GPU and a stronger device. Do not lower all quality or remove visual features as a substitute for optimisation.
+
+### F. Water material visibility and appearance
+
+The current browser controller creates a water plane with a simple transparent, low-roughness, clearcoat material. The owner can see reflections and transparency but cannot clearly perceive the water surface/material. Treat this as an open visual defect.
+
+Inspect colour management, tone mapping, environment reflections, depth sorting, terrain intersection, water plane height/extent and environment quality settings. Add a visible water material inspector with colour/depth tint, opacity, roughness, reflection strength, normal/wave scale and speed, and optional shoreline/foam controls. Implement readable surface response (normal detail/waves and depth-aware tint/refraction approximation as supported by WebGL 2); ensure water is visible under daylight and low-angle lighting without losing transparency/reflections. Add a water diagnostic overlay/test scene and screenshots for multiple quality tiers. Keep a lightweight fallback for software/low-end GPUs. Carry the same material parameters into native HLSL parity.
+
+### G. Re-audit all earlier project requirements
+
+Reconcile the full conversation history, the two December 4 ZIPs, current source, this command, all agentic MD files and the user's new requests. Maintain a single owner-facing checklist covering:
+- heightfield sculpting, SDF/Surface Nets, erosion and terrain stamps/noise;
+- alpha masks and repeat tiles across terrain/material/SDF/scatter tools;
+- slope/elevation filters;
+- paths/roads/rivers and editable profiles;
+- rock/tree/shrub/debris scatter and the pending owner GLB library;
+- PBR triplanar materials, height/displacement preview and undoable relief bake;
+- material layer CRUD, composite material bake and full deterministic randomisation;
+- texture/brush/height-map galleries and genuine asset provenance;
+- save/reopen/autosave/recovery, undo/redo and portable external asset references;
+- GLB/glTF and 16-bit heightmap export;
+- responsive touch-friendly tool shelf, independent panels, tool help and non-overlapping controls;
+- water, sky/fog/environment, FPV/Orbit navigation and performance diagnostics;
+- native Windows C++20/CMake/Win32/D3D11 parity and browser/native fixtures.
+For every item, label Implemented, Partial, Pending, Blocked on owner input, or Verified. Do not equate code presence with visual/device acceptance.
+
+### H. Critical asset provenance correction
+
+The current public/assets/provenance/generation-log.json identifies its six AI-generated primary files as AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap). It does not identify Nano Banana 2.1. Therefore the Nano Banana 2.1 requirement is not verified as fulfilled. Keep this provenance truthful; do not relabel these assets. Generate/replace the required assets with Nano Banana 2.1 only when the exact model ID is actually available and recorded. The 8 PBR sets, 12 masks, 8 tiles and 4 height maps are present as an indexed library, but many are derived or procedural starter assets, not genuine Nano Banana 2.1 outputs.
+
+Execution order: FPV navigation; mixer layer add/delete/duplicate and composite bake; complete manual deterministic randomisation; water visibility; profiling-led performance optimisation; owner GLB pipeline preparation; owner-input integration when files arrive; full browser/native parity and acceptance.
