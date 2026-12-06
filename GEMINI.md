@@ -20,3 +20,7 @@ Treat `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` as the ordered development au
 Generate the starter texture library with image model/version 2.1 exactly as directed in the native plan. Record model provenance, validate seamless edges and PBR map alignment, and place outputs in the specified `public/assets/` folders. Native packaging copies the same assets to `Assets/`. If model 2.1 is unavailable, report the blocker instead of substituting another model.
 
 The owner will test the browser client while AI Studio develops Windows. Preserve matching tool names, workspace placement, tooltip examples, brush controls, project semantics and shared fixtures. Update `docs/IMPLEMENTATION_STATUS.md`, `docs/CLIENT_PARITY_MATRIX.md`, `docs/CONVERSATION_HANDOVER.md` and the single `docs/DEBUG_LOG.md` at milestones.
+
+## Current owner-directed execution command
+
+For the next implementation run, follow `docs/AI_STUDIO_EXECUTION_COMMAND.md` in full. It consolidates the previously agreed 6:06/6:09 ZIP merge, shared brush/terrain features, required Google Nano Banana 2.1 image-generation deliverables, asset validation/gallery population, and the reported floating-button overlap defect. Do not claim generated assets or UI parity until files and tests prove them.
