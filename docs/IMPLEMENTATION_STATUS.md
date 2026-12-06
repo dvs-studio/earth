@@ -142,3 +142,41 @@ These are repository/documentation/source integration changes only. No Nano Bana
 - Headless Chromium/Playwright is unavailable in this Linux container (`no-playwright`), so responsive screenshot/DOM-bound inspection for `DBG-0002` across `320..ultrawide` widths has not yet been executed in a live browser.
 - Windows MSVC x64 CMake build (`windows-2022`), live Direct3D 11 window execution, and pinned Dear ImGui docking integration remain queued for Windows CI / local Windows testing.
 
+
+
+---
+
+## 2026-12-06 — owner test feedback and source audit (main @ 8949a7c)
+
+### Verified source findings
+
+- Browser camera: TerrainViewportController creates a Three.js PerspectiveCamera and OrbitControls. No first-person controller, pointer-lock movement, WASD movement or touch joystick/look-pad implementation was found. Existing Tool/Orbit interaction mode is not FPV navigation.
+- Mixer UI: RightInspector renders the existing stack with enable/solo, reorder, Pick PBR, blend/mask, opacity/world-scale and advanced controls. No add-layer, delete-layer or duplicate-layer action was found.
+- Randomisation: the advanced UI already has an Anti-Tiling Random slider, seed display, seed lock and randomise-seed button. The CPU mixer currently applies deterministic luminance jitter using randomAmount and seed; manual numeric seed and spatial offset/rotation/scale variation remain absent.
+- Bake: current explicit operation is Bake Relief to Terrain (height samples). A separate composite material-stack bake/flatten operation was not found. Add one while preserving the editable source stack by default.
+- Water: the controller creates WaterSurface using a transparent, low-roughness, metallic/clearcoat material. Owner reports reflections/transparency are visible but surface identity is not. Needs visual diagnosis and richer water shading/controls.
+- Performance: renderer diagnostics currently expose renderer name, software-WebGL status, anisotropy, chunks, vertices, SDF triangles, scatter count and frame time. Pixel ratio can reach 2; non-software shadow maps are 2048²; loaded textures are cached. A measured GPU/CPU memory budget, texture-cache budget/LRU, dynamic render scale and broad LOD/culling acceptance are not established by this audit.
+- Custom models: scatter currently has procedural kinds pine, oak, rock and shrub; no owner-provided GLB model folder has been received or integrated.
+
+### Asset provenance correction
+
+The current generation log reports 6 AI-generated primary files under model note AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap), 16 derived secondary PBR maps and 26 procedural starter entries. This is not evidence of Nano Banana 2.1 generation. Do not relabel the existing assets. Nano Banana 2.1 compliance remains unverified/pending until exact model identity and outputs are recorded.
+
+### New owner-requested task status
+
+| Task | Status |
+|---|---|
+| FPV camera with desktop mouse/keyboard and touch controls | Pending |
+| Preserve Orbit pose and toggle between Orbit / FPV | Pending |
+| Mixer layer add/delete/duplicate/rename with undo and persistence | Pending |
+| Composite material bake, keeping source stack intact by default | Pending |
+| Full manual deterministic randomisation controls | Partial (amount + random seed/lock exist; spatial controls absent) |
+| Owner-supplied rock/tree/debris sample GLBs and shipped model folder | Blocked on owner input; prepare pipeline only |
+| Scatter integration for custom GLB assets | Pending |
+| Water surface appearance/material controls | Partial; reflections/transparency visible, surface readability defective |
+| Profiling-led memory/performance optimisation | Pending |
+| Re-audit historical prompts and parity acceptance | In progress; consolidated into AI Studio execution command |
+
+### Do not misstate completion
+
+The repository has substantial new browser and native C++20 source, and the parity document records engine/mixer work. However, source presence and CPU tests do not establish full Windows release readiness, touch-device acceptance, visual water quality, FPV navigation or completed model-2.1 provenance. Re-run and record current commit-specific browser/Windows CI and real device evidence before closing tasks.
