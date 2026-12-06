@@ -84,3 +84,87 @@ The repository remains documentation-first; the application source and native CM
 
 ### Next-agent instruction
 Use **Landscaper 3D** in all user-facing product names, window titles, package names, documentation and UI labels. Keep the existing repository URL `dvs-studio/earth` unless the owner explicitly requests a GitHub repository rename. Before implementing, read AGENTS.md, GEMINI.md, README.md, docs/CONVERSATION_HANDOVER.md, docs/DECISIONS.md, docs/PROJECT_BRIEF.md and the relevant subsystem specification and skill. Preserve the native/browser repository boundary and the distinction between planned and implemented functionality.
+
+
+## 9. Conversation log — 2026-12-05 (archive reconciliation and editor upgrade)
+
+### User request
+The owner supplied two ZIP snapshots (6:06 pm and 6:09 pm), asked for a comparison and useful integration into `dvs-studio/earth`, and requested shared alpha-mask/brush-tile controls across editing tools, an image-fetch asset gallery, richer brush settings, a horizontal tool shelf below the top bar, independent panel triggers, better touch handling, an isometric camera preset, and PBR height-texture displacement/bump detail. The owner also requested that the relevant Markdown files track the changes.
+
+### Archive comparison and merge decision
+- `earth-dec-4-2026-9-06-40-pm.zip` (6:06 pm) matches the pre-existing GitHub `main` source tree by file structure and key source file sizes. It is therefore the baseline kept in the repository.
+- `earth-dec-4-2026-9-09-33-pm.zip` (6:09 pm) has a more compact/integrated `App.tsx` + `TerrainViewport.tsx` layout and adds useful height/slope filtering, an isometric camera preset, editable spline profile controls, 16-bit heightmap export, and a meadow shrub scatter type.
+- The 6:06 pm baseline was retained because it has a clearer independent `TerrainViewportController`, `TerrainDocument`, `SurfaceNets`, and IndexedDB persistence modules, plus independently collapsible left and right panels. Its `Float32Array` material weights and existing undo/document flow were retained.
+- The newer snapshot was not copied wholesale; its useful UI and feature additions were adapted to the more clearly separated document/controller/persistence implementation. Existing SDF, erosion, instancing and export logic was compared and reused where the baseline already provides the capability.
+
+### Implementation added
+- Added reusable grayscale brush-mask sampling with `stamp` and `tile` pattern modes, rotation, repeat count, inversion, and a stable tile origin during a stroke.
+- Applied shared alpha influence to height sculpting, material-weight painting, volumetric SDF sculpting, scatter placement and scatter erasing.
+- Added optional slope/elevation constraints for terrain/material/scatter operations, and imported the newer snapshot's meadow shrub scatter variant.
+- Added selectable spline paths with editable width, shoulder/bank and elevation/depth settings. Drawing/extending a path commits as an undoable path-array command when finished or switched; parameter edits are separately undoable. Added a separate 16-bit grayscale PNG heightmap export with metadata sidecar.
+- Added predefined asset folders for brush masks, repeatable brush tiles, colour textures and grayscale height maps. A Node manifest generator indexes those folders; browser UI uses `fetch('/assets/asset-manifest.json')` rather than relying on unsupported static-directory listing.
+- Added a texture/brush gallery with image previews and category tabs.
+- Added triplanar surface-texture control assigned to the active material-weight channel.
+- Added height-map vertex-displacement preview and derivative-based bump preview; added a separate undoable operation to bake a selected height map into terrain elevation.
+- Moved the context-sensitive tool shelf below the app bar as a horizontal scrolling shelf. Kept independent panel triggers and added mobile camera presets including isometric.
+- Loaded and applied the repository's `terrain-ui` skill as the professional UI/engagement standard; it now includes the new shelf, touch, brush-mask, gallery and PBR interaction requirements.
+- Updated README, AGENTS, GEMINI, architecture, decisions, product brief, UI/UX, algorithms, roadmap, skills and this handover log to reflect the current source/repository boundary and implementation status.
+
+### Important technical qualification
+Static hosting cannot be assumed to expose directory listings. `scripts/generate-asset-manifest.mjs` scans `public/assets/brush-masks`, `brush-tiles`, `textures` and `height-maps`; `npm run dev` and `npm run build` regenerate the JSON index; the browser fetches the generated manifest. The current height-texture bump is an approximate derivative-based world-space preview, not a full tangent-space normal-map implementation. Vertex displacement samples the height map across the terrain domain; material texture scale affects triplanar detail sampling rather than shrinking the height map to a small corner. Shader displacement is a live preview; the dedicated bake command changes authoritative height samples and records an undoable history command. External texture and mask selections are currently editor-session settings; full project persistence for these external asset references remains follow-up work.
+
+### Verification status
+- The manifest generator was run locally and indexed 12 assets.
+- The brush-mask sampler was exercised directly with checks for centre sampling, stamp bounds, inversion, tile repetition, and height/slope filters; all passed. Full viewport interaction remains untested.
+- TypeScript transpilation parsed all 15 TS/TSX files with zero syntax diagnostics. A global `tsc` run showed no non-dependency diagnostics after filtering errors caused by missing React/Three.js packages, but this is not a full semantic type-check.
+- The 16-bit PNG exporter was executed against a synthetic heightfield and decoded with Pillow as a 129×129 16-bit grayscale PNG, with 0–65535 sample extrema and a matching metadata sidecar.
+- Local dependency installation/build could not yet be completed because required packages were absent from the npm cache and the regular install timed out in this environment. Hosted CI subsequently confirmed a successful dependency install, TypeScript type-check and Vite production build (run `47474294639`). Interactive browser/device acceptance tests remain outstanding.
+- The exact GitHub commit and workflow result must be added after pushing and checking the resulting CI run.
+
+### Next-agent instructions
+Continue from the 6:06 pm modular architecture. Do not replace the terrain document or persistence system with the 6:09 pm archive's integrated single-component structure. First run the full TypeScript/Vite build and browser smoke test in an environment with dependencies; check alpha-mask interpolation, continuous tiled strokes, normal orientation, and displacement/bake undo. Then persist/reload the selected external asset references and mask settings in a versioned project setting/document manifest, and validate GLB export after displacement bake.
+
+
+## 10. 2026-12-05 — archive comparison and browser prototype integration
+
+The owner supplied two source snapshots: `earth-dec-4-2026-9-06-40-pm.zip` (6:06 pm) and `earth-dec-4-2026-9-09-33-pm.zip` (6:09 pm). The 6:06 pm snapshot matches the existing GitHub source and was retained as the baseline because it has the clearer separation between `TerrainDocument`, `TerrainViewportController`, Surface Nets, and IndexedDB persistence, plus independent panel triggers and Float32 material weights. The 6:09 pm snapshot was compared at the file/module and feature level; its whole-App replacement was not merged because it duplicated/refactored core systems and used different types/storage semantics.
+
+Useful 6:09 pm additions carried into the retained architecture:
+- Height/slope selection masks and isometric camera preset.
+- Selectable spline paths with editable width, shoulder/bank and elevation/depth profile settings.
+- True 16-bit greyscale PNG heightmap export and metadata sidecar.
+- A meadow-shrub scatter variant alongside the retained pine/oak/rock assets.
+- The improved path/material/brush controls were adapted to the existing inspector and side-panel design rather than replacing the renderer/controller.
+
+Other A modules were compared rather than copied blindly: erosion algorithms, GLB/glTF export and project export are already represented in the retained model/persistence path; the retained controller's SDF and instancing implementations were kept to avoid parallel terrain/volume/scatter systems. A's procedural texture generator was not duplicated because the retained terrain shader already provides procedural material colour and the new gallery adds selectable surface and height assets.
+
+Current integration additions:
+- Alpha mask / repeating brush tile texture sampling with rotation, repeat and inversion; shared brush influence for height, material, SDF-volume and scatter paint/erase. Height/slope constraints apply where terrain sampling is meaningful.
+- A manifest generator scans the predefined `public/assets/brush-masks`, `brush-tiles`, `textures` and `height-maps` folders. The UI fetches the generated `/assets/asset-manifest.json`; static HTTP directory listing is not assumed. Twelve original SVG placeholder assets were added.
+- PBR albedo uses world-space triplanar projection and the active material-weight channel. A height texture drives shader-preview vertex displacement and derivative-based bump detail; baking writes editable heightfield samples as an undoable command. The shader preview remains limited by the terrain mesh's vertex density and requires visual inspection.
+- The context shelf now sits directly below the top bar, with horizontal scrolling; independent left/right triggers remain. Touch target sizing and touch-specific camera presets (including isometric) were improved.
+- The professional UI engagement process is recorded in `.agents/skills/terrain-ui/SKILL.md` and is the project-specific checklist for further interface work.
+
+Verification: the asset scanner generated a 12-entry manifest; direct brush-mask checks passed for sampling, bounds, inversion, tiling and terrain filters; and the 16-bit PNG generation path produced a Pillow-decodable 129×129 16-bit grayscale image with validated sidecar metadata. TypeScript source transpilation parsed 15 TS/TSX files without syntax diagnostics. Full semantic checking and the Vite production build could not be completed locally because project dependencies were not present in the cache and package installation timed out. GitHub push: commit `e50989a6f598f9256fc34dbf00f3b25e11951eca` on `main`. The hosted `Browser prototype checks` run `47474294639` completed successfully: dependency installation, asset-index validation, TypeScript type-check, Vite production build, and artifact upload all passed.
+
+Remaining limitations for the next agent: verify hosted browser CI; visually test the PBR displacement/bump shader on terrain; test mask strokes across long and curved gestures; validate SDF mask behavior and shrub scatter; test the actual in-browser 16-bit PNG download; test undo/redo for spline point/profile edits and displacement bake; add portable persistence for external image references and brush configuration; test on phone/tablet.
+
+
+## 11. Conversation log — 2026-12-05 (Windows client, generated library and texture mixer)
+
+### Owner instruction
+The owner requested that AI Studio generate seamless material samples and black/white brush-tip stamp/tile assets using model/version 2.1, place them in the existing asset folders, and transfer the browser features developed so far into the native Windows application. The owner will test the browser while AI Studio develops Windows. The two clients must remain recognisably similar, with clean tool placement and helpful hover/long-press examples for every tool. The owner also requested a texture mixer algorithm, deterministic randomisation and dedicated agentic programming tasks/workflow.
+
+### Decisions and implementation direction
+- Browser is the current behaviour/layout reference; Windows is a separate C++20/CMake/Win32/Direct3D 11 client.
+- Native UI direction: customised Dear ImGui docking workspace, subject to pinning a reviewed revision and recording its licence. Keep the terrain/document core independent of the UI framework.
+- Common workspace: application bar, horizontal tool shelf below it, independent left/right panels, central viewport, contextual inspector and bottom status/history.
+- Every tool has a ToolDescriptor: purpose, when-to-use, short example, controls, modifiers, brush tip and undo/preview behaviour. Desktop uses delayed hover/focus help; touch uses a 500–650 ms long press that opens help without activating the tool.
+- Shared asset source remains `public/assets/`; browser fetches its generated manifest and Windows copies the same tree into `Assets/`.
+- Model/version 2.1 is the required generator. Exact model ID and generation provenance must be recorded; no silent substitution.
+- Minimum first asset batch: 8 seamless PBR map sets, 12 grayscale alpha stamp tips, 8 seamless grayscale brush tiles and 4 grayscale height maps.
+- Texture mixer is a deterministic layer stack, not a node graph: weighted and height-biased blends, mask composition, PBR map-specific blending, world-space triplanar projection, seeded anti-tiling and per-stroke brush variation.
+- Execution order and acceptance gates are in `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`; texture generation/mixing in `docs/TEXTURE_LIBRARY_AND_MIXER.md`; parity in `docs/CLIENT_PARITY_MATRIX.md`.
+
+### Status
+This update changes documentation and agent instructions only. It does not generate image assets, implement the texture mixer, or create native C++ source. Browser CI passed in run `47474294639`. Native development and generated 2.1 assets remain pending AI Studio execution.

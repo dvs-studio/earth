@@ -51,7 +51,8 @@ GLB is the convenient single-file 3D export. glTF with external buffers and text
 The interface should centre on one large perspective viewport and a consistent set of editing spaces:
 
 - **Terrain:** elevation sculpting, stamps, smoothing, flattening, terraces, noise, and terrain layers.
-- **Materials:** surface layers, texture assignment, blend masks, triplanar scale, and material preview.
+- **Materials:** surface layers, PBR texture assignment, blend masks, world-space triplanar projection, and material preview.
+- **Texture-driven relief:** grayscale height textures can preview vertex displacement and bump detail, then be baked into editable heightfield elevations.
 - **Volumetric:** add/remove solid, carve caves, sculpt cliffs, remesh, and inspect density.
 - **Paths and structures:** roads, rivers, retaining walls, bridges, archways, and spline-driven features.
 - **Scatter:** paint density, select object collections, control slope/height masks, and preview instances.
@@ -68,6 +69,8 @@ Panels should adapt to the active workspace without hiding the scene hierarchy, 
 - Heightfield generation from a flat plane, preset, or imported elevation image.
 - Raise, lower, flatten, smooth, and height-sample tools.
 - Brush size, strength, falloff, spacing, and pressure response where supported.
+- Image-based alpha masks and repeatable brush tiles shared across terrain, material, volumetric, and scatter editing.
+- Optional height/slope selection masks and a fetch-indexed local library for brush masks, tiles, surface textures, and height maps.
 - Undo/redo and reliable autosave.
 - Chunked terrain rendering, camera navigation, and quality controls.
 - Basic material layers and world-space texture mapping.
@@ -111,3 +114,10 @@ The first meaningful prototype should demonstrate:
 - A low-capability renderer has a documented fallback rather than failing silently.
 
 These criteria should become automated or repeatable acceptance tests when implementation begins.
+
+
+## Shared browser and Windows product experience
+
+The browser prototype is the current behaviour and visual reference while the native Windows client is developed. Both clients should present the same viewport-first workspace, tool shelf placement, independent side panels, contextual inspector, tool descriptions, brush-mask and brush-tile controls, PBR material layer workflow, texture mixer, displacement preview/bake semantics, paths, scatter and volumetric tools. They may use different platform UI/rendering code, but must preserve shared project semantics, asset IDs, control names/defaults and deterministic acceptance fixtures. See `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` and `docs/CLIENT_PARITY_MATRIX.md`.
+
+The material workflow is intended to go beyond a single painted texture: it includes triplanar PBR map sets, layered mask-driven blending, height-biased mixing, and deterministic world-space texture randomisation to reduce visible repetition. This is a design/implementation target; do not mark it complete until both clients have matching tests and owner acceptance.

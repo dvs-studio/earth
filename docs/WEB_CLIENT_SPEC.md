@@ -1,13 +1,13 @@
-# Landscaper 3D — separate browser client specification
+# Landscaper 3D — browser client specification
 
-**Status:** Proposed architecture  
-**Repository boundary:** Browser source is to be developed in its own GitHub repository.
+**Status:** Current browser-prototype technical contract; renderer features remain staged/proposed where noted.  
+**Repository:** `dvs-studio/earth` for the current development stage (owner decision D-012).
 
 ## 1. Purpose
 
 The browser client should make terrain creation available without requiring the native desktop installation. It should share project semantics and editing behaviour with the native client, but use browser-appropriate storage, rendering, input, and deployment systems.
 
-Do not put its application source, package.json, Vite configuration, or browser deployment workflow in dvs-studio/earth.
+The active browser source, `package.json`, Vite configuration, and browser-check workflow live in `dvs-studio/earth` by explicit owner direction. Keep the future native C++/CMake runtime as a separate target; only consider browser extraction when explicitly requested.
 
 ## 2. Proposed stack
 
@@ -22,7 +22,7 @@ Do not put its application source, package.json, Vite configuration, or browser 
 
 Keep the render loop and terrain GPU resources outside frequent React component rerenders. React should own application UI state; the renderer should own scene state and frame scheduling.
 
-The stack is a proposal, not a package lock. Confirm current releases, licensing, framework compatibility, and mobile behaviour when the web repository is created.
+The current prototype uses React, TypeScript, Vite and Three.js. The preferred WebGPU path and other renderer options remain architecture targets and must be verified against actual implementation before being called complete.
 
 ## 3. Rendering fallback
 
@@ -70,13 +70,11 @@ The editor should remain usable from a locally served or deployed browser applic
 
 The browser client must consume the same fixture documents and edit-command cases as the native application. At minimum compare brush output, tile boundaries, normal generation, material weights, SDF sign convention, and project save/load behaviour.
 
-## 8. Repository creation checklist
+## 8. Current repository and follow-up checklist
 
-When the browser repository is created:
-
-- Add its own README, AGENTS.md, GEMINI.md, skill directory, test commands, and Actions.
-- Link to this repository as the source of shared architecture and project-format contracts.
-- Pin Node/package manager versions and dependencies.
-- Include a WebGPU diagnostic page and a WebGL 2 compatibility test.
-- Add automated tests for project round-trip and deterministic edit fixtures.
+- Keep the browser app and its asset-index script under `src/`, `public/assets/`, and `scripts/` in this repository for the current stage.
+- Keep the top-level `AGENTS.md`, `GEMINI.md`, `.agents/skills/`, and `.github/workflows/web-check.yml` authoritative.
+- Commit a package lock when dependencies can be resolved and tested.
+- Add a dedicated WebGPU diagnostic page when a WebGPU backend is implemented.
+- Add automated tests for project round-trip, alpha-mask sampling, displacement bake/undo, and deterministic edit fixtures.
 - Keep deployment secrets out of source control.

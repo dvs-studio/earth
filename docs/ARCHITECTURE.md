@@ -1,14 +1,14 @@
 # Landscaper 3D — technical architecture
 
 **Status:** Proposed architecture requiring prototype validation  
-**Scope:** Native Windows application plus a separately maintained browser client
+**Scope:** In-repository browser prototype plus planned native Windows application
 
 ## 1. Executive direction
 
 Keep one logical terrain document and multiple rendering/execution backends.
 
 - **Native client:** C++20, CMake, Win32 windowing, Direct3D 11 as the first native graphics backend.
-- **Browser client:** separate repository, TypeScript, Vite, React for application UI, and a persistent Three.js rendering subsystem. Prefer WebGPU; retain WebGL 2 as a compatibility path.
+- **Browser client:** current `dvs-studio/earth` source tree, using TypeScript, Vite, React for application UI, and a persistent Three.js rendering subsystem. Prefer WebGPU as an eventual path; retain WebGL 2 as a compatibility target.
 - **Shared semantics:** document schema, coordinate conventions, brush command definitions, material model, chunk layout, and conformance fixtures.
 - **Legacy D3D9:** not in the initial target matrix. Do not spend early engineering effort on Shader Model 3.0 limitations, half-pixel shader patching, and old driver workarounds.
 
@@ -18,19 +18,23 @@ The initial uploaded specification describes WebGL 2, Direct3D 9, and Direct3D 1
 
 The supplied research document explicitly defines this blueprint as a clean-room architecture because the legacy third-party EarthSculptor source code and undocumented file formats are not available. Continue on that basis: implement from public standards and independently written code; do not copy proprietary code, assets, or undocumented behaviours. Do not promise compatibility with legacy project files unless a public format specification or lawful test corpus is obtained.
 
-## 2. Separate product repositories
+## 2. Repository organization — current owner-directed arrangement
 
-### Native repository: dvs-studio/earth
+### Active repository: dvs-studio/earth
 
-Contains the native desktop application source, CMake build, Windows packaging, common document and command definitions, and authoritative engineering documentation.
+This repository currently contains the React/TypeScript/Three.js browser prototype, the authoritative engineering documentation, shared document/edit semantics, and agent guidance. This is an explicit owner-directed consolidation for the current development stage.
 
-### Browser repository
+### Future native Windows client
 
-The browser implementation must live in a different repository, provisionally referred to as the Earth web client. The actual repository name and creation have not yet been confirmed. Keep its package manager, bundler, browser deployment, service worker, and browser-specific UI code outside this repository.
+The native C++20/CMake/Direct3D 11 client remains a planned implementation and is not present in the current source tree. Its project/build files must be introduced separately from the browser runtime while continuing to consume the shared document and command contracts.
+
+### Future extraction boundary
+
+Do not move the browser prototype into a sibling repository during this task. Reconsider extraction only after the logical document, material references, brush semantics, and project persistence are stable, or when the owner explicitly requests it. Avoid premature cross-repository dependency chains.
 
 ### Contract ownership
 
-The project format and command semantics must be specified here first, then implemented and tested by each client. If shared code is later extracted into a third repository, do so only after stable interfaces exist; avoid premature multi-repository dependency chains.
+The project format and command semantics are specified here and exercised by the current browser prototype. Future clients must implement and test the same contracts using shared fixtures.
 
 ## 3. Logical terrain document
 
@@ -164,3 +168,10 @@ Define capability tiers from queried runtime limits, not device marketing names.
 - **Diagnostic:** exposes format support, resource limits, backend selection, tile residency, and performance counters.
 
 Users must be able to lower quality manually. Do not silently reduce terrain data precision or overwrite project settings to match a lower tier.
+
+
+## 11. Native/browser implementation parity
+
+The browser source is the current interaction reference. The native C++20/Win32/D3D11 client is a separate runtime target in this repository and must implement the same logical terrain document, edit-command semantics, material stack, brush influence, project persistence and export expectations. Use `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` for the fixed development order and `docs/CLIENT_PARITY_MATRIX.md` for acceptance evidence. The initial native UI direction is a customised Dear ImGui docking workspace; keep UI state separate from core terrain/document logic.
+
+The asset source of truth is `public/assets/`. The browser fetches its generated manifest; the Windows installer copies the same directory tree into `Assets/` and loads the same stable IDs and relative paths. Do not create a second hand-maintained Windows texture library.

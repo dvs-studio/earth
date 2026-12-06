@@ -1,6 +1,6 @@
 # Landscaper 3D
 
-**Landscaper 3D** is a proposed cross-platform terrain-authoring application for building, sculpting, texturing, populating, and exporting large natural and designed environments.
+**Landscaper 3D** is a terrain-authoring application prototype for building, sculpting, texturing, populating, and exporting large natural and designed environments.
 
 The project is intended to grow beyond a conventional heightmap editor. Its central idea is to combine a fast two-dimensional elevation-field workflow with optional three-dimensional volumetric terrain, while keeping one coherent editing experience and a portable project format.
 
@@ -17,13 +17,13 @@ The project is intended to grow beyond a conventional heightmap editor. Its cent
 
 ## Intended application family
 
-The current plan separates the deliverables:
+The current deliverables are organised as follows:
 
-- **dvs-studio/earth (this repository):** product definition, engineering specification, shared contracts, AI-agent guidance, Windows desktop build instructions, and project planning for the native application.
-- **A separate web-client repository:** browser implementation and browser-specific deployment. It must not be silently folded into this repository. The intended repository name and initial scaffold are not yet established.
-- **Shared contracts:** document formats, terrain semantics, command behaviour, material definitions, export expectations, and test fixtures should be versioned so the native and web applications can exchange projects consistently.
+- **dvs-studio/earth (this repository):** the active browser application prototype, product and engineering specifications, shared terrain contracts, agent guidance, asset library, and validation workflows.
+- **Future native Windows client:** C++20/CMake/Direct3D 11 implementation, to be added as a distinct runtime target when its scaffold is ready.
+- **Shared contracts:** document formats, terrain semantics, edit-command behaviour, material definitions, export expectations, and test fixtures keep the browser prototype aligned with the future native client.
 
-The repository is currently documentation-first. No application source code or CMake project was present when this foundation was prepared. The Windows workflow therefore contains a deliberate source-not-yet-created guard; it will compile and package the app once the native CMake project is added.
+The repository contains an active browser prototype under `src/`, built with React, TypeScript, and Three.js. The native C++20/CMake project is still not scaffolded; Google AI Studio has an ordered implementation plan in `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`. The browser remains the behaviour and visual reference while the native Windows runtime is developed as a separate target in this repository (D-012).
 
 ## Architecture direction
 
@@ -39,7 +39,7 @@ The uploaded research specification proposes:
 
 The updated engineering direction retains those ideas but treats **WebGPU as the preferred browser GPU path when available, WebGL 2 as a compatibility renderer, and Direct3D 11 as the first native Windows renderer**. Direct3D 9 is not a target for the initial product. Renderer capabilities must be detected at runtime, rather than assumed.
 
-See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md).
+See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Status
 
@@ -49,9 +49,14 @@ See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/
 | Technical architecture | Proposed; requires prototype validation |
 | Feature roadmap | Initial proposal |
 | Native Windows source | Not started |
-| Browser client source | Separate repository not yet established |
-| CI build workflow | Prepared; waits for CMake source scaffold |
-| Agent skills and project instructions | Foundation created in this repository |
+| Browser client source | Prototype is present in this repository |
+| Browser CI workflow | TypeScript, asset-index validation and Vite production build passed in run 47474294639 |
+| Native Windows CI | Prepared; waits for CMake source scaffold |
+| Agent skills and project instructions | Established and updated alongside prototype work |
+
+## AI Studio native development
+
+Google AI Studio should follow [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md) as its execution authority. The browser prototype is the reference for behaviour and layout; shared asset, project and command semantics are defined in the texture-mixer and client-parity documents. Native source is not implemented yet.
 
 ## Start here
 
@@ -60,12 +65,17 @@ See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/
 3. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before choosing or changing engine technology.
 4. Read [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md) before implementing features.
 5. Use the relevant skill under [.agents/skills/](.agents/skills/) when performing specialised work.
-6. Use [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) and .github/workflows/windows-build.yml for the native Windows build path.
+6. Review [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the latest prototype ledger and known verification gaps.
+7. Use [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) and .github/workflows/windows-build.yml for the native Windows build path. Use `.github/workflows/web-check.yml` for browser CI.
 
 ## Important status language
 
-This repository is a specification and planning foundation, not evidence that the described systems have already been implemented. Documents use **Proposed**, **Prototype**, **Accepted**, and **Implemented** to distinguish design from tested software. Do not describe a proposed feature as working code.
+The browser application is an early prototype; individual features still require build and runtime acceptance tests. Native C++ source and a verified Windows binary are not present. Documents use **Proposed**, **Prototype**, **Accepted**, and **Implemented** to distinguish design from tested software. Do not describe a proposed feature as production-ready code.
 
 ## Licence
 
 No software licence has been selected yet. Do not assume that the repository is open-source licensed until the owner adds an explicit LICENSE file.
+
+## Browser prototype commands
+
+Run `npm install`, then `npm run dev` for local development. `npm run assets:scan` rebuilds the image gallery index from the predefined `public/assets/` folders. `npm run lint` and `npm run build` run TypeScript validation and the Vite production build.

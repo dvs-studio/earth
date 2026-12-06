@@ -17,9 +17,12 @@ When a task crosses several systems, read every affected specification. Do not a
 ## Product boundaries
 
 - Landscaper 3D is a focused terrain-authoring application, not a general-purpose game engine.
-- This repository is the planning, shared-contract, native Windows build, and agent-guidance home.
-- Browser application source belongs in a separately maintained web-client repository. Do not place browser application source here unless the owner explicitly changes this boundary.
-- Keep the native and browser clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
+- This repository currently contains the active browser prototype plus shared contracts, agent guidance, and native Windows planning.
+- The owner has explicitly directed that the browser prototype remain in `dvs-studio/earth` during this development stage. Do not split it into another repository unless the owner asks or the boundary is explicitly revised.
+- The native Windows client is the next implementation target for Google AI Studio. It remains planned until native source and builds exist; do not imply it exists because its plan is detailed.
+- Follow `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` in order. Do not independently redesign the native architecture or skip parity gates.
+- Treat the browser prototype as the current behaviour/layout reference. Keep tool names, defaults, project semantics, material controls and workspace hierarchy aligned.
+- Keep browser and future native clients aligned through documented terrain semantics, project-file versions, edit-command behaviour, and shared test fixtures.
 - Preserve offline-first local authoring. Do not make login, a remote service, or a network connection mandatory for core editing.
 
 ## Truth and status discipline
@@ -49,6 +52,9 @@ A document is not proof that a feature exists. Do not claim a build succeeded wi
 10. Do not add a dependency until its purpose, licence, maintenance, platform support, and footprint have been reviewed.
 11. Use RAII for native resources, explicit ownership for GPU handles, and checked arithmetic for file sizes and allocations.
 12. Validate all imported file sizes, dimensions, offsets, indices, compression ratios, and path names before allocating or parsing.
+13. Implement the CPU texture-mixer reference and deterministic randomisation before shader acceleration; use `docs/TEXTURE_LIBRARY_AND_MIXER.md` as the contract.
+14. Use `public/assets/` as the shared source library; native install copies it to `Assets/` with relative paths intact.
+15. AI-generated library assets must use image model/version 2.1 with exact provenance recorded. Do not silently substitute another generator.
 
 ## UI and interaction rules
 
@@ -59,6 +65,8 @@ A document is not proof that a feature exists. Do not claim a build succeeded wi
 - Support mouse, keyboard, pen pressure where available, and touch in the browser client.
 - Provide keyboard navigation, visible focus, scalable text, sufficient contrast, and status text that is not communicated by colour alone.
 - Do not use generic dashboard cards as a substitute for a coherent creative application interface.
+- Every tool button needs a ToolDescriptor-backed help tip: purpose, use case, short example, controls, modifiers and undo/preview behaviour. Support delayed hover, keyboard focus and 500–650 ms touch long press; opening help must not activate the tool.
+- Keep the application bar, horizontal shelf below it, independent left/right panels, central viewport, right inspector and bottom status/history recognisably aligned across clients.
 
 ## Verification gates
 
