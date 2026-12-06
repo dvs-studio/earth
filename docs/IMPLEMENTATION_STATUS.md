@@ -110,3 +110,11 @@ Required Nano Banana 2.1 batch remains: 8 PBR map sets, 12 alpha stamps, 8 seaml
 ### Verification status
 
 These are repository/documentation/source integration changes only. No Nano Banana 2.1 images were generated in this update. No browser build or screenshot-based overlay QA has yet been run for this update. Trigger and inspect the browser workflow before treating the restored package/CSS integration as verified.
+
+
+### Floating-control collision mitigation (not yet visually verified)
+
+- Moved the centred view/camera toolbar breakpoint from 768px to 1024px so it no longer competes for the same narrow top row as the left and right viewport controls on tablet widths.
+- Kept compact camera presets available below 1024px.
+- Raised the transient status banner above the compact camera strip on touch-sized layouts and accounted for the bottom safe-area inset.
+- This is an initial mitigation only. Screenshot/DOM-bound QA at the full responsive matrix remains required; do not mark DBG-0002 closed yet.
