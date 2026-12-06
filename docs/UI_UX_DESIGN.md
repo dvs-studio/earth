@@ -164,3 +164,31 @@ Water must read visually as a water surface, not only as transparent reflection.
 ## 17. Performance diagnostics and quality
 
 Add diagnostics for CPU/GPU frame time, draw calls, triangles, geometry/texture counts, estimated GPU memory, terrain chunk residency, scatter count and cache usage. Provide quality controls for render scale/pixel ratio, shadows, texture filtering and water effects. Keep the viewport responsive on low-spec hardware without silently degrading source assets.
+
+
+---
+
+## 18. Compact shelf and contextual controls
+
+- Tool shelf visual scale: 65% of current button/icon/font size. Preserve minimum 44px touch hit areas.
+- Single tap selects; double tap opens the right contextual N-panel flyout at that tool's controls. Touch-safe double-tap detection must coexist with long-press help.
+- Left N-panel has two stacked sections: upper active 3D asset/brush preset selector with context-dependent combinations; lower sample/example-project browser with thumbnails and safe unsaved-work handling.
+- Right N-panel opens contextually for the selected tool and supports pin/close.
+
+## 19. Texture bucket and pixel selection
+
+Add a non-destructive Texture Fill Bucket with contiguous/global fill, tolerance, opacity, alpha/selection respect and material-layer-aware replace/merge. Distinguish it from existing material-channel fill.
+
+Texture export must support rectangle/lasso pixel selection, add/subtract/intersect, invert/clear, alpha/colour tolerance, select-all, selected-region export and optional crop with preserved UV offset metadata. Do not crop silently.
+
+## 20. Two-finger temporary Hand override
+
+On touch, defer single-finger brush activation for 800ms. If a second finger arrives during that grace window, cancel pending paint and temporarily override the selected tool with Hand/navigation for two-finger pan/pinch. Restore the exact previous tool only after every finger is released. Never resume painting when one finger remains. Mouse input remains immediate. Remove forced polar/vertical axis lock in orbit; retain world-up and only prevent camera inversion if technically necessary.
+
+## 21. Procedural grass-card generator
+
+The earlier conversation explicitly named a procedural grass-card texture generator, but no complete parameter-level specification was recovered. Implement an editable deterministic generator for transparent grass blade/clump atlases and crossed-card preview, with blade density/shape/height/lean/curvature, clump composition, palette, alpha, seed, output resolution, mip-safe padding and scatter integration. Distinguish card atlases from seamless brush tiles and ground-cover textures. Store provenance/parameters and support vegetation instancing and LOD.
+
+## 22. Responsiveness-first optimisation
+
+Optimisation exists to improve perceived speed: brush input latency, sculpt/paint frame pacing, orbit/pan/pinch responsiveness, texture preview, asset loading and UI panel responsiveness. Diagnostics are evidence, not the deliverable. The accepted 1K texture resolution is not itself a bug; profile before changing texture quality.
