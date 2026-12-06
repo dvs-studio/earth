@@ -229,3 +229,69 @@ For every item, label Implemented, Partial, Pending, Blocked on owner input, or 
 The current public/assets/provenance/generation-log.json identifies its six AI-generated primary files as AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap). It does not identify Nano Banana 2.1. Therefore the Nano Banana 2.1 requirement is not verified as fulfilled. Keep this provenance truthful; do not relabel these assets. Generate/replace the required assets with Nano Banana 2.1 only when the exact model ID is actually available and recorded. The 8 PBR sets, 12 masks, 8 tiles and 4 height maps are present as an indexed library, but many are derived or procedural starter assets, not genuine Nano Banana 2.1 outputs.
 
 Execution order: FPV navigation; mixer layer add/delete/duplicate and composite bake; complete manual deterministic randomisation; water visibility; profiling-led performance optimisation; owner GLB pipeline preparation; owner-input integration when files arrive; full browser/native parity and acceptance.
+
+
+---
+
+## Owner UI / interaction refinement — 2026-12-07
+
+### Procedural grass-card generator — historical scope
+
+Historical conversation notes explicitly request a **procedural grass-card texture generator** for Landscaper 3D, but the recovered earlier notes do not contain a complete technical specification or confirmed parameter list. Do not claim it was already fully designed or implemented. Treat this as outstanding and implement an editable deterministic generator:
+- Generate families of grass/foliage card textures from procedural blade silhouettes, clump composition and controlled variation; transparent RGBA/albedo-alpha output suitable for crossed/billboard vegetation cards.
+- Controls: blade count/density, height/width distribution, lean, curvature, clump radius, colour gradient/season palette, edge softness, alpha threshold, random seed and output resolution.
+- Support single-card atlas, multiple-variation/atlas sheets and seamless ground-cover tile output as distinct targets. Do not confuse grass-card atlases with seamless brush tiles.
+- Preview a single card, crossed-card cluster and terrain scatter; inspect alpha against light/dark backgrounds.
+- Deterministic seeds, transparent edges, no baked scene shadows/background, mip-safe padding/dilation. Optional normal/roughness maps only when valid.
+- Integrate with shared manifest-driven asset gallery and grass scatter source selection. Record provenance and generation parameters.
+- Optimise with instancing, distance LOD, billboard cross-fade and density budgets.
+This is a proposed completion specification, not evidence that the original conversations already detailed every control.
+
+### Tools shelf, contextual N-panel and left asset/sample browser
+
+- Reduce visual size of every horizontal tool-shelf button, icon and font to **65% of current visual scale**. Keep touch hit targets at least 44×44 CSS px; reduce internal glyph/padding, not the accessible hit area.
+- Single tap/click selects normally. **Double tap/double click** opens the right-side N-panel flyout directly at that tool's controls. It must not activate another tool or conflict with touch long-press help; use a touch-safe double-tap recogniser with timing/distance threshold.
+- Right flyout is contextual, opens at the relevant tool section, preserves useful scroll position, and has close/pin controls.
+- Divide left N-panel into two stacked regions:
+  1. Upper: select active 3D asset/model or brush preset. Available brush controls/presets adapt to the asset/tool combination (terrain, texture, SDF, scatter).
+  2. Lower: preset sample/example projects with thumbnail, description and load action. Loading must offer save/discard/cancel for unsaved work; never silently overwrite.
+- Keep regions independently scrollable/collapsible and responsive. Prevent overlap with viewport controls and the opposite N-panel.
+
+### Texture Fill Bucket and pixel selection/export
+
+- Add a dedicated **Texture Fill Bucket** for material/texture painting. Fill a chosen contiguous region or the whole selected target with the selected material/texture, respecting UV/texture boundaries, optional tolerance, mask/alpha, selection and material-layer rules. Include contiguous/global modes, tolerance, fill opacity and replace/merge behaviour.
+- This is distinct from existing material-channel fill; do not assume existing channel fill already provides UV/pixel-aware texture-bucket behaviour.
+- Add pixel selection to texture/export workflow: rectangle and freeform/lasso selection, add/subtract/intersect, invert/clear, optional alpha/colour-tolerance selection, visible marching-ants overlay, and export selected pixels/region with correct UV placement and alpha. Support select-all and partial-region export.
+- Preserve original canvas dimensions/UV layout or explicitly crop to selection with recorded offset/size. Never crop silently. Selection should be non-destructive.
+
+### Two-finger navigation, brush delay and temporary Hand tool
+
+- Remove forced polar/vertical axis-lock behaviour in orbit navigation (current OrbitControls setup clamps maxPolarAngle near the horizon). Do not snap/lock camera to a pillar/axis. Preserve predictable world-up and prevent pathological camera inversion only if technically required; document why.
+- On touch devices, use an **800 ms brush-start grace window** to distinguish deliberate single-finger brush stroke from two-finger pan/zoom. If a second finger arrives within that window, cancel pending brush and temporarily switch to Hand/navigation; two-finger pan and pinch zoom must work together. When all fingers are released, automatically restore the previously selected tool/mode. This is a temporary gesture override, not a persistent tool selection.
+- If only one finger remains after a two-finger gesture, do not resume painting mid-gesture; wait for all touches to end, then restore prior tool. Handle pointercancel, lost capture and browser gesture cancellation.
+- Mouse behaviour remains immediate. Default the touch grace window to requested 800ms.
+- Test one-finger brush, two-finger pan, pinch zoom, second-finger arrival during grace, release/restore, interrupted gestures and no accidental paint.
+
+### Performance objective clarification
+
+The reason for optimisation is specifically to make the application feel faster and more responsive while sculpting, painting, navigating, loading assets and opening panels—not merely to populate a diagnostics dashboard. Prioritise lower input-to-visible-response latency, smooth camera gestures, faster brush updates, faster texture/material preview and reduced UI stalls. Preserve visual quality and source data. The owner accepts 1K textures; do not treat 1K resolution itself as a bug or automatically downgrade textures. Profile actual bottlenecks before changing texture resolution or quality.
+
+### Existing path tool — current implementation facts and known limits
+
+The browser currently exposes only two path tools: **Plot Road Spline** and **Plot River Channel**. SplinePath stores kind, width, shoulderWidth, depthOffset and a list of 3D control points. Clicking the viewport adds points to the active path. The inspector lists paths, selects/deletes them, starts a new spline, and exposes width, shoulder/bank and elevation/depth offset sliders. The UI's Bake to Mesh currently calls TerrainDocument.bakePathsToTerrain(); despite the label, this operation modifies the heightfield and material weights (road uses rock channel; river uses sand channel) and records undo history. It is not a fully independent editable road/river mesh generator.
+
+Known limitations:
+- Road and river only; no generic footpath/trail/shoreline/bridge-guide mode.
+- Global width, shoulder/bank and depth offset only; no per-point handles, curve tension, cross-section editor, variable width, slope/grade constraints or editable bank shape.
+- Point creation is click-to-add; robust touch-friendly point dragging/insertion/deletion and tangent/handle editing are not exposed.
+- Baking modifies terrain height/material weights; it does not create a standalone road/river mesh with thickness, side walls, collision, UVs and export LOD.
+- Do not promise tunnels, arches or overhangs from a heightfield path; those require SDF/volumetric or separate mesh geometry.
+
+Next path improvements after current interaction priorities:
+- Add footpath/trail, shoreline/coastline and bridge-guide types.
+- Add touch-friendly point select/drag/insert/delete/duplicate/reverse/close-loop.
+- Add per-point width/elevation/grade controls and curve smoothing/tension.
+- Provide cross-sections: road crown/camber, shoulder, ditch, river bed, bank/berm, retaining-wall profile.
+- Add cut/fill, slope limits, terrain-follow/absolute elevation, bank material and deterministic material assignment.
+- Separate **Bake to Terrain** from **Generate Path Mesh**. Mesh generation should support thickness, UVs, side faces, collision proxy, LOD and GLB export.
+- Keep spline source editable after either operation; output is non-destructive by default.
