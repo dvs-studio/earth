@@ -181,3 +181,16 @@ First report: native project tree, pinned dependency revisions/licences, Windows
 The required generator is explicitly **Google Nano Banana 2.1**. The image-library assignment above is a deliverable, not an optional research prompt. The agent must generate and commit the actual files, regenerate the manifest, validate the images, and show the populated gallery. SVG starter placeholders do not satisfy the generated-asset task.
 
 Before declaring the workspace UI complete, audit every floating/viewport overlay in the browser reference and its native counterpart. In particular check the top-left panel/mode controls, centred overlay/camera strip, right inspector trigger, phone camera strip, brush/status feedback and any contextual popovers. Prevent collisions, clipping, occlusion of the viewport's active editing area, and controls becoming unreachable behind open panels. See the acceptance checklist in `docs/UI_UX_DESIGN.md` and the runnable handoff command in `docs/AI_STUDIO_EXECUTION_COMMAND.md`.
+
+
+---
+
+## Owner-requested navigation, material and performance parity additions — 2026-12-06
+
+Extend the browser reference with FPV first, then implement equivalent native camera modes: Orbit/FPV toggle, mouse-look + WASD, touch/gamepad-compatible navigation where applicable, terrain-following eye height, collision/bounds, speed/sensitivity and input separation from editing tools.
+
+Native Texture Mixer must include undoable/persisted add/delete/duplicate/rename/reorder, a separate composite material bake that preserves the source stack by default, explicit flatten, and deterministic manual seed/offset/rotation/scale variation matching the browser CPU fixtures and HLSL.
+
+Prepare a manifest-driven shipped GLB model library for rocks, trees and debris. The owner will provide sample GLBs and a custom built-in model folder later; mark integration blocked on those files and do not fabricate substitute models.
+
+Extend D3D11/browser diagnostics and acceptance with GPU memory estimates, texture/cache budgets, draw calls, frame time, chunk/scatter residency, adaptive quality and low-memory recovery. Profile before changing defaults. Fix water surface readability in both clients while preserving reflection/transparency and provide a low-end fallback.
