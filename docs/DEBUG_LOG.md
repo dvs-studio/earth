@@ -89,3 +89,30 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Date: 2026-12-06; baseline audited: main @ 8949a7c.
 - Finding: current scatter uses procedural pine/oak/rock/shrub kinds. Owner will supply rock/tree/debris sample GLBs and a folder of custom built-in shipped models.
 - Status: Blocked on owner input. Do not invent replacement GLBs. Once supplied, inspect, index, preview and integrate into scatter/manual placement and native packaging.
+
+
+### DBG-0009 — Procedural grass-card generator not specified/implemented
+- Historical request exists for a procedural grass-card texture generator. No complete parameter specification or verified generator implementation was found in recovered notes/source audit.
+- Required: transparent blade/clump atlases, crossed-card preview, deterministic shape/palette/alpha controls, mip-safe padding, scatter integration and LOD.
+- Status: Open.
+
+### DBG-0010 — Tool shelf scale and contextual N-panel interaction
+- Required: 65% visual tool button/icon/font scale with minimum 44px touch target; double tap opens tool-specific right flyout; left N-panel split into upper asset/brush presets and lower sample projects.
+- Status: Open.
+
+### DBG-0011 — Texture bucket and pixel-region export selection
+- Finding: existing MaterialTool has a fill enum and onFillMaterial callback, but this is channel fill, not a verified texture/UV-aware bucket.
+- Required: contiguous/global texture fill and pixel selection (rectangle/lasso) for non-destructive selected-region export with UV offset metadata.
+- Status: Open.
+
+### DBG-0012 — Two-finger touch override and orbit axis constraint
+- Required: 800ms brush-start grace; second finger cancels pending brush and temporarily activates Hand pan/pinch; restore prior tool only after all fingers release. Remove forced polar/vertical orbit axis clamp while retaining stable world-up.
+- Status: Open.
+
+### DBG-0013 — Responsiveness acceptance objective
+- Required: profile and improve brush input latency, camera gesture responsiveness, frame pacing, texture preview, asset loading and panel response. Owner accepts 1K textures; do not reduce resolution without measured evidence.
+- Status: Open.
+
+### DBG-0014 — Path editor capability gap
+- Finding: road/river spline creation and global width/shoulder/depth settings exist. Bake button currently bakes paths into terrain height/material weights, despite its Bake to Mesh label. Per-point handles and independent mesh generation are not verified.
+- Status: Open.
