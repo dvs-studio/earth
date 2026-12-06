@@ -251,3 +251,21 @@ Source audit at main commit 8949a7cadceb471107efa2d8e0481c2705500361 found:
 Critical provenance: the current generation log identifies six AI-generated primary files as AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap), plus derived and procedural entries. This does not prove Nano Banana 2.1 usage. Keep provenance truthful and retain the exact Nano Banana 2.1 task as pending until actual outputs/model ID are verified.
 
 Detailed implementation and acceptance instructions are in docs/AI_STUDIO_EXECUTION_COMMAND.md; issues DBG-0003 through DBG-0008 are in docs/DEBUG_LOG.md. The owner-provided GLB task must remain blocked on receiving the actual files.
+
+
+---
+
+## 2026-12-07 — grass cards, compact tool shelf, N-panels, touch gestures, texture selection and path audit
+
+Historical conversation search recovered an explicit request for a procedural grass-card texture generator, plus alpha-mask stamps/repeating tiles across sculpting, material painting, SDF and scatter. It did not recover a complete grass-card generator parameter list, so the current execution command records a detailed proposed generator specification and clearly labels it as not yet implemented.
+
+The owner also requested:
+- 65% visual scale for tool shelf buttons/icons/fonts while retaining accessible touch hit areas;
+- double tap a tool to open its own right-side N-panel flyout; single tap selects;
+- left N-panel divided into upper 3D asset/brush preset selector and lower sample/example project presets;
+- dedicated texture fill bucket and pixel selection for texture export;
+- remove forced polar/vertical axis locking;
+- 800ms brush-start grace period; second finger temporarily overrides to Hand for pan/pinch; restore previous tool after all fingers release;
+- optimise for perceived responsiveness rather than diagnostics alone; retain accepted 1K texture resolution unless profiling proves it is the bottleneck.
+
+Path tool source audit: only Plot Road Spline and Plot River Channel exist. Paths store 3D control points, kind, width, shoulder width and depth offset. Clicks add points. Inspector provides new spline, selection/deletion, width/shoulder/depth sliders and a Bake to Mesh button. Actual handler calls bakePathsToTerrain(), modifying heightfield and material weights (road rock; river sand) with undo. It is not a separate mesh-generation/export system. Per-point editing handles and variable cross-sections are not present in the inspected source. See docs/AI_STUDIO_EXECUTION_COMMAND.md for precise follow-up requirements.
