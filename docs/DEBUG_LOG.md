@@ -56,3 +56,36 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `npm run test:engine` passed all deterministic TS engine, brush mask, Texture Mixer, Surface Nets, 16-bit PNG, spline, and manifest checks.
   - Remaining risk: Headless Chromium/Playwright is not installed in this Linux container (`no-playwright`), so pixel/screenshot DOM bounding-box verification across `320, 390, 520, 768, 900, 1024, 1280, 1440, ultrawide` and live touch-device testing remain open until visually verified in browser/CI.
 
+
+
+### DBG-0003 — FPV / first-person terrain navigation missing (owner-requested)
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: browser uses PerspectiveCamera + OrbitControls; no first-person movement controller or touch movement/look controls found.
+- Required: explicit Orbit/FPV toggle, desktop pointer-lock + WASD, touch virtual joystick/look pad, speed/sensitivity, terrain-following eye height, collision/bounds, input isolation from sculpt tools, camera-pose restoration, browser/native parity.
+- Status: Open; implementation pending.
+
+### DBG-0004 — Texture mixer layer CRUD and composite bake missing
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: existing stack supports enable/solo/reorder and material assignment, but no add/delete/duplicate layer UI. Existing bake command is height relief bake, not composite material-stack bake.
+- Status: Open.
+- Required: undoable/persisted add, delete, duplicate, rename, reorder; gallery action to assign to selected layer or create new; separate composite material bake that preserves source layers by default and offers explicit undoable flatten only.
+
+### DBG-0005 — Material randomisation controls incomplete
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: advanced UI has random amount slider and seed lock/reroll. CPU mixer uses deterministic luminance jitter only. Numeric seed editing and deterministic position/rotation/scale variation are not implemented.
+- Status: Open; complete per-layer controls and TS/HLSL/C++ parity.
+
+### DBG-0006 — Water surface visually unclear
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: water plane uses a transparent low-roughness/clearcoat material; owner can perceive reflection/transparency but not a convincing readable water surface.
+- Status: Open; inspect colour management, depth ordering/intersection and add wave/normal/depth-tint controls and low-end fallback.
+
+### DBG-0007 — Renderer memory/performance budget not established
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: current diagnostics expose frame time and basic scene counts, but no reliable GPU memory/cache budget, dynamic render scale or measured low-spec acceptance.
+- Status: Open; profile first, then optimise and record before/after evidence.
+
+### DBG-0008 — Owner-supplied GLB model library pending
+- Date: 2026-12-06; baseline audited: main @ 8949a7c.
+- Finding: current scatter uses procedural pine/oak/rock/shrub kinds. Owner will supply rock/tree/debris sample GLBs and a folder of custom built-in shipped models.
+- Status: Blocked on owner input. Do not invent replacement GLBs. Once supplied, inspect, index, preview and integrate into scatter/manual placement and native packaging.
