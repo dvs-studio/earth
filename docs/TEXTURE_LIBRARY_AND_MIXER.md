@@ -67,3 +67,20 @@ Implemented in `evaluateCpuTextureMixer` (`src/engine/TextureMixer.ts`) and `Tex
 - The WebGL 2 shader (`TerrainViewportController.ts`) samples up to 4 active PBR albedos in world-space triplanar coordinates (`yz`, `xz`, `xy`) weighted by `pow(abs(worldNormal), sharpness)` and vertex `aWeights`.
 - Height-map preview (`HeightDisplacementSettings`) samples the chosen height map across `[0..1]` domain UVs to preview vertex displacement `(h - 0.5) * displacementScale` and finite-difference bump normals without modifying `TerrainDocument::heights`.
 - Explicitly separate **Bake Relief to Terrain** command writes `(sample - 0.5) * scale` into `TerrainDocument::heights` and pushes an undoable `HistoryDelta`.
+
+
+---
+
+## 4. Owner-requested mixer completion — layer management, composite bake and manual variation
+
+### Layer management
+The browser currently exposes enable/disable, solo, reorder and material assignment. Complete the stack with add, delete, duplicate and rename. All changes must be undoable and persisted in the project manifest. Gallery selection must distinguish assigning a selected layer from creating a new layer. Do not silently replace an existing layer when the owner intends to add another.
+
+### Composite material bake
+Add a separate operation from height-relief bake. Evaluate the ordered material stack into a generated composite map set at a chosen resolution and terrain world bounds. Preserve the original editable layers by default and store the baked output as a separate asset/result. Destructive flatten/replace must be explicit, confirmed and undoable. Validate the output and ensure GLB export references the intended baked or live material representation.
+
+### Full manual deterministic randomisation
+Existing v1 support is limited to randomAmount luminance jitter and a numeric seed stored in the layer; UI currently shows amount, seed lock and randomise-seed action in the advanced section. Add manual numeric seed editing plus deterministic offset/position, rotation and scale variation controls. Use stable world-cell hashing and seamless neighbour blending, never frame-time randomness. Persist settings and share exact test fixtures across TypeScript, HLSL and C++20.
+
+### Acceptance
+Test add/delete/duplicate/reorder/rename, lock/solo, gallery assign-versus-add, undo/redo, save/reopen, composite bake and preserved source stack, explicit flatten, numeric seed repeatability and browser/native parity.
