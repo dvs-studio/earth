@@ -22,3 +22,19 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 | **16-bit Grayscale PNG Export + Sidecar JSON** | Implemented | Implemented (`Png16Writer.hpp`) | Verified genuine 16-bit (`bitDepth=16`, `colorType=0`) PNG output & sidecar metadata on both Node and C++20 tests. |
 | **UI Layout (`TopBar`, horizontal shelf, docked viewport bar, independent side drawers, `ToolHelpCard`)** | Implemented | Prototype (Stage 0–1 Win32 window + D3D11 host & `ToolDescriptors.hpp`) | Browser DBG-0002 floating button overlap refactored into non-overlapping docked viewport controls bar; awaits live browser screenshot run. |
 | **3D Scene Viewport Renderer** | Implemented (WebGL 2 Three.js) | Scaffolded (Direct3D 11 device, swapchain, feature probe, HLSL shaders) | D3D11 COM RAII scaffold compiles cleanly on MSVC x64 (`_WIN32`); verified statically on Linux and queued for GitHub `windows-2022` CI. |
+
+
+---
+
+## Owner acceptance follow-up (2026-12-06) — not yet verified
+
+| Capability | Browser status from source audit | Native Windows status | Acceptance still required |
+|---|---|---|---|
+| First-person FPV navigation | Pending; OrbitControls only | Pending | Orbit/FPV toggle, desktop mouse/WASD, touch joystick/look pad, terrain collision/follow, pose restore |
+| Texture mixer layer add/delete/duplicate/rename | Pending; enable/solo/reorder/assign exist | Pending | Undo/redo, persistence, add-from-gallery vs assign |
+| Composite material stack bake | Pending; only height relief bake found | Pending | Preserve source stack by default; explicit flatten; GLB/output-map verification |
+| Manual deterministic randomisation | Partial; amount + lock/reroll exist | Partial CPU seed/jitter | Numeric seed, offset/rotation/scale controls, spatial deterministic parity |
+| Custom owner GLB model library | Blocked on owner files | Blocked on owner files | Rock/tree/debris samples and shipped model folder received, indexed and tested |
+| Water surface readability | Partial; transparent reflective plane exists | Not visually verified | Visible wave/normal/depth response and quality-tier screenshots |
+| Memory/performance budget | Partial diagnostics/cache exist | Partial device/CPU diagnostics | GPU memory/cache metrics, profiling, adaptive scale/LOD/culling and low-spec evidence |
+| Nano Banana 2.1 asset provenance | Not verified; generation log names Gemini 4 Hydrogen | Shared asset source | Exact model ID and real generated/validated outputs |
