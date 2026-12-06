@@ -168,3 +168,24 @@ The owner requested that AI Studio generate seamless material samples and black/
 
 ### Status
 This update changes documentation and agent instructions only. It does not generate image assets, implement the texture mixer, or create native C++ source. Browser CI passed in run `47474294639`. Native development and generated 2.1 assets remain pending AI Studio execution.
+
+
+## 2026-12-06 — force-push recovery and reconciliation
+
+### Owner report
+The owner reported that AI Studio could not pull the previous repository result, force-pushed the repository, and then requested restoration of the prior files with intelligent overwrites.
+
+### Recovery source and method
+- Recovery baseline: commit `3756cf35985e1d53ef730b828fbb03a2ca24a940` (native Windows implementation plan, texture library/mixer specification, client parity matrix, debug log, and agent instructions).
+- New post-force-push head initially inspected: `71f765f0700ac3d9e7fdefde015847a388292295`.
+- Restored 19 Markdown guidance/specification files from the recovery baseline using their original Git blobs.
+- Preserved the post-force-push application source, package configuration, asset files, manifest generator, and workflows; these were not blindly overwritten.
+- Reconciliation commit now on `main`: `37d0f99d7564c40445c65bb9e1ab1ea8f8164d8e`.
+
+### Important retained state
+The browser application source remains in this repository under `src/`. The previous instructions that split browser source into a separate repository were out of alignment with the retained repository contents and were replaced by the pre-force-push project contract. AI Studio's source changes were retained for subsequent review/testing. No claim is made here that the current code has passed a fresh build after the force-push.
+
+### Next verification
+1. Run the web workflow on the reconciled `main` head and review its result.
+2. Compare the retained AI Studio source changes against the restored architecture and feature contracts; repair conflicts rather than discarding useful implementation.
+3. Keep the native Windows implementation and generated model-2.1 asset tasks explicitly separate from the browser source until actual files/builds verify completion.

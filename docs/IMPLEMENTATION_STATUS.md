@@ -73,3 +73,14 @@ Static hosting is not assumed to provide directory listing. Run `npm run assets:
 - The same `public/assets/` tree is the source for browser and Windows; Windows packaging copies it to `Assets/`.
 
 Next owner-facing acceptance: owner tests the browser prototype; AI Studio independently scaffolds and develops Windows; both update `docs/CLIENT_PARITY_MATRIX.md` as evidence accumulates.
+
+
+## 2026-12-06 — post-force-push reconciliation
+
+- The owner force-pushed the repository after AI Studio could not pull the previous result.
+- Restored the pre-force-push project guidance and architecture documents from baseline commit `3756cf35985e1d53ef730b828fbb03a2ca24a940` while retaining the current AI Studio application/source changes.
+- Restored 19 Markdown guidance/specification files, including `AGENTS.md`, `GEMINI.md`, `README.md`, architecture, roadmap, decision, UI, native build and skill documents. The dedicated native implementation plan, texture mixer specification, parity matrix, debug log and implementation status remain in place.
+- Retained current application source, package configuration, asset files, manifest generator and GitHub workflow rather than replacing them with the older snapshot.
+- Reconciliation commit: `37d0f99d7564c40445c65bb9e1ab1ea8f8164d8e`.
+- The current source tree still contains the browser prototype under `src/`. Native Windows source/build completion and generated model-2.1 assets must be reported only after their presence and tests are verified.
+- No workflow run was returned for the documentation reconciliation commit at the time of this update. Do not treat the documentation commit as a new passing build.
