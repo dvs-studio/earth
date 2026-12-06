@@ -180,3 +180,19 @@ The current generation log reports 6 AI-generated primary files under model note
 ### Do not misstate completion
 
 The repository has substantial new browser and native C++20 source, and the parity document records engine/mixer work. However, source presence and CPU tests do not establish full Windows release readiness, touch-device acceptance, visual water quality, FPV navigation or completed model-2.1 provenance. Re-run and record current commit-specific browser/Windows CI and real device evidence before closing tasks.
+
+
+---
+
+## 2026-12-07 — additional owner UI and workflow requirements
+
+- Historical grass-card finding: earlier conversation explicitly requested a procedural grass-card texture generator, but recovered notes do not contain a complete parameter-level specification. It is now specified as an editable deterministic transparent blade/clump atlas generator with crossed-card preview, shape/density/lean/curvature/palette/alpha/seed/resolution controls, mip-safe padding, scatter integration and LOD. This is a specification proposal, not a claim of existing implementation.
+- Tool shelf: requested visual size 65% of current buttons/icons/fonts; keep 44px touch hit area.
+- Tool interaction: single tap selects; double tap opens the right tool-specific N-panel; long-press help remains available.
+- Left N-panel: upper 3D asset/brush preset selector; lower sample/example project preset browser.
+- Texture Fill Bucket: current MaterialTool includes a fill option and shelf has an onFillMaterial callback, but this is material-channel fill and does not establish a UV/pixel-aware texture bucket. Dedicated texture bucket remains pending.
+- Texture export: pixel/rectangle/lasso selection and selected-region export with UV offset/crop metadata remain pending.
+- Touch navigation: requested 800ms brush-start grace period; second finger within grace cancels pending stroke and temporarily switches to Hand for two-finger pan/pinch; restore previous tool only after all fingers release.
+- Orbit: remove forced polar/vertical axis lock (source currently clamps OrbitControls.maxPolarAngle near horizon); retain world-up and avoid camera inversion only if required.
+- Performance intent: faster perceived interaction is the goal, not diagnostics alone. Keep accepted 1K texture resolution unless measured evidence identifies it as a bottleneck.
+- Path source audit: road/river spline types only; point placement by viewport clicks; global width, shoulder/bank and depth offset controls; delete/select/new spline; Bake to Mesh label currently calls bakePathsToTerrain() and changes heightfield/material weights with undo. It is not an independent path-mesh generator. See execution command for limitations and extension plan.
