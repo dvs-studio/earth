@@ -134,3 +134,18 @@ The browser prototype remains available for owner testing. Google AI Studio is d
 - [ ] Save/reload and undo/redo tests for layer settings and seeds; shared browser/native fixtures.
 
 Do not mark these Windows and texture-mixer tasks implemented until native source, tests and a real Windows build prove them.
+
+
+---
+
+## Owner acceptance follow-up — 2026-12-06
+
+- [ ] **FPV navigation:** explicit Orbit/FPV toggle; desktop pointer-lock mouse look + WASD; touch joystick + look pad; speed/sensitivity; terrain-following eye height/collision/bounds; preserve Orbit pose; keep navigation input separate from editing strokes.
+- [ ] **Texture mixer stack CRUD:** add, delete, duplicate and rename layers; gallery assign-to-layer or create-new; undo/redo and persistence.
+- [ ] **Composite material bake:** bake evaluated stack to output maps; preserve original source stack by default; separate explicit confirmed undoable flatten operation; distinct from height relief bake.
+- [ ] **Manual material randomisation:** numeric seed, lock/reroll, deterministic position/offset, rotation and scale variation; TS/HLSL/C++ parity.
+- [ ] **Owner GLB model library:** awaiting owner-provided sample rocks/trees/debris GLBs and custom shipped-model folder; then inspect, manifest, thumbnail, preview, import, scatter/manual placement, LOD/instancing and Windows packaging.
+- [ ] **Water material repair:** improve visible surface normal/wave detail and depth tint while preserving transparency/reflection; add material controls and low-end fallback.
+- [ ] **Performance/memory optimisation:** profile first; add GPU/CPU metrics, memory/cache budgets, adaptive render scale, texture LRU/disposal, chunk/frustum/LOD culling, scatter instancing/LOD and low-memory recovery.
+- [ ] **Full historical-prompt audit:** verify terrain/SDF, erosion, brush masks/tiles, paths, scatter, PBR, asset gallery/provenance, save/recovery, export, touch UI, tool help, responsive overlays, environment/water, and native Windows parity against actual tests.
+- [ ] **Nano Banana 2.1 provenance correction:** current log names Gemini 4 Hydrogen for six generated primary files; actual Nano Banana 2.1 generation is not verified. Do not relabel existing files; generate/record exact model ID and validated outputs before closing.
