@@ -34,3 +34,16 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Client: Shared project planning
 - Status: No native runtime defect logged yet.
 - Context: Browser integration is present and hosted TypeScript/Vite CI passed in run `47474294639`. Native C++ source, generated model-2.1 assets and the texture mixer are pending AI Studio implementation.
+
+
+### DBG-0002 — Floating viewport controls overlap (owner-reported; open)
+
+- Date: 2026-12-06
+- Client: Browser reference UI; native parity review required.
+- Status: Open — no visual reproduction or fix has been verified yet.
+- Affected areas: viewport overlay controls in `src/App.tsx`, top bar, left tool shelf, right inspector, camera/view controls, help/popover and transient status UI.
+- Report: The owner reports that some floating buttons overlap one another.
+- Reproduction matrix required: widths 320, 390, 520, 768, 900, 1024, 1280, 1440 and ultrawide; portrait/landscape; left/right panels independently open and closed; each workspace; camera strip, gallery, help and status overlays.
+- Expected: distinct non-overlapping control zones, all panel triggers reachable, no control clipped or occluded, touch targets approximately 44×44 CSS px, safe-area-aware mobile placement.
+- Actual: exact overlapping pairs and viewport sizes have not yet been captured; do not invent a root cause.
+- Next action: inspect screenshots and DOM bounds, fix layout ownership/zone allocation rather than shrinking controls, capture before/after screenshots, and record exact test results here.
