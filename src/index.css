@@ -182,3 +182,12 @@ button { -webkit-tap-highlight-color: transparent; }
 .landscaper-tool-shelf > div:first-child > div:first-child > div:first-child {
   white-space:nowrap; margin:0; border:0; padding:0;
 }
+
+
+/* Keep transient feedback clear of the compact camera strip on touch layouts. */
+@media (max-width: 1023px) {
+  .viewport-status-banner {
+    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100% - 1rem);
+  }
+}
