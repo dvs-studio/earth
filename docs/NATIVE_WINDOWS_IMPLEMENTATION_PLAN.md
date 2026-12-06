@@ -1,6 +1,6 @@
 # Native Windows implementation plan — AI Studio execution authority
 
-**Status:** Owner-approved plan; native source is not yet implemented.
+**Status:** Owner-approved plan; native C++20 core, D3D11 device/render scaffold, HLSL shaders, Win32 app entry point and CPU tests are present in `native/` and `tests/`. Full Windows runtime, UI integration and release acceptance remain in progress; use `docs/CLIENT_PARITY_MATRIX.md` for current subsystem status.
 **Coding agent:** Google AI Studio.
 **Reference client:** Browser prototype in `src/`.
 
