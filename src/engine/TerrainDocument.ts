@@ -1,18 +1,24 @@
+import { sharedBrushMaskSampler } from './BrushMaskSampler';
 import { fbm2D, mulberry32, ridgedFbm2D } from './noise';
+import { createDefaultMixerLayers } from './TextureMixer';
 import {
   BrushSettings,
   ChunkMetadata,
   EnvironmentSettings,
   FalloffCurve,
+  HeightDisplacementSettings,
   HistoryDelta,
   MaterialChannel,
   Point3,
   ProjectManifestV1,
   ScatterInstance,
+  ScatterKind,
   ScatterRuleSettings,
   SplinePath,
+  TerrainConstraints,
   TerrainPreset,
   TerrainTool,
+  TextureMixerLayer,
   VolumetricTool,
 } from './types';
 
@@ -42,24 +48,35 @@ function evaluateFalloff(u: number, curve: FalloffCurve): number {
   }
 }
 
-function distToSegment2D(
+function closestPointOnSegment2D(
   px: number,
   pz: number,
   ax: number,
   az: number,
   bx: number,
   bz: number
-): number {
+): { dist: number; cx: number; cz: number } {
   const dx = bx - ax;
   const dz = bz - az;
   const lenSq = dx * dx + dz * dz;
   if (lenSq < 1e-8) {
-    return Math.hypot(px - ax, pz - az);
+    return { dist: Math.hypot(px - ax, pz - az), cx: ax, cz: az };
   }
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
   const cx = ax + t * dx;
   const cz = az + t * dz;
-  return Math.hypot(px - cx, pz - cz);
+  return { dist: Math.hypot(px - cx, pz - cz), cx, cz };
+}
+
+function passesTerrainConstraints(
+  height: number,
+  slopeDeg: number,
+  constraints: TerrainConstraints
+): boolean {
+  if (!constraints.enabled) return true;
+  if (height < constraints.minHeight || height > constraints.maxHeight) return false;
+  if (slopeDeg < constraints.minSlopeDeg || slopeDeg > constraints.maxSlopeDeg) return false;
+  return true;
 }
 
 function float32ToBase64(arr: Float32Array): string {
@@ -110,6 +127,15 @@ export class TerrainDocument {
     qualityTier: 'standard',
   };
   public chunks: ChunkMetadata[] = [];
+  public textureMixerLayers: TextureMixerLayer[] = createDefaultMixerLayers();
+  public heightDisplacement: HeightDisplacementSettings = {
+    assetId: 'height-maps/ridge',
+    assetName: 'ridge',
+    assetUrl: '/assets/height-maps/ridge.png',
+    previewEnabled: false,
+    displacementScale: 4.5,
+    bumpStrength: 0.45,
+  };
   public undoStack: HistoryDelta[] = [];
   public redoStack: HistoryDelta[] = [];
   public isDirtySave = false;
@@ -449,7 +475,9 @@ export class TerrainDocument {
     bx: number,
     bz: number,
     settings: BrushSettings,
-    touchedMap?: Map<number, number>
+    touchedMap?: Map<number, number>,
+    strokeOriginX = ax,
+    strokeOriginZ = az
   ): number[] {
     const r = Math.max(0.5, settings.radius);
     const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
@@ -470,13 +498,28 @@ export class TerrainDocument {
       const wz = this.gridToWorldZ(gz);
       for (let gx = minGx; gx <= maxGx; gx++) {
         const wx = this.gridToWorldX(gx);
-        const d = distToSegment2D(wx, wz, ax, az, bx, bz);
-        if (d > r) continue;
-        const f = evaluateFalloff(d / r, settings.falloff);
+        const { dist, cx, cz } = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
+        if (dist > r) continue;
+        const radial = evaluateFalloff(dist / r, settings.falloff);
+        const maskAlpha = sharedBrushMaskSampler.sample(
+          settings.mask,
+          wx,
+          wz,
+          cx,
+          cz,
+          r,
+          strokeOriginX,
+          strokeOriginZ
+        );
+        const f = radial * maskAlpha;
         if (f <= 1e-4) continue;
 
         const idx = gz * GRID_SIZE + gx;
         const oldH = this.heights[idx];
+        if (settings.constraints.enabled) {
+          const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
+          if (!passesTerrainConstraints(oldH, slopeDeg, settings.constraints)) continue;
+        }
         if (touchedMap && !touchedMap.has(idx)) {
           touchedMap.set(idx, oldH);
         }
@@ -549,7 +592,9 @@ export class TerrainDocument {
     bx: number,
     bz: number,
     settings: BrushSettings,
-    touchedMap?: Map<number, number>
+    touchedMap?: Map<number, number>,
+    strokeOriginX = ax,
+    strokeOriginZ = az
   ): number[] {
     const r = Math.max(0.5, settings.radius);
     const minGx = Math.max(0, Math.floor(this.worldToGridX(Math.min(ax, bx) - r)));
@@ -562,10 +607,27 @@ export class TerrainDocument {
       const wz = this.gridToWorldZ(gz);
       for (let gx = minGx; gx <= maxGx; gx++) {
         const wx = this.gridToWorldX(gx);
-        const d = distToSegment2D(wx, wz, ax, az, bx, bz);
-        if (d > r) continue;
-        const f = evaluateFalloff(d / r, settings.falloff);
+        const { dist, cx, cz } = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
+        if (dist > r) continue;
+        const radial = evaluateFalloff(dist / r, settings.falloff);
+        const maskAlpha = sharedBrushMaskSampler.sample(
+          settings.mask,
+          wx,
+          wz,
+          cx,
+          cz,
+          r,
+          strokeOriginX,
+          strokeOriginZ
+        );
+        const f = radial * maskAlpha;
         if (f <= 1e-4) continue;
+
+        if (settings.constraints.enabled) {
+          const h = this.heights[gz * GRID_SIZE + gx];
+          const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
+          if (!passesTerrainConstraints(h, slopeDeg, settings.constraints)) continue;
+        }
 
         const wBase = (gz * GRID_SIZE + gx) * 4;
         for (let c = 0; c < 4; c++) {
@@ -695,7 +757,10 @@ export class TerrainDocument {
     center: Point3,
     radius: number,
     strength: number,
-    touchedMap?: Map<number, number>
+    touchedMap?: Map<number, number>,
+    settings?: BrushSettings,
+    strokeOriginX = center.x,
+    strokeOriginZ = center.z
   ): boolean {
     const [nx, ny, nz] = SDF_DIMS;
     const [ox, oy, oz] = SDF_ORIGIN;
@@ -722,21 +787,40 @@ export class TerrainDocument {
           const dist = Math.hypot(wx - center.x, wy - center.y, wz - center.z);
           if (dist > r + 1.5) continue;
 
+          if (settings?.constraints?.enabled) {
+            if (wy < settings.constraints.minHeight || wy > settings.constraints.maxHeight) continue;
+          }
+
+          const maskAlpha = settings
+            ? sharedBrushMaskSampler.sample(
+                settings.mask,
+                wx,
+                wz,
+                center.x,
+                center.z,
+                r,
+                strokeOriginX,
+                strokeOriginZ
+              )
+            : 1.0;
+          if (maskAlpha <= 0.02) continue;
+
           const i = idx(x, y, z);
           const oldVal = this.sdf[i];
           if (touchedMap && !touchedMap.has(i)) {
             touchedMap.set(i, oldVal);
           }
 
+          const modulatedStrength = strength * maskAlpha;
           if (tool === 'add-solid') {
             const sphereSdf = dist - r;
             const nextVal = Math.min(oldVal, sphereSdf);
-            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, modulatedStrength * 0.85 + 0.1);
             changed = true;
           } else if (tool === 'carve-void') {
             const sphereSdf = -(dist - r);
             const nextVal = Math.max(oldVal, sphereSdf);
-            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, strength * 0.85 + 0.15);
+            this.sdf[i] = oldVal + (nextVal - oldVal) * Math.min(1, modulatedStrength * 0.85 + 0.1);
             changed = true;
           } else if (tool === 'smooth-sdf' && readSdf) {
             const avg =
@@ -749,7 +833,7 @@ export class TerrainDocument {
                 readSdf[i] * 2) /
               8;
             const f = evaluateFalloff(dist / r, 'smoothstep');
-            this.sdf[i] = oldVal + (avg - oldVal) * Math.min(1, strength * f * 0.65);
+            this.sdf[i] = oldVal + (avg - oldVal) * Math.min(1, modulatedStrength * f * 0.65);
             changed = true;
           }
         }
@@ -1092,6 +1176,83 @@ export class TerrainDocument {
     return tiles;
   }
 
+  public updateSplinePath(
+    pathId: string,
+    patch: Partial<Pick<SplinePath, 'width' | 'shoulderWidth' | 'depthOffset' | 'name'>>,
+    recordHistory = true
+  ): boolean {
+    const idx = this.paths.findIndex((p) => p.id === pathId);
+    if (idx < 0) return false;
+    const before = structuredClone(this.paths);
+    this.paths[idx] = { ...this.paths[idx], ...patch };
+    if (recordHistory) {
+      this.pushCommand({
+        id: `cmd-${Date.now()}`,
+        label: `Edit Spline (${this.paths[idx].name})`,
+        timestamp: Date.now(),
+        beforePaths: before,
+        afterPaths: structuredClone(this.paths),
+      });
+    }
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return true;
+  }
+
+  public bakeHeightArray(
+    samples: Float32Array,
+    imgWidth: number,
+    imgHeight: number,
+    scale: number,
+    label = 'Bake Height Relief Map'
+  ): number[] {
+    if (imgWidth <= 0 || imgHeight <= 0 || samples.length < imgWidth * imgHeight) {
+      return [];
+    }
+    const beforeH = new Float32Array(this.heights);
+    const hIdx = new Uint32Array(this.heights.length);
+    for (let i = 0; i < hIdx.length; i++) hIdx[i] = i;
+
+    for (let gz = 0; gz < GRID_SIZE; gz++) {
+      const v = gz / (GRID_SIZE - 1);
+      const fy = v * (imgHeight - 1);
+      const iy = Math.floor(fy);
+      const iy1 = Math.min(imgHeight - 1, iy + 1);
+      const ty = fy - iy;
+      for (let gx = 0; gx < GRID_SIZE; gx++) {
+        const u = gx / (GRID_SIZE - 1);
+        const fx = u * (imgWidth - 1);
+        const ix = Math.floor(fx);
+        const ix1 = Math.min(imgWidth - 1, ix + 1);
+        const tx = fx - ix;
+
+        const s00 = samples[iy * imgWidth + ix];
+        const s10 = samples[iy * imgWidth + ix1];
+        const s01 = samples[iy1 * imgWidth + ix];
+        const s11 = samples[iy1 * imgWidth + ix1];
+        const sx0 = s00 + (s10 - s00) * tx;
+        const sx1 = s01 + (s11 - s01) * tx;
+        const s = sx0 + (sx1 - sx0) * ty;
+
+        const idx = gz * GRID_SIZE + gx;
+        const delta = (s - 0.5) * scale;
+        this.heights[idx] = Math.max(-25, Math.min(60, this.heights[idx] + delta));
+      }
+    }
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      heightIndices: hIdx,
+      beforeHeights: beforeH,
+      afterHeights: new Float32Array(this.heights),
+    });
+    const allTiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(allTiles);
+    return allTiles;
+  }
+
   public computeScatterCandidates(rules: ScatterRuleSettings): ScatterInstance[] {
     const rng = mulberry32(rules.seed);
     const out: ScatterInstance[] = [];
@@ -1123,18 +1284,101 @@ export class TerrainDocument {
       }
       if (tooClose) continue;
 
+      const scaleBase = rules.kind === 'shrub' ? 0.58 + rng() * 0.45 : 0.78 + rng() * 0.55;
       out.push({
         id: `${rules.kind}-${rules.seed}-${i}`,
         kind: rules.kind,
         x: wx,
         y,
         z: wz,
-        scale: 0.78 + rng() * 0.55,
+        scale: scaleBase,
         yaw: rng() * Math.PI * 2,
         tint: 0.85 + rng() * 0.3,
       });
     }
     return out;
+  }
+
+  public paintScatterAt(
+    kind: ScatterKind,
+    cx: number,
+    cz: number,
+    brush: BrushSettings,
+    strokeOriginX = cx,
+    strokeOriginZ = cz,
+    attempts = 3,
+    rngFn: () => number = Math.random
+  ): number {
+    const r = Math.max(0.5, brush.radius);
+    let added = 0;
+    const minDist = kind === 'shrub' ? 1.15 : 1.8;
+
+    for (let i = 0; i < attempts; i++) {
+      const ang = rngFn() * Math.PI * 2;
+      const dist = Math.sqrt(rngFn()) * r;
+      const wx = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, cx + Math.cos(ang) * dist));
+      const wz = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, cz + Math.sin(ang) * dist));
+      const maskAlpha = sharedBrushMaskSampler.sample(
+        brush.mask,
+        wx,
+        wz,
+        cx,
+        cz,
+        r,
+        strokeOriginX,
+        strokeOriginZ
+      );
+      if (maskAlpha < 0.28 || rngFn() > maskAlpha) continue;
+
+      const wy = this.sampleHeightBilinear(wx, wz);
+      if (this.environment.waterEnabled && wy < this.environment.waterLevel + 0.3) continue;
+      const gx = Math.round(this.worldToGridX(wx));
+      const gz = Math.round(this.worldToGridZ(wz));
+      const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
+      if (!passesTerrainConstraints(wy, slopeDeg, brush.constraints)) continue;
+
+      const tooClose = this.scatter.some((s) => Math.hypot(s.x - wx, s.z - wz) < minDist);
+      if (!tooClose) {
+        this.scatter.push({
+          id: `paint-${Date.now()}-${Math.floor(rngFn() * 1e7)}-${i}`,
+          kind,
+          x: wx,
+          y: wy,
+          z: wz,
+          scale: kind === 'shrub' ? 0.58 + rngFn() * 0.45 : 0.78 + rngFn() * 0.55,
+          yaw: rngFn() * Math.PI * 2,
+          tint: 0.85 + rngFn() * 0.3,
+        });
+        added++;
+      }
+    }
+    return added;
+  }
+
+  public eraseScatterAt(
+    cx: number,
+    cz: number,
+    brush: BrushSettings,
+    strokeOriginX = cx,
+    strokeOriginZ = cz
+  ): number {
+    const r = Math.max(0.5, brush.radius);
+    const prevLen = this.scatter.length;
+    this.scatter = this.scatter.filter((s) => {
+      if (Math.hypot(s.x - cx, s.z - cz) > r) return true;
+      const maskAlpha = sharedBrushMaskSampler.sample(
+        brush.mask,
+        s.x,
+        s.z,
+        cx,
+        cz,
+        r,
+        strokeOriginX,
+        strokeOriginZ
+      );
+      return maskAlpha < 0.35;
+    });
+    return prevLen - this.scatter.length;
   }
 
   public applyAutoScatter(rules: ScatterRuleSettings, replaceExisting: boolean): void {
@@ -1255,6 +1499,8 @@ export class TerrainDocument {
       sdfBase64: float32ToBase64(this.sdf),
       paths: structuredClone(this.paths),
       scatter: structuredClone(this.scatter),
+      mixerLayers: structuredClone(this.textureMixerLayers),
+      heightDisplacement: structuredClone(this.heightDisplacement),
     };
   }
 
@@ -1292,6 +1538,12 @@ export class TerrainDocument {
     }
     this.paths = Array.isArray(m.paths) ? m.paths : [];
     this.scatter = Array.isArray(m.scatter) ? m.scatter : [];
+    if (Array.isArray(m.mixerLayers) && m.mixerLayers.length > 0) {
+      this.textureMixerLayers = structuredClone(m.mixerLayers);
+    }
+    if (m.heightDisplacement) {
+      this.heightDisplacement = { ...this.heightDisplacement, ...m.heightDisplacement };
+    }
     this.undoStack = [];
     this.redoStack = [];
     this.markTilesDirty(this.chunks.map((c) => c.id));

@@ -44,7 +44,15 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Affected areas: viewport overlay controls in `src/App.tsx`, top bar, left tool shelf, right inspector, camera/view controls, help/popover and transient status UI.
 - Report: The owner reports that some floating buttons overlap one another.
 - Reproduction matrix required: widths 320, 390, 520, 768, 900, 1024, 1280, 1440 and ultrawide; portrait/landscape; left/right panels independently open and closed; each workspace; camera strip, gallery, help and status overlays.
-- Expected: distinct non-overlapping control zones, all panel triggers reachable, no control clipped or occluded, touch targets approximately 44×44 CSS px, safe-area-aware mobile placement.
-- Actual: exact overlapping pairs and viewport sizes have not yet been captured; do not invent a root cause.
-- Initial mitigation applied: the wide centred overlay/camera strip now waits until the `lg` breakpoint (1024px) instead of appearing at `md` (768px); the compact camera strip remains available below 1024px; the transient status banner is raised above the compact camera strip and respects the bottom safe-area inset.
-- Next action: inspect screenshots and DOM bounds at every required width/orientation and with panels/overlays open; identify any remaining overlapping pairs, fix layout ownership/zone allocation rather than shrinking controls, capture before/after screenshots, and record exact test results here.
+- Root cause (2026-12-06 inspection): `src/App.tsx` previously mounted three independent `position: absolute` control containers directly inside `<main>` (top-left panel/interaction strip, centred top overlay/camera strip, right-side inspector trigger, plus bottom mobile strip), which overlapped horizontally whenever viewport width narrowed or side drawers adjusted `<main>` width, and risked sitting beneath overlay drawers.
+- Fix applied (`src/App.tsx`, `src/index.css`, `src/components/LeftScenePanel.tsx`, `src/components/RightInspector.tsx`):
+  - Replaced all competing top/floating viewport button strips with one docked responsive `flex-wrap` **Viewport Controls Bar** (`shrink-0 z-25`) positioned between `<LeftToolShelf>` and the `<div className="flex-1 flex min-h-0 relative overflow-hidden">` drawers + `<main>` canvas container.
+  - Left/Right panel triggers, Tool/Orbit toggle, Overlay modes, Camera presets (including `Iso`), Chunk Bounds toggle, and `Assets` gallery button participate in standard flex wrapping/overflow without overlapping `<main>` or disappearing under overlay drawers.
+  - Maintained `>= 44px` mobile hit targets (`max-[640px]:min-w-[44px] max-[640px]:min-h-[44px]`) and removed `backdrop-filter` over the WebGL canvas.
+  - Kept `.viewport-status-banner` bottom-centered inside `<main>` with safe-area padding clear of top controls and bottom status footer.
+- Build & test status:
+  - `npm run lint` (`tsc --noEmit`) passed with 0 errors.
+  - `npm run build` (`vite build`) passed cleanly.
+  - `npm run test:engine` passed all deterministic TS engine, brush mask, Texture Mixer, Surface Nets, 16-bit PNG, spline, and manifest checks.
+  - Remaining risk: Headless Chromium/Playwright is not installed in this Linux container (`no-playwright`), so pixel/screenshot DOM bounding-box verification across `320, 390, 520, 768, 900, 1024, 1280, 1440, ultrawide` and live touch-device testing remain open until visually verified in browser/CI.
+

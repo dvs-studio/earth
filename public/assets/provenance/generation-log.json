@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-06T20:02:09.685Z",
+  "modelNote": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+  "summary": {
+    "aiGeneratedPrimaryFiles": 6,
+    "derivedSecondaryPbrMaps": 16,
+    "proceduralStarterEntries": 26,
+    "totalPbrSets": 8,
+    "totalBrushMasks": 12,
+    "totalBrushTiles": 8,
+    "totalHeightMaps": 4
+  },
+  "entries": [
+    {
+      "assetId": "textures/alpine-rock/albedo",
+      "category": "textures",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Seamless top-down orthographic scan of weathered alpine grey limestone rock surface.",
+      "dimensions": "1024x1024",
+      "bitDepth": "8-bit sRGB PNG",
+      "validation": {
+        "minL": 0,
+        "maxL": 1,
+        "meanEdgeDelta": 34.92
+      }
+    },
+    {
+      "assetId": "textures/alpine-rock/normal",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/alpine-rock/albedo",
+      "processing": "Toroidal 3x3 Sobel gradient, OpenGL +Y tangent-space normal",
+      "normalConvention": "OpenGL +Y",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/alpine-rock/roughness",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/alpine-rock/albedo",
+      "processing": "Deterministic luminance/cavity extraction (roughness)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/alpine-rock/height",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/alpine-rock/albedo",
+      "processing": "Deterministic luminance/cavity extraction (height)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/alpine-rock/ao",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/alpine-rock/albedo",
+      "processing": "Deterministic luminance/cavity extraction (ao)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/granite/albedo",
+      "category": "textures",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Seamless top-down orthographic scan of speckled natural grey and feldspar granite rock surface.",
+      "dimensions": "1024x1024",
+      "bitDepth": "8-bit sRGB PNG",
+      "validation": {
+        "minL": 0,
+        "maxL": 0.965,
+        "meanEdgeDelta": 28.45
+      }
+    },
+    {
+      "assetId": "textures/granite/normal",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/granite/albedo",
+      "processing": "Toroidal 3x3 Sobel gradient, OpenGL +Y tangent-space normal",
+      "normalConvention": "OpenGL +Y",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/granite/roughness",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/granite/albedo",
+      "processing": "Deterministic luminance/cavity extraction (roughness)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/granite/height",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/granite/albedo",
+      "processing": "Deterministic luminance/cavity extraction (height)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/granite/ao",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/granite/albedo",
+      "processing": "Deterministic luminance/cavity extraction (ao)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/sandstone/albedo",
+      "category": "textures",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Seamless top-down orthographic scan of natural warm ochre and terracotta sedimentary sandstone surface.",
+      "dimensions": "1024x1024",
+      "bitDepth": "8-bit sRGB PNG",
+      "validation": {
+        "minL": 0.034,
+        "maxL": 0.903,
+        "meanEdgeDelta": 20.84
+      }
+    },
+    {
+      "assetId": "textures/sandstone/normal",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/sandstone/albedo",
+      "processing": "Toroidal 3x3 Sobel gradient, OpenGL +Y tangent-space normal",
+      "normalConvention": "OpenGL +Y",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/sandstone/roughness",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/sandstone/albedo",
+      "processing": "Deterministic luminance/cavity extraction (roughness)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/sandstone/height",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/sandstone/albedo",
+      "processing": "Deterministic luminance/cavity extraction (height)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/sandstone/ao",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/sandstone/albedo",
+      "processing": "Deterministic luminance/cavity extraction (ao)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/moss-lichen/albedo",
+      "category": "textures",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Seamless top-down orthographic scan of natural forest moss, lichen patches, and dark organic loam soil.",
+      "dimensions": "1024x1024",
+      "bitDepth": "8-bit sRGB PNG",
+      "validation": {
+        "minL": 0,
+        "maxL": 0.995,
+        "meanEdgeDelta": 33.75
+      }
+    },
+    {
+      "assetId": "textures/moss-lichen/normal",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/moss-lichen/albedo",
+      "processing": "Toroidal 3x3 Sobel gradient, OpenGL +Y tangent-space normal",
+      "normalConvention": "OpenGL +Y",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/moss-lichen/roughness",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/moss-lichen/albedo",
+      "processing": "Deterministic luminance/cavity extraction (roughness)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/moss-lichen/height",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/moss-lichen/albedo",
+      "processing": "Deterministic luminance/cavity extraction (height)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "textures/moss-lichen/ao",
+      "category": "textures",
+      "origin": "derived",
+      "derivedFrom": "textures/moss-lichen/albedo",
+      "processing": "Deterministic luminance/cavity extraction (ao)",
+      "dimensions": "1024x1024"
+    },
+    {
+      "assetId": "height-maps/ridge",
+      "category": "height-maps",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Top-down orthographic grayscale mountain ridge heightmap.",
+      "dimensions": "1024x1024",
+      "bitDepth": "16-bit Grayscale PNG (converted from 1024x1024 JPEG)"
+    },
+    {
+      "assetId": "brush-masks/rock-cluster",
+      "category": "brush-masks",
+      "origin": "ai-generated",
+      "modelId": "AI Studio generate_image (Gemini 4 Hydrogen session; 6-call turn cap)",
+      "generatedAt": "2026-12-06T20:02:09.685Z",
+      "prompt": "Centered isolated black-and-white rock cluster sculpting brush alpha mask.",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "textures/slate/*",
+      "category": "textures",
+      "origin": "procedural-starter",
+      "processing": "Toroidal periodic fBm albedo + derived OpenGL +Y normal/roughness/height/ao (awaiting AI batch replacement)",
+      "dimensions": "1024x1024",
+      "validation": {
+        "minL": 0.235,
+        "maxL": 0.387,
+        "meanEdgeDelta": 0.15
+      }
+    },
+    {
+      "assetId": "textures/compact-soil/*",
+      "category": "textures",
+      "origin": "procedural-starter",
+      "processing": "Toroidal periodic fBm albedo + derived OpenGL +Y normal/roughness/height/ao (awaiting AI batch replacement)",
+      "dimensions": "1024x1024",
+      "validation": {
+        "minL": 0.263,
+        "maxL": 0.387,
+        "meanEdgeDelta": 0.01
+      }
+    },
+    {
+      "assetId": "textures/loam/*",
+      "category": "textures",
+      "origin": "procedural-starter",
+      "processing": "Toroidal periodic fBm albedo + derived OpenGL +Y normal/roughness/height/ao (awaiting AI batch replacement)",
+      "dimensions": "1024x1024",
+      "validation": {
+        "minL": 0.212,
+        "maxL": 0.332,
+        "meanEdgeDelta": 0.01
+      }
+    },
+    {
+      "assetId": "textures/weathered-gravel/*",
+      "category": "textures",
+      "origin": "procedural-starter",
+      "processing": "Toroidal periodic fBm albedo + derived OpenGL +Y normal/roughness/height/ao (awaiting AI batch replacement)",
+      "dimensions": "1024x1024",
+      "validation": {
+        "minL": 0.378,
+        "maxL": 0.564,
+        "meanEdgeDelta": 0.02
+      }
+    },
+    {
+      "assetId": "brush-masks/hard-round",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/soft-round",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/oval",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/chisel",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/ridge",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/crack",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/chipped-edge",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/cloud",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/grass-clump",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/leaf-cluster",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-masks/speckle",
+      "category": "brush-masks",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG"
+    },
+    {
+      "assetId": "brush-tiles/rock-grain",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/fine-cracks",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/gravel-flecks",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/grass-fibres",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/leaf-noise",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/soil-grain",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/erosion-streaks",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "brush-tiles/sparse-speckles",
+      "category": "brush-tiles",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "8-bit Grayscale PNG (seamless toroidal)"
+    },
+    {
+      "assetId": "height-maps/rolling-hills",
+      "category": "height-maps",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "16-bit Grayscale PNG"
+    },
+    {
+      "assetId": "height-maps/plateau",
+      "category": "height-maps",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "16-bit Grayscale PNG"
+    },
+    {
+      "assetId": "height-maps/valley-erosion",
+      "category": "height-maps",
+      "origin": "procedural-starter",
+      "dimensions": "512x512",
+      "bitDepth": "16-bit Grayscale PNG"
+    }
+  ]
+}

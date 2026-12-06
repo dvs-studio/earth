@@ -10,6 +10,7 @@
     "lint": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "assets:scan": "node scripts/generate-asset-manifest.mjs",
+    "test:engine": "node scripts/verify-engine.mjs",
     "predev": "npm run assets:scan",
     "prebuild": "npm run assets:scan"
   },

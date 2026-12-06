@@ -1,0 +1,776 @@
+#include "TerrainDocument.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <set>
+
+#include "Noise.hpp"
+
+namespace landscaper::core {
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+
+float evaluateFalloff(float u, FalloffCurve curve) {
+  const float t = std::clamp(u, 0.0f, 1.0f);
+  switch (curve) {
+    case FalloffCurve::Linear:
+      return 1.0f - t;
+    case FalloffCurve::Sharp:
+      return std::pow(1.0f - t, 2.2f);
+    case FalloffCurve::Plateau:
+      return t < 0.45f ? 1.0f : 1.0f - (t - 0.45f) / 0.55f;
+    case FalloffCurve::Smoothstep:
+    default:
+      return 1.0f - t * t * (3.0f - 2.0f * t);
+  }
+}
+
+struct ClosestSeg {
+  float dist = 0.0f;
+  float cx = 0.0f;
+  float cz = 0.0f;
+};
+
+ClosestSeg closestPointOnSegment2D(float px, float pz, float ax, float az, float bx, float bz) {
+  const float dx = bx - ax;
+  const float dz = bz - az;
+  const float lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-8f) {
+    return {std::hypot(px - ax, pz - az), ax, az};
+  }
+  const float t = std::clamp(((px - ax) * dx + (pz - az) * dz) / lenSq, 0.0f, 1.0f);
+  const float cx = ax + t * dx;
+  const float cz = az + t * dz;
+  return {std::hypot(px - cx, pz - cz), cx, cz};
+}
+
+bool passesTerrainConstraints(float height, float slopeDeg, const TerrainConstraints& c) {
+  if (!c.enabled) return true;
+  if (height < c.minHeight || height > c.maxHeight) return false;
+  if (slopeDeg < c.minSlopeDeg || slopeDeg > c.maxSlopeDeg) return false;
+  return true;
+}
+
+}  // namespace
+
+TerrainDocument::TerrainDocument(TerrainPreset initialPreset)
+    : heights_(static_cast<size_t>(kGridSize) * kGridSize, 0.0f),
+      weights_(static_cast<size_t>(kGridSize) * kGridSize * 4, 0.0f),
+      sdf_(static_cast<size_t>(kSdfDims[0]) * kSdfDims[1] * kSdfDims[2], 10.0f),
+      mixerLayers_(materials::createDefaultMixerLayers()) {
+  chunks_.reserve(static_cast<size_t>(kTilesPerSide) * kTilesPerSide);
+  for (int tz = 0; tz < kTilesPerSide; ++tz) {
+    for (int tx = 0; tx < kTilesPerSide; ++tx) {
+      ChunkMetadata c;
+      c.id = tz * kTilesPerSide + tx;
+      c.tileX = tx;
+      c.tileZ = tz;
+      c.revision = 1;
+      c.dirty = true;
+      chunks_.push_back(c);
+    }
+  }
+  generatePresetInternal(initialPreset);
+  recomputeAllChunkBounds();
+}
+
+float TerrainDocument::getHeight(int gx, int gz) const {
+  const int cx = std::clamp(gx, 0, kGridSize - 1);
+  const int cz = std::clamp(gz, 0, kGridSize - 1);
+  return heights_[static_cast<size_t>(cz) * kGridSize + cx];
+}
+
+float TerrainDocument::sampleHeightBilinear(float wx, float wz) const {
+  const float fx = std::clamp(worldToGridX(wx), 0.0f, static_cast<float>(kGridSize) - 1.0001f);
+  const float fz = std::clamp(worldToGridZ(wz), 0.0f, static_cast<float>(kGridSize) - 1.0001f);
+  const int ix = static_cast<int>(std::floor(fx));
+  const int iz = static_cast<int>(std::floor(fz));
+  const float tx = fx - static_cast<float>(ix);
+  const float tz = fz - static_cast<float>(iz);
+  const float h00 = heights_[static_cast<size_t>(iz) * kGridSize + ix];
+  const float h10 = heights_[static_cast<size_t>(iz) * kGridSize + ix + 1];
+  const float h01 = heights_[static_cast<size_t>(iz + 1) * kGridSize + ix];
+  const float h11 = heights_[static_cast<size_t>(iz + 1) * kGridSize + ix + 1];
+  const float hx0 = h00 + (h10 - h00) * tx;
+  const float hx1 = h01 + (h11 - h01) * tx;
+  return hx0 + (hx1 - hx0) * tz;
+}
+
+float TerrainDocument::sampleSlope(int gx, int gz) const {
+  const int xm = std::max(0, gx - 1);
+  const int xp = std::min(kGridSize - 1, gx + 1);
+  const int zm = std::max(0, gz - 1);
+  const int zp = std::min(kGridSize - 1, gz + 1);
+  const float dx =
+      (heights_[static_cast<size_t>(gz) * kGridSize + xp] - heights_[static_cast<size_t>(gz) * kGridSize + xm]) /
+      (static_cast<float>(xp - xm) * kCellSize);
+  const float dz =
+      (heights_[static_cast<size_t>(zp) * kGridSize + gx] - heights_[static_cast<size_t>(zm) * kGridSize + gx]) /
+      (static_cast<float>(zp - zm) * kCellSize);
+  return std::hypot(dx, dz);
+}
+
+std::array<float, 3> TerrainDocument::sampleNormal(int gx, int gz) const {
+  const int xm = std::max(0, gx - 1);
+  const int xp = std::min(kGridSize - 1, gx + 1);
+  const int zm = std::max(0, gz - 1);
+  const int zp = std::min(kGridSize - 1, gz + 1);
+  const float dx =
+      (heights_[static_cast<size_t>(gz) * kGridSize + xp] - heights_[static_cast<size_t>(gz) * kGridSize + xm]) /
+      (static_cast<float>(xp - xm) * kCellSize);
+  const float dz =
+      (heights_[static_cast<size_t>(zp) * kGridSize + gx] - heights_[static_cast<size_t>(zm) * kGridSize + gx]) /
+      (static_cast<float>(zp - zm) * kCellSize);
+  const float len = std::max(1e-6f, std::sqrt(dx * dx + 1.0f + dz * dz));
+  return {-dx / len, 1.0f / len, -dz / len};
+}
+
+void TerrainDocument::computeAutoBiomeWeightsForRegion(int minGx, int maxGx, int minGz, int maxGz) {
+  const float water = environment_.waterLevel;
+  for (int gz = minGz; gz <= maxGz; ++gz) {
+    for (int gx = minGx; gx <= maxGx; ++gx) {
+      const size_t i = static_cast<size_t>(gz) * kGridSize + gx;
+      const float h = heights_[i];
+      const float slope = sampleSlope(gx, gz);
+      const size_t wIdx = i * 4;
+
+      const float beachFactor = std::max(0.0f, 1.0f - std::abs(h - water) / 2.2f) * (slope < 0.5f ? 1.0f : 0.25f);
+      const float submerged = h < water + 0.35f ? 0.85f : 0.0f;
+      float sand = std::max(beachFactor, submerged);
+      float rock = std::clamp((slope - 0.34f) * 2.1f, 0.0f, 1.0f);
+      const float snowElev = std::clamp((h - 14.5f) / 5.5f, 0.0f, 1.0f);
+      float snow = snowElev * std::max(0.15f, 1.0f - slope * 0.85f);
+      float grass = std::max(0.0f, 1.0f - std::max({rock, sand * 0.9f, snow * 0.95f}));
+
+      const float sum = grass + rock + sand + snow;
+      if (sum < 1e-6f) {
+        grass = 1.0f;
+        rock = sand = snow = 0.0f;
+      } else {
+        grass /= sum;
+        rock /= sum;
+        sand /= sum;
+        snow /= sum;
+      }
+      weights_[wIdx] = grass;
+      weights_[wIdx + 1] = rock;
+      weights_[wIdx + 2] = sand;
+      weights_[wIdx + 3] = snow;
+    }
+  }
+}
+
+void TerrainDocument::generatePresetInternal(TerrainPreset preset) {
+  std::fill(sdf_.begin(), sdf_.end(), 10.0f);
+  paths_.clear();
+
+  for (int gz = 0; gz < kGridSize; ++gz) {
+    for (int gx = 0; gx < kGridSize; ++gx) {
+      const float wx = gridToWorldX(gx);
+      const float wz = gridToWorldZ(gz);
+      const float nx = wx / kWorldSize;
+      const float nz = wz / kWorldSize;
+      float h = 0.0f;
+
+      if (preset == TerrainPreset::Alpine) {
+        const float ridge = noise::ridgedFbm2D(nx * 2.6f + 1.3f, nz * 2.6f - 0.7f, 42u, 5);
+        const float base = noise::fbm2D(nx * 1.8f - 2.1f, nz * 1.8f + 1.4f, 99u, 4);
+        const float distFromCenter = std::hypot(nx * 1.9f, nz * 1.9f);
+        const float ring = std::clamp((distFromCenter - 0.15f) * 1.15f, 0.0f, 1.0f);
+        const float valleyCarve = std::exp(-std::pow((wx + wz * 0.45f) / 18.0f, 2.0f)) * 4.2f;
+        h = ridge * 17.5f * (0.45f + 0.55f * ring) + base * 5.0f - valleyCarve + 2.2f;
+      } else if (preset == TerrainPreset::Canyon) {
+        const float raw = noise::fbm2D(nx * 2.4f + 0.5f, nz * 2.4f - 0.8f, 128u, 5) * 0.5f + 0.5f;
+        const float scaled = raw * 6.0f;
+        const float fl = std::floor(scaled);
+        const float terraced = fl / 6.0f + (scaled - fl) * 0.25f;
+        const float riverChannel = std::exp(-std::pow((wx - std::sin(wz * 0.06f) * 16.0f) / 10.0f, 2.0f));
+        h = terraced * 20.0f - riverChannel * 11.5f + 1.5f;
+      } else if (preset == TerrainPreset::Archipelago) {
+        const float r = std::hypot(nx * 2.1f, nz * 2.1f);
+        const float islandMask = std::max(0.0f, 1.0f - r * r * 1.05f);
+        const float n = noise::fbm2D(nx * 3.1f + 3.2f, nz * 3.1f - 1.9f, 777u, 5) * 0.5f + 0.5f;
+        h = islandMask * (n * 16.5f + 1.5f) - (1.0f - islandMask) * 3.2f;
+      } else if (preset == TerrainPreset::Rolling) {
+        const float hills = noise::fbm2D(nx * 2.0f + 0.4f, nz * 2.0f + 0.9f, 314u, 4);
+        const float detail = noise::fbm2D(nx * 5.2f, nz * 5.2f, 512u, 3);
+        h = hills * 8.5f + detail * 1.4f + 4.0f;
+      } else {
+        h = 2.0f;
+      }
+
+      heights_[static_cast<size_t>(gz) * kGridSize + gx] = std::isfinite(h) ? h : 0.0f;
+    }
+  }
+
+  if (preset == TerrainPreset::Alpine) {
+    environment_.waterLevel = 1.4f;
+    environment_.waterEnabled = true;
+  } else if (preset == TerrainPreset::Canyon) {
+    environment_.waterLevel = 0.2f;
+    environment_.waterEnabled = true;
+  } else if (preset == TerrainPreset::Archipelago) {
+    environment_.waterLevel = 1.6f;
+    environment_.waterEnabled = true;
+  } else {
+    environment_.waterLevel = -2.0f;
+    environment_.waterEnabled = false;
+  }
+
+  computeAutoBiomeWeightsForRegion();
+}
+
+std::vector<int> TerrainDocument::applyPreset(TerrainPreset preset) {
+  HistoryDelta cmd;
+  cmd.label = "Apply Preset";
+  cmd.beforeHeights = heights_;
+  cmd.beforeWeights = weights_;
+  cmd.beforeSdf = sdf_;
+
+  generatePresetInternal(preset);
+
+  cmd.heightIndices.resize(heights_.size());
+  for (uint32_t i = 0; i < cmd.heightIndices.size(); ++i) cmd.heightIndices[i] = i;
+  cmd.afterHeights = heights_;
+
+  cmd.weightIndices.resize(weights_.size());
+  for (uint32_t i = 0; i < cmd.weightIndices.size(); ++i) cmd.weightIndices[i] = i;
+  cmd.afterWeights = weights_;
+
+  cmd.sdfIndices.resize(sdf_.size());
+  for (uint32_t i = 0; i < cmd.sdfIndices.size(); ++i) cmd.sdfIndices[i] = i;
+  cmd.afterSdf = sdf_;
+
+  pushCommand(std::move(cmd));
+  std::vector<int> allTiles;
+  allTiles.reserve(chunks_.size());
+  for (const auto& c : chunks_) allTiles.push_back(c.id);
+  markTilesDirty(allTiles);
+  return allTiles;
+}
+
+void TerrainDocument::markTilesDirty(const std::vector<int>& tileIds) {
+  for (int id : tileIds) {
+    if (id >= 0 && static_cast<size_t>(id) < chunks_.size()) {
+      chunks_[static_cast<size_t>(id)].dirty = true;
+      chunks_[static_cast<size_t>(id)].revision++;
+    }
+  }
+  recomputeChunkBounds(tileIds);
+}
+
+std::vector<int> TerrainDocument::getTilesInGridBounds(int minGx, int maxGx, int minGz, int maxGz) const {
+  const int minTx = std::max(0, minGx / kTileCells);
+  const int maxTx = std::min(kTilesPerSide - 1, maxGx / kTileCells);
+  const int minTz = std::max(0, minGz / kTileCells);
+  const int maxTz = std::min(kTilesPerSide - 1, maxGz / kTileCells);
+  std::set<int> ids;
+  for (int tz = minTz; tz <= maxTz; ++tz) {
+    for (int tx = minTx; tx <= maxTx; ++tx) {
+      ids.insert(tz * kTilesPerSide + tx);
+    }
+  }
+  if (minGx > 0 && minGx % kTileCells == 0) {
+    const int prevTx = minGx / kTileCells - 1;
+    for (int tz = minTz; tz <= maxTz; ++tz) ids.insert(tz * kTilesPerSide + prevTx);
+  }
+  if (minGz > 0 && minGz % kTileCells == 0) {
+    const int prevTz = minGz / kTileCells - 1;
+    for (int tx = minTx; tx <= maxTx; ++tx) ids.insert(prevTz * kTilesPerSide + tx);
+  }
+  return std::vector<int>(ids.begin(), ids.end());
+}
+
+void TerrainDocument::recomputeAllChunkBounds() {
+  std::vector<int> ids;
+  ids.reserve(chunks_.size());
+  for (const auto& c : chunks_) ids.push_back(c.id);
+  recomputeChunkBounds(ids);
+}
+
+void TerrainDocument::recomputeChunkBounds(const std::vector<int>& tileIds) {
+  for (int id : tileIds) {
+    if (id < 0 || static_cast<size_t>(id) >= chunks_.size()) continue;
+    ChunkMetadata& chunk = chunks_[static_cast<size_t>(id)];
+    const int startX = chunk.tileX * kTileCells;
+    const int endX = startX + kTileCells;
+    const int startZ = chunk.tileZ * kTileCells;
+    const int endZ = startZ + kTileCells;
+    float minY = std::numeric_limits<float>::infinity();
+    float maxY = -std::numeric_limits<float>::infinity();
+    for (int gz = startZ; gz <= endZ; ++gz) {
+      for (int gx = startX; gx <= endX; ++gx) {
+        const float h = heights_[static_cast<size_t>(gz) * kGridSize + gx];
+        minY = std::min(minY, h);
+        maxY = std::max(maxY, h);
+      }
+    }
+    chunk.minY = minY;
+    chunk.maxY = maxY;
+  }
+}
+
+std::vector<int> TerrainDocument::applyHeightBrushSegment(
+    TerrainTool tool,
+    float ax,
+    float az,
+    float bx,
+    float bz,
+    const BrushSettings& settings,
+    const MaskImageBuffer* maskBuffer,
+    std::unordered_map<uint32_t, float>* touchedMap,
+    float strokeOriginX,
+    float strokeOriginZ,
+    bool useExplicitStrokeOrigin) {
+  const float originX = useExplicitStrokeOrigin ? strokeOriginX : ax;
+  const float originZ = useExplicitStrokeOrigin ? strokeOriginZ : az;
+  const float r = std::max(0.5f, settings.radius);
+  const int minGx = std::max(0, static_cast<int>(std::floor(worldToGridX(std::min(ax, bx) - r))));
+  const int maxGx = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridX(std::max(ax, bx) + r))));
+  const int minGz = std::max(0, static_cast<int>(std::floor(worldToGridZ(std::min(az, bz) - r))));
+  const int maxGz = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridZ(std::max(az, bz) + r))));
+
+  std::vector<float> readSnapshot;
+  if (tool == TerrainTool::Smooth) {
+    readSnapshot = heights_;
+  }
+
+  bool modified = false;
+  for (int gz = minGz; gz <= maxGz; ++gz) {
+    const float wz = gridToWorldZ(gz);
+    for (int gx = minGx; gx <= maxGx; ++gx) {
+      const float wx = gridToWorldX(gx);
+      const auto seg = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
+      if (seg.dist > r) continue;
+      const float radial = evaluateFalloff(seg.dist / r, settings.falloff);
+      const float maskAlpha =
+          sampleBrushMask(maskBuffer, settings.mask, wx, wz, seg.cx, seg.cz, r, originX, originZ);
+      const float f = radial * maskAlpha;
+      if (f <= 1e-4f) continue;
+
+      const uint32_t idx = static_cast<uint32_t>(gz) * kGridSize + static_cast<uint32_t>(gx);
+      const float oldH = heights_[idx];
+      if (settings.constraints.enabled) {
+        const float slopeDeg = std::atan(sampleSlope(gx, gz)) * 180.0f / kPi;
+        if (!passesTerrainConstraints(oldH, slopeDeg, settings.constraints)) continue;
+      }
+      if (touchedMap && touchedMap->find(idx) == touchedMap->end()) {
+        (*touchedMap)[idx] = oldH;
+      }
+
+      float newH = oldH;
+      if (tool == TerrainTool::Raise) {
+        newH = oldH + settings.strength * f * 0.42f;
+      } else if (tool == TerrainTool::Lower) {
+        newH = oldH - settings.strength * f * 0.42f;
+      } else if (tool == TerrainTool::Flatten) {
+        const float alpha = std::min(1.0f, settings.strength * f * 0.45f);
+        newH = oldH + (settings.targetHeight - oldH) * alpha;
+      } else if (tool == TerrainTool::Smooth) {
+        float sum = 0.0f;
+        int count = 0;
+        for (int oz = -1; oz <= 1; ++oz) {
+          const int nz = gz + oz;
+          if (nz < 0 || nz >= kGridSize) continue;
+          for (int ox = -1; ox <= 1; ++ox) {
+            const int nx = gx + ox;
+            if (nx < 0 || nx >= kGridSize) continue;
+            const int w = (ox == 0 && oz == 0) ? 4 : ((ox == 0 || oz == 0) ? 2 : 1);
+            sum += readSnapshot[static_cast<size_t>(nz) * kGridSize + nx] * static_cast<float>(w);
+            count += w;
+          }
+        }
+        const float avg = sum / static_cast<float>(count);
+        const float alpha = std::min(1.0f, settings.strength * f * 0.65f);
+        newH = oldH + (avg - oldH) * alpha;
+      } else if (tool == TerrainTool::Terrace) {
+        const float step = std::max(0.25f, settings.terraceStep);
+        const float scaled = oldH / step;
+        const float floored = std::floor(scaled);
+        const float frac = scaled - floored;
+        const float sharp = std::clamp(settings.terraceSharpness, 0.05f, 0.95f);
+        const float smoothFrac =
+            frac < sharp ? (frac / sharp) * 0.15f : 0.15f + ((frac - sharp) / (1.0f - sharp)) * 0.85f;
+        const float target = (floored + smoothFrac) * step;
+        newH = oldH + (target - oldH) * std::min(1.0f, settings.strength * f * 0.55f);
+      } else if (tool == TerrainTool::Noise) {
+        const float n = noise::fbm2D(
+            wx * settings.noiseScale * 0.08f, wz * settings.noiseScale * 0.08f, settings.noiseSeed, 4);
+        newH = oldH + n * settings.strength * f * 0.65f;
+      }
+
+      const float clamped = std::clamp(newH, -25.0f, 60.0f);
+      if (std::isfinite(clamped)) {
+        heights_[idx] = clamped;
+        modified = true;
+      }
+    }
+  }
+
+  if (!modified) return {};
+  auto tiles = getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
+  markTilesDirty(tiles);
+  return tiles;
+}
+
+std::vector<int> TerrainDocument::applyMaterialBrushSegment(
+    uint8_t channel,
+    float ax,
+    float az,
+    float bx,
+    float bz,
+    const BrushSettings& settings,
+    const MaskImageBuffer* maskBuffer,
+    std::unordered_map<uint32_t, float>* touchedMap,
+    float strokeOriginX,
+    float strokeOriginZ,
+    bool useExplicitStrokeOrigin) {
+  if (channel > 3) return {};
+  const float originX = useExplicitStrokeOrigin ? strokeOriginX : ax;
+  const float originZ = useExplicitStrokeOrigin ? strokeOriginZ : az;
+  const float r = std::max(0.5f, settings.radius);
+  const int minGx = std::max(0, static_cast<int>(std::floor(worldToGridX(std::min(ax, bx) - r))));
+  const int maxGx = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridX(std::max(ax, bx) + r))));
+  const int minGz = std::max(0, static_cast<int>(std::floor(worldToGridZ(std::min(az, bz) - r))));
+  const int maxGz = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridZ(std::max(az, bz) + r))));
+
+  bool modified = false;
+  for (int gz = minGz; gz <= maxGz; ++gz) {
+    const float wz = gridToWorldZ(gz);
+    for (int gx = minGx; gx <= maxGx; ++gx) {
+      const float wx = gridToWorldX(gx);
+      const auto seg = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
+      if (seg.dist > r) continue;
+      const float radial = evaluateFalloff(seg.dist / r, settings.falloff);
+      const float maskAlpha =
+          sampleBrushMask(maskBuffer, settings.mask, wx, wz, seg.cx, seg.cz, r, originX, originZ);
+      const float f = radial * maskAlpha;
+      if (f <= 1e-4f) continue;
+
+      if (settings.constraints.enabled) {
+        const float h = heights_[static_cast<size_t>(gz) * kGridSize + gx];
+        const float slopeDeg = std::atan(sampleSlope(gx, gz)) * 180.0f / kPi;
+        if (!passesTerrainConstraints(h, slopeDeg, settings.constraints)) continue;
+      }
+
+      const uint32_t wBase = (static_cast<uint32_t>(gz) * kGridSize + static_cast<uint32_t>(gx)) * 4u;
+      for (uint32_t c = 0; c < 4; ++c) {
+        if (touchedMap && touchedMap->find(wBase + c) == touchedMap->end()) {
+          (*touchedMap)[wBase + c] = weights_[wBase + c];
+        }
+      }
+
+      const float delta = std::min(0.85f, settings.strength * f * 0.35f);
+      weights_[wBase + channel] += delta;
+
+      float sum = 0.0f;
+      for (uint32_t c = 0; c < 4; ++c) {
+        weights_[wBase + c] = std::max(0.0f, weights_[wBase + c]);
+        sum += weights_[wBase + c];
+      }
+      if (sum > 1e-6f) {
+        for (uint32_t c = 0; c < 4; ++c) {
+          weights_[wBase + c] /= sum;
+        }
+      }
+      modified = true;
+    }
+  }
+
+  if (!modified) return {};
+  auto tiles = getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
+  markTilesDirty(tiles);
+  return tiles;
+}
+
+bool TerrainDocument::applyVolumetricBrush(
+    VolumetricTool tool,
+    Point3 center,
+    float radius,
+    float strength,
+    const BrushSettings& settings,
+    const MaskImageBuffer* maskBuffer,
+    std::unordered_map<uint32_t, float>* touchedMap,
+    float strokeOriginX,
+    float strokeOriginZ,
+    bool useExplicitStrokeOrigin) {
+  const float originX = useExplicitStrokeOrigin ? strokeOriginX : center.x;
+  const float originZ = useExplicitStrokeOrigin ? strokeOriginZ : center.z;
+  const int nx = kSdfDims[0];
+  const int ny = kSdfDims[1];
+  const int nz = kSdfDims[2];
+  const float ox = kSdfOrigin[0];
+  const float oy = kSdfOrigin[1];
+  const float oz = kSdfOrigin[2];
+
+  const float r = std::max(1.2f, radius);
+  const int minX = std::max(1, static_cast<int>(std::floor((center.x - r - ox) / kSdfVoxelSize)));
+  const int maxX = std::min(nx - 2, static_cast<int>(std::ceil((center.x + r - ox) / kSdfVoxelSize)));
+  const int minY = std::max(1, static_cast<int>(std::floor((center.y - r - oy) / kSdfVoxelSize)));
+  const int maxY = std::min(ny - 2, static_cast<int>(std::ceil((center.y + r - oy) / kSdfVoxelSize)));
+  const int minZ = std::max(1, static_cast<int>(std::floor((center.z - r - oz) / kSdfVoxelSize)));
+  const int maxZ = std::min(nz - 2, static_cast<int>(std::ceil((center.z + r - oz) / kSdfVoxelSize)));
+
+  if (minX > maxX || minY > maxY || minZ > maxZ) return false;
+
+  std::vector<float> readSdf;
+  if (tool == VolumetricTool::SmoothSdf) readSdf = sdf_;
+  const auto idx = [nx, ny](int x, int y, int z) -> uint32_t {
+    return static_cast<uint32_t>((z * ny + y) * nx + x);
+  };
+
+  bool changed = false;
+  for (int z = minZ; z <= maxZ; ++z) {
+    const float wz = oz + static_cast<float>(z) * kSdfVoxelSize;
+    for (int y = minY; y <= maxY; ++y) {
+      const float wy = oy + static_cast<float>(y) * kSdfVoxelSize;
+      for (int x = minX; x <= maxX; ++x) {
+        const float wx = ox + static_cast<float>(x) * kSdfVoxelSize;
+        const float dx = wx - center.x;
+        const float dy = wy - center.y;
+        const float dz = wz - center.z;
+        const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist > r + 1.5f) continue;
+
+        if (settings.constraints.enabled) {
+          if (wy < settings.constraints.minHeight || wy > settings.constraints.maxHeight) continue;
+        }
+
+        const float maskAlpha =
+            sampleBrushMask(maskBuffer, settings.mask, wx, wz, center.x, center.z, r, originX, originZ);
+        if (maskAlpha <= 0.02f) continue;
+
+        const uint32_t i = idx(x, y, z);
+        const float oldVal = sdf_[i];
+        if (touchedMap && touchedMap->find(i) == touchedMap->end()) {
+          (*touchedMap)[i] = oldVal;
+        }
+
+        const float modulated = strength * maskAlpha;
+        if (tool == VolumetricTool::AddSolid) {
+          const float sphereSdf = dist - r;
+          const float nextVal = std::min(oldVal, sphereSdf);
+          sdf_[i] = oldVal + (nextVal - oldVal) * std::min(1.0f, modulated * 0.85f + 0.1f);
+          changed = true;
+        } else if (tool == VolumetricTool::CarveVoid) {
+          const float sphereSdf = -(dist - r);
+          const float nextVal = std::max(oldVal, sphereSdf);
+          sdf_[i] = oldVal + (nextVal - oldVal) * std::min(1.0f, modulated * 0.85f + 0.1f);
+          changed = true;
+        } else if (tool == VolumetricTool::SmoothSdf) {
+          const float avg =
+              (readSdf[idx(x - 1, y, z)] + readSdf[idx(x + 1, y, z)] + readSdf[idx(x, y - 1, z)] +
+               readSdf[idx(x, y + 1, z)] + readSdf[idx(x, y, z - 1)] + readSdf[idx(x, y, z + 1)] +
+               readSdf[i] * 2.0f) /
+              8.0f;
+          const float f = evaluateFalloff(dist / r, FalloffCurve::Smoothstep);
+          sdf_[i] = oldVal + (avg - oldVal) * std::min(1.0f, modulated * f * 0.65f);
+          changed = true;
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+void TerrainDocument::commitHeightStroke(const std::string& label, const std::unordered_map<uint32_t, float>& touchedMap) {
+  if (touchedMap.empty()) return;
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.heightIndices.reserve(touchedMap.size());
+  cmd.beforeHeights.reserve(touchedMap.size());
+  cmd.afterHeights.reserve(touchedMap.size());
+  for (const auto& [idx, oldVal] : touchedMap) {
+    cmd.heightIndices.push_back(idx);
+    cmd.beforeHeights.push_back(oldVal);
+    cmd.afterHeights.push_back(heights_[idx]);
+  }
+  pushCommand(std::move(cmd));
+}
+
+void TerrainDocument::commitWeightStroke(const std::string& label, const std::unordered_map<uint32_t, float>& touchedMap) {
+  if (touchedMap.empty()) return;
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.weightIndices.reserve(touchedMap.size());
+  cmd.beforeWeights.reserve(touchedMap.size());
+  cmd.afterWeights.reserve(touchedMap.size());
+  for (const auto& [idx, oldVal] : touchedMap) {
+    cmd.weightIndices.push_back(idx);
+    cmd.beforeWeights.push_back(oldVal);
+    cmd.afterWeights.push_back(weights_[idx]);
+  }
+  pushCommand(std::move(cmd));
+}
+
+void TerrainDocument::commitSdfStroke(const std::string& label, const std::unordered_map<uint32_t, float>& touchedMap) {
+  if (touchedMap.empty()) return;
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.sdfIndices.reserve(touchedMap.size());
+  cmd.beforeSdf.reserve(touchedMap.size());
+  cmd.afterSdf.reserve(touchedMap.size());
+  for (const auto& [idx, oldVal] : touchedMap) {
+    cmd.sdfIndices.push_back(idx);
+    cmd.beforeSdf.push_back(oldVal);
+    cmd.afterSdf.push_back(sdf_[idx]);
+  }
+  pushCommand(std::move(cmd));
+}
+
+std::vector<int> TerrainDocument::runThermalErosion(int iterations, float talusAngle, float strength) {
+  HistoryDelta cmd;
+  cmd.label = "Thermal Erosion";
+  cmd.beforeHeights = heights_;
+  cmd.heightIndices.resize(heights_.size());
+  for (uint32_t i = 0; i < cmd.heightIndices.size(); ++i) cmd.heightIndices[i] = i;
+
+  const float talus = talusAngle * kCellSize;
+  std::vector<float> temp(heights_.size());
+  constexpr int neighbors[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
+  for (int iter = 0; iter < iterations; ++iter) {
+    temp = heights_;
+    for (int gz = 1; gz < kGridSize - 1; ++gz) {
+      for (int gx = 1; gx < kGridSize - 1; ++gx) {
+        const size_t i = static_cast<size_t>(gz) * kGridSize + gx;
+        const float h = temp[i];
+        float maxDiff = 0.0f;
+        float totalDiff = 0.0f;
+        float diffs[4] = {0, 0, 0, 0};
+
+        for (int n = 0; n < 4; ++n) {
+          const size_t ni = static_cast<size_t>(gz + neighbors[n][1]) * kGridSize + (gx + neighbors[n][0]);
+          const float d = h - temp[ni];
+          if (d > talus) {
+            diffs[n] = d - talus;
+            totalDiff += diffs[n];
+            maxDiff = std::max(maxDiff, d);
+          }
+        }
+
+        if (totalDiff > 1e-5f) {
+          const float moveAmount = strength * 0.35f * (maxDiff - talus);
+          heights_[i] -= moveAmount;
+          for (int n = 0; n < 4; ++n) {
+            if (diffs[n] > 0.0f) {
+              const size_t ni = static_cast<size_t>(gz + neighbors[n][1]) * kGridSize + (gx + neighbors[n][0]);
+              heights_[ni] += moveAmount * (diffs[n] / totalDiff);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  cmd.afterHeights = heights_;
+  pushCommand(std::move(cmd));
+
+  std::vector<int> allTiles;
+  for (const auto& c : chunks_) allTiles.push_back(c.id);
+  markTilesDirty(allTiles);
+  return allTiles;
+}
+
+std::vector<int> TerrainDocument::bakeHeightArray(
+    const std::vector<float>& samples, int imgWidth, int imgHeight, float scale, const std::string& label) {
+  if (imgWidth <= 0 || imgHeight <= 0 || samples.size() < static_cast<size_t>(imgWidth) * imgHeight) {
+    return {};
+  }
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.beforeHeights = heights_;
+  cmd.heightIndices.resize(heights_.size());
+  for (uint32_t i = 0; i < cmd.heightIndices.size(); ++i) cmd.heightIndices[i] = i;
+
+  for (int gz = 0; gz < kGridSize; ++gz) {
+    const float v = static_cast<float>(gz) / static_cast<float>(kGridSize - 1);
+    const float fy = v * static_cast<float>(imgHeight - 1);
+    const int iy = static_cast<int>(std::floor(fy));
+    const int iy1 = std::min(imgHeight - 1, iy + 1);
+    const float ty = fy - static_cast<float>(iy);
+    for (int gx = 0; gx < kGridSize; ++gx) {
+      const float u = static_cast<float>(gx) / static_cast<float>(kGridSize - 1);
+      const float fx = u * static_cast<float>(imgWidth - 1);
+      const int ix = static_cast<int>(std::floor(fx));
+      const int ix1 = std::min(imgWidth - 1, ix + 1);
+      const float tx = fx - static_cast<float>(ix);
+
+      const float s00 = samples[static_cast<size_t>(iy) * imgWidth + ix];
+      const float s10 = samples[static_cast<size_t>(iy) * imgWidth + ix1];
+      const float s01 = samples[static_cast<size_t>(iy1) * imgWidth + ix];
+      const float s11 = samples[static_cast<size_t>(iy1) * imgWidth + ix1];
+      const float sx0 = s00 + (s10 - s00) * tx;
+      const float sx1 = s01 + (s11 - s01) * tx;
+      const float s = sx0 + (sx1 - sx0) * ty;
+
+      const size_t idx = static_cast<size_t>(gz) * kGridSize + gx;
+      const float delta = (s - 0.5f) * scale;
+      heights_[idx] = std::clamp(heights_[idx] + delta, -25.0f, 60.0f);
+    }
+  }
+
+  cmd.afterHeights = heights_;
+  pushCommand(std::move(cmd));
+
+  std::vector<int> allTiles;
+  for (const auto& c : chunks_) allTiles.push_back(c.id);
+  markTilesDirty(allTiles);
+  return allTiles;
+}
+
+void TerrainDocument::pushCommand(HistoryDelta cmd) {
+  undoStack_.push_back(std::move(cmd));
+  if (undoStack_.size() > 50) {
+    undoStack_.erase(undoStack_.begin());
+  }
+  redoStack_.clear();
+}
+
+bool TerrainDocument::undo() {
+  if (undoStack_.empty()) return false;
+  HistoryDelta cmd = std::move(undoStack_.back());
+  undoStack_.pop_back();
+
+  for (size_t i = 0; i < cmd.heightIndices.size(); ++i) {
+    heights_[cmd.heightIndices[i]] = cmd.beforeHeights[i];
+  }
+  for (size_t i = 0; i < cmd.weightIndices.size(); ++i) {
+    weights_[cmd.weightIndices[i]] = cmd.beforeWeights[i];
+  }
+  for (size_t i = 0; i < cmd.sdfIndices.size(); ++i) {
+    sdf_[cmd.sdfIndices[i]] = cmd.beforeSdf[i];
+  }
+
+  redoStack_.push_back(std::move(cmd));
+  std::vector<int> allTiles;
+  for (const auto& c : chunks_) allTiles.push_back(c.id);
+  markTilesDirty(allTiles);
+  return true;
+}
+
+bool TerrainDocument::redo() {
+  if (redoStack_.empty()) return false;
+  HistoryDelta cmd = std::move(redoStack_.back());
+  redoStack_.pop_back();
+
+  for (size_t i = 0; i < cmd.heightIndices.size(); ++i) {
+    heights_[cmd.heightIndices[i]] = cmd.afterHeights[i];
+  }
+  for (size_t i = 0; i < cmd.weightIndices.size(); ++i) {
+    weights_[cmd.weightIndices[i]] = cmd.afterWeights[i];
+  }
+  for (size_t i = 0; i < cmd.sdfIndices.size(); ++i) {
+    sdf_[cmd.sdfIndices[i]] = cmd.afterSdf[i];
+  }
+
+  undoStack_.push_back(std::move(cmd));
+  std::vector<int> allTiles;
+  for (const auto& c : chunks_) allTiles.push_back(c.id);
+  markTilesDirty(allTiles);
+  return true;
+}
+
+}  // namespace landscaper::core

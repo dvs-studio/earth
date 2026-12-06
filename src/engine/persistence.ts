@@ -72,50 +72,145 @@ export function exportProjectEarthFile(doc: TerrainDocument): void {
   triggerDownload(blob, `${slug}.earth.json`);
 }
 
-export function exportHeightmapPng(doc: TerrainDocument): { minY: number; maxY: number } {
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c ^= bytes[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  const crcInput = out.subarray(4, 8 + data.length);
+  dv.setUint32(8 + data.length, crc32(crcInput), false);
+  return out;
+}
+
+/**
+ * Encodes a 2D heightfield array as a valid 16-bit grayscale PNG (colorType=0, bitDepth=16).
+ */
+export function encodeHeightmap16BitPng(
+  heights: Float32Array,
+  width = GRID_SIZE,
+  height = GRID_SIZE
+): { pngBytes: Uint8Array; minY: number; maxY: number } {
   let minY = Infinity;
   let maxY = -Infinity;
-  for (let i = 0; i < doc.heights.length; i++) {
-    if (doc.heights[i] < minY) minY = doc.heights[i];
-    if (doc.heights[i] > maxY) maxY = doc.heights[i];
+  for (let i = 0; i < heights.length; i++) {
+    if (heights[i] < minY) minY = heights[i];
+    if (heights[i] > maxY) maxY = heights[i];
   }
+  if (!Number.isFinite(minY)) minY = 0;
+  if (!Number.isFinite(maxY)) maxY = 1;
   const range = Math.max(1e-4, maxY - minY);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = GRID_SIZE;
-  canvas.height = GRID_SIZE;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Unable to create 2D canvas for heightmap export');
-
-  const img = ctx.createImageData(GRID_SIZE, GRID_SIZE);
-  for (let i = 0; i < doc.heights.length; i++) {
-    const norm = Math.max(0, Math.min(1, (doc.heights[i] - minY) / range));
-    const v = Math.round(norm * 255);
-    const p = i * 4;
-    img.data[p] = v;
-    img.data[p + 1] = v;
-    img.data[p + 2] = v;
-    img.data[p + 3] = 255;
+  const rowStride = 1 + width * 2; // filter byte (0) + uint16BE samples
+  const raw = new Uint8Array(rowStride * height);
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * rowStride;
+    raw[rowOff] = 0; // None filter
+    for (let x = 0; x < width; x++) {
+      const h = heights[y * width + x];
+      const norm = Math.max(0, Math.min(1, (h - minY) / range));
+      const u16 = Math.round(norm * 65535);
+      const pxOff = rowOff + 1 + x * 2;
+      raw[pxOff] = (u16 >>> 8) & 0xff;
+      raw[pxOff + 1] = u16 & 0xff;
+    }
   }
-  ctx.putImageData(img, 0, 0);
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const slug = doc.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'landscape';
-    triggerDownload(blob, `${slug}-heightmap-${GRID_SIZE}x${GRID_SIZE}.png`);
-  }, 'image/png');
+  // Uncompressed zlib stream wrapping stored DEFLATE blocks (max 65535 bytes per block)
+  const blocks: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
+  const maxBlock = 65535;
+  for (let off = 0; off < raw.length; off += maxBlock) {
+    const end = Math.min(raw.length, off + maxBlock);
+    const len = end - off;
+    const isFinal = end >= raw.length ? 1 : 0;
+    const hdr = new Uint8Array(5);
+    hdr[0] = isFinal;
+    hdr[1] = len & 0xff;
+    hdr[2] = (len >>> 8) & 0xff;
+    const nlen = (~len) & 0xffff;
+    hdr[3] = nlen & 0xff;
+    hdr[4] = (nlen >>> 8) & 0xff;
+    blocks.push(hdr, raw.subarray(off, end));
+  }
+  const adler = new Uint8Array(4);
+  new DataView(adler.buffer).setUint32(0, adler32(raw), false);
+  blocks.push(adler);
 
-  // Also emit sidecar metadata JSON as recommended in PROJECT_FORMAT_AND_INTERCHANGE.md §6
+  const zlibLen = blocks.reduce((acc, b) => acc + b.length, 0);
+  const zlibData = new Uint8Array(zlibLen);
+  let cursor = 0;
+  for (const b of blocks) {
+    zlibData.set(b, cursor);
+    cursor += b.length;
+  }
+
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 16; // 16-bit depth
+  ihdr[9] = 0; // Grayscale
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdrChunk = pngChunk('IHDR', ihdr);
+  const idatChunk = pngChunk('IDAT', zlibData);
+  const iendChunk = pngChunk('IEND', new Uint8Array(0));
+
+  const pngBytes = new Uint8Array(sig.length + ihdrChunk.length + idatChunk.length + iendChunk.length);
+  let p = 0;
+  for (const part of [sig, ihdrChunk, idatChunk, iendChunk]) {
+    pngBytes.set(part, p);
+    p += part.length;
+  }
+
+  return { pngBytes, minY, maxY };
+}
+
+export function exportHeightmapPng(doc: TerrainDocument): { minY: number; maxY: number } {
+  const { pngBytes, minY, maxY } = encodeHeightmap16BitPng(doc.heights, GRID_SIZE, GRID_SIZE);
+  const slug = doc.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'landscape';
+  const pngCopy = new Uint8Array(pngBytes.length);
+  pngCopy.set(pngBytes);
+  const pngBlob = new Blob([pngCopy.buffer], { type: 'image/png' });
+  triggerDownload(pngBlob, `${slug}-heightmap-${GRID_SIZE}x${GRID_SIZE}-16bit.png`);
+
+  // Sidecar metadata JSON (PROJECT_FORMAT_AND_INTERCHANGE.md §6)
   const meta = {
     dimensions: [GRID_SIZE, GRID_SIZE],
+    bitDepth: 16,
+    colorType: 'grayscale',
     worldSizeMetres: WORLD_SIZE,
     sampleSpacingMetres: CELL_SIZE,
+    origin: [-WORLD_SIZE / 2, 0, -WORLD_SIZE / 2],
     minHeightMetres: minY,
     maxHeightMetres: maxY,
     axisConvention: 'y-up-right-handed',
   };
   const metaBlob = new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' });
-  const slug = doc.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'landscape';
   triggerDownload(metaBlob, `${slug}-heightmap-meta.json`);
 
   return { minY, maxY };

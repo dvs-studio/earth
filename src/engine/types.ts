@@ -36,6 +36,28 @@ export type TerrainPreset = 'alpine' | 'canyon' | 'archipelago' | 'rolling' | 'f
 
 export type QualityTier = 'basic' | 'standard' | 'advanced';
 
+export type MaskPatternMode = 'stamp' | 'tile';
+
+export interface BrushMaskSettings {
+  enabled: boolean;
+  assetId: string | null;
+  assetName: string | null;
+  assetUrl: string | null;
+  mode: MaskPatternMode;
+  rotationDeg: number;
+  repeat: number;
+  invert: boolean;
+  influence: number;
+}
+
+export interface TerrainConstraints {
+  enabled: boolean;
+  minHeight: number;
+  maxHeight: number;
+  minSlopeDeg: number;
+  maxSlopeDeg: number;
+}
+
 export interface BrushSettings {
   radius: number;
   strength: number;
@@ -46,6 +68,38 @@ export interface BrushSettings {
   terraceSharpness: number;
   noiseScale: number;
   noiseSeed: number;
+  mask: BrushMaskSettings;
+  constraints: TerrainConstraints;
+}
+
+export type MixerBlendMode = 'normal' | 'height-biased' | 'multiply' | 'add-clamped';
+export type MixerMaskSource = 'weight-channel' | 'height' | 'slope' | 'noise';
+
+export interface TextureMixerLayer {
+  id: string;
+  name: string;
+  enabled: boolean;
+  solo: boolean;
+  materialId: string;
+  worldScale: number;
+  triplanarSharpness: number;
+  opacity: number;
+  maskSource: MixerMaskSource;
+  weightChannel: MaterialChannel;
+  blendMode: MixerBlendMode;
+  heightInfluence: number;
+  randomAmount: number;
+  seed: number;
+  seedLocked: boolean;
+}
+
+export interface HeightDisplacementSettings {
+  assetId: string | null;
+  assetName: string | null;
+  assetUrl: string | null;
+  previewEnabled: boolean;
+  displacementScale: number;
+  bumpStrength: number;
 }
 
 export interface Point3 {
@@ -64,7 +118,7 @@ export interface SplinePath {
   points: Point3[];
 }
 
-export type ScatterKind = 'pine' | 'oak' | 'rock';
+export type ScatterKind = 'pine' | 'oak' | 'rock' | 'shrub';
 
 export interface ScatterInstance {
   id: string;
@@ -150,6 +204,31 @@ export interface HistoryDelta {
   afterScatter?: ScatterInstance[];
 }
 
+export interface AssetManifestItem {
+  id: string;
+  name: string;
+  category: 'brush-masks' | 'brush-tiles' | 'textures' | 'height-maps';
+  relativePath: string;
+  url: string;
+  format?: string;
+  maps?: Record<string, string>;
+  origin?: string;
+  dimensions?: string | null;
+  tileable?: boolean;
+}
+
+export interface AssetManifest {
+  version: number;
+  generatedAt: string;
+  totalCount: number;
+  categories: {
+    'brush-masks': AssetManifestItem[];
+    'brush-tiles': AssetManifestItem[];
+    textures: AssetManifestItem[];
+    'height-maps': AssetManifestItem[];
+  };
+}
+
 export interface ProjectManifestV1 {
   format: 'landscaper-3d-earth';
   version: number;
@@ -172,4 +251,6 @@ export interface ProjectManifestV1 {
   sdfBase64: string;
   paths: SplinePath[];
   scatter: ScatterInstance[];
+  mixerLayers?: TextureMixerLayer[];
+  heightDisplacement?: HeightDisplacementSettings;
 }

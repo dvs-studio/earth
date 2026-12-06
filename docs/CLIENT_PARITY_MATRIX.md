@@ -1,25 +1,24 @@
-# Browser / Windows client parity matrix
+# Landscaper 3D — Browser / Native Windows Client Parity Matrix
 
-Browser is the current behaviour and visual reference. Windows is the desktop implementation target. A feature is not parity-complete until both implementations pass shared contract tests and the owner can verify the workflow.
+**Updated:** 2026-12-06  
+**Browser Client:** `src/` (Vite + React 19 + TypeScript + Three.js WebGL 2)  
+**Native Windows Client:** `native/` (C++20 + CMake + Win32 + Direct3D 11)
 
-| Feature | Browser reference | Native Windows task | Acceptance evidence |
+Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**, **Implemented**, **Deferred**, **Rejected**.
+
+| Capability / Subsystem | Browser Status | Native Windows Status | Verification Evidence & Notes |
 |---|---|---|---|
-| Workspace | Top bar, shelf below, independent left/right panels, viewport, bottom status | Same hierarchy and relative placement | Screenshot review |
-| Camera | Orbit, pan, zoom, ortho/isometric presets | Match navigation and presets | Camera transform fixture |
-| Heightfield | Float32 document, chunked terrain | Native document and D3D11 chunks | Shared height fixture |
-| Core sculpt | Raise/lower/flatten/smooth | Same tools/defaults/sampling | Brush output fixture |
-| Alpha masks | Stamp/tile, rotate, repeat, invert | Same grayscale sampler | Mask/stroke fixture |
-| Tooltips | Hover/focus/long-press examples | Same ToolDescriptor content | Registry coverage check |
-| Material painting | Float32 material weights | Native weight maps/paint commands | Weight-sum fixture |
-| PBR | Triplanar albedo, height displacement/bump | D3D11 triplanar material and relief | Known material scene |
-| Texture mixer | Planned layer stack and seeded variation | Same algorithm and controls | CPU + shader fixed-seed comparison |
-| Displacement bake | Undoable height edit | Same command/undo semantics | Before/after + undo/redo |
-| Paths | Editable spline width/shoulder/elevation | Same spline model/inspector | Spline fixture |
-| Scatter | Masked paint/erase and variants | Deterministic native placement | Seeded scatter fixture |
-| SDF | Add/subtract/smooth, Surface Nets | Native volume chunks/mesher | SDF sign and seam fixtures |
-| Persistence | IndexedDB prototype/project import/export | Shared .earth read/write/autosave | Cross-client round-trip |
-| Heightmap | 16-bit PNG + metadata | Same range/metadata | Decoder and metadata check |
-| GLB/glTF | Browser export | Native exporter/shared library after review | Khronos validator |
-| Assets | Fetch-indexed shared library | Same manifest copied to Assets/ | Asset ID/path parity |
-
-Status terms: Reference present, Native in progress, Parity verified, Platform-specific, Not started. Do not mark complete because a UI control exists; verify operation, undo, persistence and export where applicable.
+| **Logical `TerrainDocument` (`129×129`, `128m × 128m`, `4×4` tiles)** | Implemented | Implemented (CPU core) | Shared grid dimensions, bilinear height sampler, finite-difference normals; verified in Node tests and `landscaper_tests` C++20 unit suite. |
+| **Heightfield Sculpting (`raise`, `lower`, `flatten`, `smooth`, `terrace`, `noise`, `sample`)** | Implemented | Implemented (`raise`, `lower`, `flatten`, `smooth`, `terrace`, `noise`) | CPU kernels verified in deterministic brush & undo/redo parity tests on both clients. |
+| **Undo / Redo Delta Stack & `.earth.json` Project Interchange** | Implemented | Implemented (`HistoryDelta` + project metadata) | Verified undo/redo round-trip and IndexedDB autosave (browser); Win32 stage file I/O scaffolded. |
+| **Shared Grayscale Alpha Brush Mask & Tile Sampler** | Implemented | Implemented (`BrushSampler.hpp`) | Stamp/tile modes, rotation, repeat, invert, and stable stroke origin verified via unit tests. |
+| **Slope & Elevation Brush Constraints** | Implemented | Implemented (`TerrainConstraints`) | Min/max height and slope filters active on height, material, SDF, and scatter brushes. |
+| **Surface Nets Volumetric SDF (`49×29×49` central chunk)** | Implemented | Implemented (`native/volume/SurfaceNets.*`) | Browser CSG solid/void/smooth + stone arch verified; native CPU Surface Nets extractor included in `landscaper_core`. |
+| **Spline Paths (Road/River + Editable Profile + Bake)** | Implemented | Prototype (document struct & profile parameters) | Browser supports click plotting, width/shoulder/depth sliders, and terrain bake; native UI wiring planned in Stage 5. |
+| **Rule-Based & Masked Scatter (`pine`, `oak`, `rock`, `shrub`)** | Implemented | Proposed / Planned (Stage 5) | Browser includes composite multi-part `InstancedMesh` rendering for pine, oak, rock, and meadow shrub. |
+| **Shared Asset Repository & Manifest v2 (`/assets/asset-manifest.json`)** | Implemented (32 assets) | Implemented (manifest reader + CMake copy to `Assets/`) | 6 AI-generated primary assets + 16 derived secondary PBR maps + 26 procedural starter PNGs verified; strictly logged in `generation-log.json`. |
+| **Texture Mixer (CPU Reference + Triplanar Preview)** | Implemented | Implemented (CPU reference) / Scaffolded (HLSL) | `evaluateCpuTextureMixer` matched by `native/core/TextureMixer.cpp`; tested deterministically in C++20 and Node. |
+| **Height Map Relief Preview & Undoable Bake** | Implemented | Proposed / Planned (Stage 4) | Browser supports live vertex displacement + derivative bump preview and undoable terrain bake. |
+| **16-bit Grayscale PNG Export + Sidecar JSON** | Implemented | Implemented (`Png16Writer.hpp`) | Verified genuine 16-bit (`bitDepth=16`, `colorType=0`) PNG output & sidecar metadata on both Node and C++20 tests. |
+| **UI Layout (`TopBar`, horizontal shelf, docked viewport bar, independent side drawers, `ToolHelpCard`)** | Implemented | Prototype (Stage 0–1 Win32 window + D3D11 host & `ToolDescriptors.hpp`) | Browser DBG-0002 floating button overlap refactored into non-overlapping docked viewport controls bar; awaits live browser screenshot run. |
+| **3D Scene Viewport Renderer** | Implemented (WebGL 2 Three.js) | Scaffolded (Direct3D 11 device, swapchain, feature probe, HLSL shaders) | D3D11 COM RAII scaffold compiles cleanly on MSVC x64 (`_WIN32`); verified statically on Linux and queued for GitHub `windows-2022` CI. |

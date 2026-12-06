@@ -3,15 +3,19 @@ import {
   Camera,
   Grid,
   Hand,
+  Images,
   MousePointer,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
+import { AssetCategory, AssetGalleryModal } from './components/AssetGalleryModal';
 import { DiagnosticsModal } from './components/DiagnosticsModal';
+import { LeftScenePanel } from './components/LeftScenePanel';
 import { LeftToolShelf } from './components/LeftToolShelf';
 import { RightInspector } from './components/RightInspector';
+import { ToolHelpCard } from './components/ToolHelpCard';
 import { TopBar } from './components/TopBar';
 import {
   exportHeightmapPng,
@@ -23,11 +27,14 @@ import {
 } from './engine/persistence';
 import { GRID_SIZE, TerrainDocument, WORLD_SIZE } from './engine/TerrainDocument';
 import { ActiveToolContext, TerrainViewportController } from './engine/TerrainViewportController';
+import { ToolDescriptor } from './engine/toolDescriptors';
 import {
+  AssetManifestItem,
   BrushSettings,
   DiagnosticsState,
   EnvironmentSettings,
   ErosionSettings,
+  HeightDisplacementSettings,
   InteractionMode,
   MaterialChannel,
   MaterialTool,
@@ -39,10 +46,13 @@ import {
   SplinePath,
   TerrainPreset,
   TerrainTool,
+  TextureMixerLayer,
   ViewOverlay,
   VolumetricTool,
   WorkspaceMode,
 } from './engine/types';
+
+type GalleryTarget = 'mask' | 'tile' | 'height' | { mixerLayerId: string };
 
 export function App() {
   const docRef = useRef<TerrainDocument | null>(null);
@@ -73,14 +83,23 @@ export function App() {
   const [overlay, setOverlay] = useState<ViewOverlay>('lit');
   const [showChunkBounds, setShowChunkBounds] = useState(false);
   const [leftOpen, setLeftOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [rightOpen, setRightOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryCategory, setGalleryCategory] = useState<AssetCategory>('brush-masks');
+  const [galleryTarget, setGalleryTarget] = useState<GalleryTarget>('mask');
+
+  const [helpState, setHelpState] = useState<{
+    descriptor: ToolDescriptor | null;
+    mode: 'hover' | 'card' | null;
+  }>({ descriptor: null, mode: null });
 
   const [brush, setBrush] = useState<BrushSettings>({
     radius: 9,
@@ -92,7 +111,32 @@ export function App() {
     terraceSharpness: 0.55,
     noiseScale: 1.2,
     noiseSeed: 42,
+    mask: {
+      enabled: false,
+      assetId: 'brush-masks/rock-cluster',
+      assetName: 'rock cluster',
+      assetUrl: '/assets/brush-masks/rock-cluster.png',
+      mode: 'stamp',
+      rotationDeg: 0,
+      repeat: 2,
+      invert: false,
+      influence: 1.0,
+    },
+    constraints: {
+      enabled: false,
+      minHeight: -20,
+      maxHeight: 50,
+      minSlopeDeg: 0,
+      maxSlopeDeg: 90,
+    },
   });
+
+  const [mixerLayers, setMixerLayers] = useState<TextureMixerLayer[]>(() =>
+    structuredClone(doc.textureMixerLayers)
+  );
+  const [heightDisplacement, setHeightDisplacement] = useState<HeightDisplacementSettings>(() =>
+    structuredClone(doc.heightDisplacement)
+  );
 
   const [erosion, setErosion] = useState<ErosionSettings>({
     mode: 'hydraulic',
@@ -116,6 +160,7 @@ export function App() {
     ...doc.environment,
   }));
   const [pathsList, setPathsList] = useState<SplinePath[]>(() => [...doc.paths]);
+  const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [hoverPoint, setHoverPoint] = useState<Point3 | null>(null);
   const [hoverSlopeDeg, setHoverSlopeDeg] = useState<number | null>(null);
@@ -173,9 +218,10 @@ export function App() {
     setPathsList([...doc.paths]);
     setEnvironment({ ...doc.environment });
     setProjectName(doc.projectName);
+    setMixerLayers(structuredClone(doc.textureMixerLayers));
+    setHeightDisplacement(structuredClone(doc.heightDisplacement));
   }, [doc]);
 
-  // Mount Three.js Viewport once + attempt IndexedDB autosave restore
   useEffect(() => {
     const mount = viewportMountRef.current;
     if (!mount) return;
@@ -197,6 +243,8 @@ export function App() {
       },
       onActivePathUpdated: () => {
         setPathsList([...doc.paths]);
+        const latest = doc.paths[doc.paths.length - 1];
+        if (latest) setSelectedPathId(latest.id);
         setIsDirtySave(true);
       },
     });
@@ -211,6 +259,7 @@ export function App() {
           ctrl.rebuildScatterInstances();
           ctrl.rebuildPathOverlays();
           ctrl.syncEnvironment();
+          ctrl.syncMixerVisuals(doc.textureMixerLayers, doc.heightDisplacement);
           syncAfterDocChange();
           setLastSavedLabel('Restored autosave');
         } catch {
@@ -226,12 +275,16 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Push tool context updates to controller without tearing down WebGL
   useEffect(() => {
     controllerRef.current?.updateToolContext(buildToolContext());
   }, [buildToolContext]);
 
-  // Trigger resize when side panels collapse/expand
+  useEffect(() => {
+    doc.textureMixerLayers = structuredClone(mixerLayers);
+    doc.heightDisplacement = structuredClone(heightDisplacement);
+    controllerRef.current?.syncMixerVisuals(mixerLayers, heightDisplacement);
+  }, [doc, mixerLayers, heightDisplacement]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       controllerRef.current?.resize();
@@ -239,7 +292,6 @@ export function App() {
     return () => clearTimeout(timer);
   }, [leftOpen, rightOpen]);
 
-  // Debounced IndexedDB autosave
   useEffect(() => {
     if (!isDirtySave) return;
     const timer = window.setTimeout(async () => {
@@ -273,11 +325,12 @@ export function App() {
     setStatusBanner(`Redid: ${res.label}`);
   }, [doc, syncAfterDocChange]);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -304,6 +357,26 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo]);
+
+  const handleToggleLeft = () => {
+    setLeftOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 768) {
+        setRightOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleRight = () => {
+    setRightOpen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined' && window.innerWidth < 768) {
+        setLeftOpen(false);
+      }
+      return next;
+    });
+  };
 
   const handleApplyPreset = (preset: TerrainPreset) => {
     const dirty = doc.applyPreset(preset);
@@ -364,6 +437,16 @@ export function App() {
     }
   };
 
+  const handleUpdatePath = (
+    id: string,
+    patch: Partial<Pick<SplinePath, 'width' | 'shoulderWidth' | 'depthOffset'>>
+  ) => {
+    if (doc.updateSplinePath(id, patch, true)) {
+      controllerRef.current?.rebuildPathOverlays();
+      syncAfterDocChange();
+    }
+  };
+
   const handleDeletePath = (id: string) => {
     const before = structuredClone(doc.paths);
     doc.paths = doc.paths.filter((p) => p.id !== id);
@@ -407,6 +490,88 @@ export function App() {
     controllerRef.current?.syncEnvironment();
   };
 
+  const handleChangeMixerLayer = (id: string, patch: Partial<TextureMixerLayer>) => {
+    setMixerLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    doc.isDirtySave = true;
+    setIsDirtySave(true);
+  };
+
+  const handleMoveMixerLayer = (id: string, dir: -1 | 1) => {
+    setMixerLayers((prev) => {
+      const idx = prev.findIndex((l) => l.id === id);
+      const nextIdx = idx + dir;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [removed] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, removed);
+      return copy;
+    });
+    doc.isDirtySave = true;
+    setIsDirtySave(true);
+  };
+
+  const handleRandomizeMixerSeed = (id: string) => {
+    setMixerLayers((prev) =>
+      prev.map((l) =>
+        l.id === id && !l.seedLocked ? { ...l, seed: Math.floor(Math.random() * 99999) + 1 } : l
+      )
+    );
+    doc.isDirtySave = true;
+    setIsDirtySave(true);
+  };
+
+  const handleBakeHeightDisplacement = async () => {
+    try {
+      const dirty = await controllerRef.current?.bakeCurrentHeightDisplacement();
+      if (dirty && dirty.length > 0) {
+        syncAfterDocChange();
+        setStatusBanner('Baked height relief map into terrain elevation');
+      }
+    } catch (err) {
+      setStatusBanner(`Height bake failed: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  };
+
+  const handleSelectGalleryAsset = (item: AssetManifestItem) => {
+    if (item.category === 'brush-masks' || item.category === 'brush-tiles') {
+      setBrush((prev) => ({
+        ...prev,
+        mask: {
+          ...prev.mask,
+          enabled: true,
+          assetId: item.id,
+          assetName: item.name,
+          assetUrl: item.url,
+          mode: item.category === 'brush-tiles' ? 'tile' : 'stamp',
+        },
+      }));
+      setStatusBanner(`Applied brush ${item.category === 'brush-tiles' ? 'tile' : 'mask'}: ${item.name}`);
+    } else if (item.category === 'textures') {
+      const materialSlug = item.id.replace(/^textures\//, '');
+      const targetLayerId =
+        typeof galleryTarget === 'object'
+          ? galleryTarget.mixerLayerId
+          : mixerLayers[materialChannel]?.id;
+      if (targetLayerId) {
+        handleChangeMixerLayer(targetLayerId, {
+          materialId: materialSlug,
+          name: item.name.replace(/\b\w/g, (c) => c.toUpperCase()),
+          enabled: true,
+        });
+      }
+      setStatusBanner(`Assigned ${item.name} PBR pack to Texture Mixer`);
+    } else if (item.category === 'height-maps') {
+      setHeightDisplacement((prev) => ({
+        ...prev,
+        assetId: item.id,
+        assetName: item.name,
+        assetUrl: item.url,
+        previewEnabled: true,
+      }));
+      setStatusBanner(`Loaded height relief preview: ${item.name}`);
+    }
+  };
+
   const handleExportGlb = async (binary: boolean) => {
     const root = controllerRef.current?.getExportSceneRoot();
     if (!root) return;
@@ -422,7 +587,7 @@ export function App() {
   const handleExportHeightmap = () => {
     try {
       const { minY, maxY } = exportHeightmapPng(doc);
-      setExportStatus(`Exported ${GRID_SIZE}×${GRID_SIZE} heightmap (${minY.toFixed(1)}m..${maxY.toFixed(1)}m) + metadata.`);
+      setExportStatus(`Exported ${GRID_SIZE}×${GRID_SIZE} 16-bit PNG (${minY.toFixed(1)}m..${maxY.toFixed(1)}m) + metadata.`);
     } catch (err) {
       setExportStatus(`Heightmap export failed: ${err instanceof Error ? err.message : 'Error'}`);
     }
@@ -441,6 +606,7 @@ export function App() {
       controllerRef.current?.rebuildScatterInstances();
       controllerRef.current?.rebuildPathOverlays();
       controllerRef.current?.syncEnvironment();
+      controllerRef.current?.syncMixerVisuals(doc.textureMixerLayers, doc.heightDisplacement);
       syncAfterDocChange();
       setStatusBanner(`Opened project: ${doc.projectName}`);
     } catch (err) {
@@ -467,7 +633,7 @@ export function App() {
   const redoLabel = doc.redoStack[doc.redoStack.length - 1]?.label;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#111315] text-[#e6e8eb] overflow-hidden">
+    <div className="h-[100dvh] w-screen flex flex-col bg-[#111315] text-[#e6e8eb] overflow-hidden">
       <input
         ref={projectInputRef}
         type="file"
@@ -511,28 +677,174 @@ export function App() {
         onToggleDiagnostics={() => setDiagnosticsOpen((o) => !o)}
       />
 
+      {/* Horizontal Contextual Tool Shelf immediately below TopBar */}
+      <LeftToolShelf
+        workspace={workspace}
+        terrainTool={terrainTool}
+        onSelectTerrainTool={setTerrainTool}
+        materialTool={materialTool}
+        onSelectMaterialTool={setMaterialTool}
+        materialChannel={materialChannel}
+        volumetricTool={volumetricTool}
+        onSelectVolumetricTool={setVolumetricTool}
+        pathTool={pathTool}
+        onSelectPathTool={setPathTool}
+        scatterTool={scatterTool}
+        onSelectScatterTool={setScatterTool}
+        onApplyAutoBiome={handleApplyAutoBiome}
+        onFillMaterial={handleFillMaterial}
+        onShowToolHelp={(descriptor, mode) => setHelpState({ descriptor, mode })}
+        onHideHoverHelp={() =>
+          setHelpState((prev) => (prev.mode === 'hover' ? { descriptor: null, mode: null } : prev))
+        }
+      />
+
+      {/* Non-overlapping Docked Viewport Control Strip (DBG-0002 structural fix) */}
+      <div
+        aria-label="Viewport Controls Bar"
+        className="bg-[#13161a] border-b border-[#242a32] px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-25"
+      >
+        {/* Left Zone: Scene panel trigger + Tool/Orbit switch */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleLeft}
+            title="Toggle Scene & Presets Panel (H)"
+            aria-label="Toggle Left Scene Panel"
+            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
+          >
+            {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+          </button>
+
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5">
+            <button
+              type="button"
+              onClick={() => setInteractionMode('tool')}
+              title="Active Tool Mode (Space)"
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded text-xs cursor-pointer ${
+                interactionMode === 'tool'
+                  ? 'bg-[#222b36] text-[#38bdf8] font-medium'
+                  : 'text-[#9aa3af] hover:text-white'
+              }`}
+            >
+              <MousePointer className="w-3.5 h-3.5" />
+              <span>Tool</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setInteractionMode('orbit')}
+              title="Orbit Navigation Mode (Space)"
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded text-xs cursor-pointer ${
+                interactionMode === 'orbit'
+                  ? 'bg-[#222b36] text-[#f59e0b] font-medium'
+                  : 'text-[#9aa3af] hover:text-white'
+              }`}
+            >
+              <Hand className="w-3.5 h-3.5" />
+              <span>Orbit</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Center Zone: Overlay Modes + Camera Presets (including Iso) + Gallery shortcut */}
+        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5 text-xs shrink-0">
+            {(
+              [
+                { id: 'lit', label: 'Lit PBR' },
+                { id: 'elevation', label: 'Elev' },
+                { id: 'slope', label: 'Slope' },
+                { id: 'contours', label: 'Contours' },
+                { id: 'wireframe', label: 'Wire' },
+              ] as const
+            ).map((ov) => (
+              <button
+                key={ov.id}
+                type="button"
+                onClick={() => setOverlay(ov.id)}
+                className={`min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded whitespace-nowrap cursor-pointer ${
+                  overlay === ov.id
+                    ? 'bg-[#222b36] text-[#38bdf8] font-medium'
+                    : 'text-[#9aa3af] hover:text-white'
+                }`}
+              >
+                {ov.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5 text-xs shrink-0">
+            <Camera className="w-3.5 h-3.5 text-[#7e8794] mx-1.5 shrink-0 hidden sm:block" />
+            {(
+              [
+                { id: 'perspective', label: '3D' },
+                { id: 'iso', label: 'Iso' },
+                { id: 'top', label: 'Top' },
+                { id: 'front', label: 'Front' },
+              ] as const
+            ).map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => controllerRef.current?.animateCameraPreset(cam.id)}
+                className="min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded text-[#9aa3af] hover:text-white hover:bg-[#232830] whitespace-nowrap cursor-pointer"
+              >
+                {cam.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowChunkBounds((v) => !v)}
+              title="Toggle 4×4 Chunk Boundaries"
+              aria-label="Toggle 4x4 Chunk Boundaries"
+              className={`min-h-[34px] max-[640px]:min-h-[40px] min-w-[34px] grid place-items-center rounded cursor-pointer ${
+                showChunkBounds ? 'text-[#38bdf8] bg-[#222b36]' : 'text-[#9aa3af] hover:text-white'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Right Zone: Asset Library trigger + Inspector trigger */}
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setGalleryTarget(workspace === 'materials' ? { mixerLayerId: mixerLayers[materialChannel]?.id ?? 'mix-grass' } : 'mask');
+              setGalleryCategory(workspace === 'materials' ? 'textures' : 'brush-masks');
+              setGalleryOpen(true);
+            }}
+            title="Open Shared Asset Gallery"
+            className="min-h-[38px] max-[640px]:min-h-[44px] flex items-center gap-1.5 px-2.5 rounded bg-[#181c21] border border-[#2a313a] text-xs text-[#c7cdd6] hover:text-white cursor-pointer"
+          >
+            <Images className="w-3.5 h-3.5 text-[#79d6f0]" />
+            <span className="hidden sm:inline">Assets</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleRight}
+            title="Toggle Inspector Panel (H)"
+            aria-label="Toggle Right Inspector"
+            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
+          >
+            {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
       {/* Main Studio Workspace */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
         {leftOpen && (
-          <LeftToolShelf
+          <LeftScenePanel
             workspace={workspace}
-            terrainTool={terrainTool}
-            onSelectTerrainTool={setTerrainTool}
-            materialTool={materialTool}
-            onSelectMaterialTool={setMaterialTool}
             materialChannel={materialChannel}
             onSelectMaterialChannel={setMaterialChannel}
-            volumetricTool={volumetricTool}
-            onSelectVolumetricTool={setVolumetricTool}
-            pathTool={pathTool}
-            onSelectPathTool={setPathTool}
-            scatterTool={scatterTool}
-            onSelectScatterTool={setScatterTool}
             scatterKind={scatterKind}
             onSelectScatterKind={setScatterKind}
             onApplyPreset={handleApplyPreset}
-            onApplyAutoBiome={handleApplyAutoBiome}
-            onFillMaterial={handleFillMaterial}
+            onCloseMobile={() => setLeftOpen(false)}
           />
         )}
 
@@ -540,127 +852,15 @@ export function App() {
         <main className="flex-1 relative min-w-0 min-h-0 bg-[#141a21]">
           <div ref={viewportMountRef} className="w-full h-full" />
 
-          {/* Top-Left Viewport Panel Toggle & Interaction Mode */}
-          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
-            <button
-              type="button"
-              onClick={() => setLeftOpen((o) => !o)}
-              title="Toggle Tool Shelf (H)"
-              aria-label="Toggle Left Tool Shelf"
-              className="p-1.5 rounded bg-[#16191d]/95 border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
-            >
-              {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
-            </button>
-
-            <div className="flex items-center bg-[#16191d]/95 border border-[#2a313a] rounded p-0.5">
-              <button
-                type="button"
-                onClick={() => setInteractionMode('tool')}
-                title="Active Tool Mode (Space)"
-                className={`flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer ${
-                  interactionMode === 'tool'
-                    ? 'bg-[#222b36] text-[#38bdf8]'
-                    : 'text-[#9aa3af] hover:text-white'
-                }`}
-              >
-                <MousePointer className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Tool</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInteractionMode('orbit')}
-                title="Orbit Navigation Mode (Space)"
-                className={`flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer ${
-                  interactionMode === 'orbit'
-                    ? 'bg-[#222b36] text-[#f59e0b]'
-                    : 'text-[#9aa3af] hover:text-white'
-                }`}
-              >
-                <Hand className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Orbit</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Top-Center Compact Viewport Overlay & Camera Strip */}
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-2 z-10">
-            <div className="flex items-center bg-[#16191d]/95 border border-[#2a313a] rounded p-0.5 text-xs">
-              {(
-                [
-                  { id: 'lit', label: 'Lit PBR' },
-                  { id: 'elevation', label: 'Elevation' },
-                  { id: 'slope', label: 'Slope' },
-                  { id: 'contours', label: 'Contours' },
-                  { id: 'wireframe', label: 'Wire' },
-                ] as const
-              ).map((ov) => (
-                <button
-                  key={ov.id}
-                  type="button"
-                  onClick={() => setOverlay(ov.id)}
-                  className={`px-2.5 py-1 rounded cursor-pointer ${
-                    overlay === ov.id
-                      ? 'bg-[#222b36] text-[#38bdf8] font-medium'
-                      : 'text-[#9aa3af] hover:text-white'
-                  }`}
-                >
-                  {ov.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center bg-[#16191d]/95 border border-[#2a313a] rounded p-0.5 text-xs">
-              <Camera className="w-3.5 h-3.5 text-[#7e8794] mx-1.5" />
-              {(
-                [
-                  { id: 'perspective', label: '3D' },
-                  { id: 'top', label: 'Top' },
-                  { id: 'front', label: 'Front' },
-                ] as const
-              ).map((cam) => (
-                <button
-                  key={cam.id}
-                  type="button"
-                  onClick={() => controllerRef.current?.animateCameraPreset(cam.id)}
-                  className="px-2 py-1 rounded text-[#9aa3af] hover:text-white hover:bg-[#232830] cursor-pointer"
-                >
-                  {cam.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setShowChunkBounds((v) => !v)}
-                title="Toggle 4×4 Chunk Boundaries"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
-                  showChunkBounds ? 'text-[#38bdf8] bg-[#222b36]' : 'text-[#9aa3af] hover:text-white'
-                }`}
-              >
-                <Grid className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Top-Right Inspector Toggle */}
-          <div className="absolute top-2.5 right-2.5 z-10">
-            <button
-              type="button"
-              onClick={() => setRightOpen((o) => !o)}
-              title="Toggle Inspector (H)"
-              aria-label="Toggle Right Inspector"
-              className="p-1.5 rounded bg-[#16191d]/95 border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
-            >
-              {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {/* Transient Bottom-Center Feedback Pill */}
+          {/* Transient Bottom-Center Feedback Banner (clear of all buttons) */}
           {statusBanner && (
-            <div className="viewport-status-banner absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#16191d]/95 border border-[#2d3642] px-3 py-1 rounded text-xs text-[#c7cdd6] z-10 flex items-center gap-2">
-              <span>{statusBanner}</span>
+            <div className="viewport-status-banner absolute left-1/2 -translate-x-1/2 bg-[#16191d]/95 border border-[#2d3642] px-3 py-1.5 rounded text-xs text-[#c7cdd6] z-15 flex items-center gap-2">
+              <span className="truncate">{statusBanner}</span>
               <button
                 type="button"
                 onClick={() => setStatusBanner(null)}
-                className="text-[#7e8794] hover:text-white cursor-pointer"
+                aria-label="Dismiss status message"
+                className="text-[#7e8794] hover:text-white cursor-pointer px-1"
               >
                 ×
               </button>
@@ -674,6 +874,20 @@ export function App() {
             terrainTool={terrainTool}
             brush={brush}
             onChangeBrush={(patch) => setBrush((prev) => ({ ...prev, ...patch }))}
+            onOpenGallery={(cat, target) => {
+              setGalleryCategory(cat);
+              setGalleryTarget(target);
+              setGalleryOpen(true);
+            }}
+            mixerLayers={mixerLayers}
+            onChangeMixerLayer={handleChangeMixerLayer}
+            onMoveMixerLayer={handleMoveMixerLayer}
+            onRandomizeMixerSeed={handleRandomizeMixerSeed}
+            heightDisplacement={heightDisplacement}
+            onChangeHeightDisplacement={(patch) =>
+              setHeightDisplacement((prev) => ({ ...prev, ...patch }))
+            }
+            onBakeHeightDisplacement={handleBakeHeightDisplacement}
             erosion={erosion}
             onChangeErosion={(patch) => setErosion((prev) => ({ ...prev, ...patch }))}
             onRunErosion={handleRunErosion}
@@ -681,6 +895,9 @@ export function App() {
             onClearVolumetric={handleClearVolumetric}
             volumetricTriangles={diagnostics.volumetricTriangles}
             paths={pathsList}
+            selectedPathId={selectedPathId}
+            onSelectPath={setSelectedPathId}
+            onUpdatePath={handleUpdatePath}
             onFinishPath={() => {
               controllerRef.current?.finishActivePath();
               setStatusBanner('Started new spline path');
@@ -702,24 +919,25 @@ export function App() {
               setExportStatus('Downloaded .earth.json project file.');
             }}
             exportStatus={exportStatus}
+            onCloseMobile={() => setRightOpen(false)}
           />
         )}
       </div>
 
       {/* Bottom Telemetry & Coordinate Status Bar */}
       <footer className="h-7 bg-[#14171b] border-t border-[#282e36] px-3 flex items-center justify-between text-[11px] text-[#8d96a3] tabular-nums shrink-0 z-20">
-        <div className="flex items-center gap-4">
-          <span>
+        <div className="flex items-center gap-4 min-w-0 truncate">
+          <span className="truncate">
             {hoverPoint
               ? `X: ${hoverPoint.x.toFixed(1)}m  Y: ${hoverPoint.y.toFixed(2)}m  Z: ${hoverPoint.z.toFixed(1)}m`
               : 'Cursor outside terrain'}
           </span>
           {hoverSlopeDeg !== null && (
-            <span className="hidden sm:inline">Slope: {hoverSlopeDeg.toFixed(1)}°</span>
+            <span className="hidden sm:inline shrink-0">Slope: {hoverSlopeDeg.toFixed(1)}°</span>
           )}
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 shrink-0">
           <span className="hidden md:inline">
             Tiles: {diagnostics.residentChunks} (128m × 128m)
           </span>
@@ -734,6 +952,26 @@ export function App() {
         diagnostics={diagnostics}
         undoCount={doc.undoStack.length}
         redoCount={doc.redoStack.length}
+      />
+
+      <AssetGalleryModal
+        open={galleryOpen}
+        initialCategory={galleryCategory}
+        selectedAssetId={
+          galleryTarget === 'height'
+            ? heightDisplacement.assetId
+            : galleryTarget === 'mask' || galleryTarget === 'tile'
+              ? brush.mask.assetId
+              : null
+        }
+        onSelectAsset={handleSelectGalleryAsset}
+        onClose={() => setGalleryOpen(false)}
+      />
+
+      <ToolHelpCard
+        descriptor={helpState.descriptor}
+        mode={helpState.mode}
+        onClose={() => setHelpState({ descriptor: null, mode: null })}
       />
     </div>
   );

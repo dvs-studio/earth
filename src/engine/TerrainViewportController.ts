@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildSurfaceNetsMesh } from './SurfaceNets';
+import { sharedBrushMaskSampler } from './BrushMaskSampler';
 import {
   CELL_SIZE,
   GRID_SIZE,
@@ -17,14 +18,17 @@ import {
 import {
   BrushSettings,
   DiagnosticsState,
+  HeightDisplacementSettings,
   InteractionMode,
   MaterialChannel,
   MaterialTool,
   PathTool,
   Point3,
+  ScatterKind,
   ScatterTool,
   SplinePath,
   TerrainTool,
+  TextureMixerLayer,
   ViewOverlay,
   VolumetricTool,
   WorkspaceMode,
@@ -39,7 +43,7 @@ export interface ActiveToolContext {
   volumetricTool: VolumetricTool;
   pathTool: PathTool;
   scatterTool: ScatterTool;
-  scatterKind: 'pine' | 'oak' | 'rock';
+  scatterKind: ScatterKind;
   brush: BrushSettings;
   overlay: ViewOverlay;
   showChunkBounds: boolean;
@@ -126,8 +130,24 @@ export class TerrainViewportController {
   private tileMeshes: THREE.Mesh[] = [];
   private chunkBoundsGroup: THREE.Group;
   private terrainMaterial: THREE.MeshStandardMaterial;
-  private terrainShaderUniforms = {
-    uOverlayMode: { value: 0 },
+  private fallbackWhiteTex: THREE.DataTexture;
+  private textureLoader = new THREE.TextureLoader();
+  private loadedTextureCache = new Map<string, THREE.Texture>();
+  private terrainShaderUniforms: {
+    uOverlayMode: { value: number };
+    uWorldSize: { value: number };
+    uChannelTex0: { value: THREE.Texture };
+    uChannelTex1: { value: THREE.Texture };
+    uChannelTex2: { value: THREE.Texture };
+    uChannelTex3: { value: THREE.Texture };
+    uChannelTexEnabled: { value: THREE.Vector4 };
+    uChannelScale: { value: THREE.Vector4 };
+    uChannelSharpness: { value: THREE.Vector4 };
+    uChannelOpacity: { value: THREE.Vector4 };
+    uHeightTex: { value: THREE.Texture };
+    uHeightTexEnabled: { value: number };
+    uDispScale: { value: number };
+    uBumpStrength: { value: number };
   };
 
   private volumetricGroup: THREE.Group;
@@ -149,6 +169,7 @@ export class TerrainViewportController {
   private pointerNdc = new THREE.Vector2();
   private isSculpting = false;
   private lastBrushPos: Point3 | null = null;
+  private strokeOriginPos: Point3 | null = null;
   private activeHeightTouched = new Map<number, number>();
   private activeWeightTouched = new Map<number, number>();
   private activeSdfTouched = new Map<number, number>();
@@ -280,6 +301,27 @@ export class TerrainViewportController {
     this.chunkBoundsGroup.visible = initialContext.showChunkBounds;
     this.scene.add(this.chunkBoundsGroup);
 
+    const whitePx = new Uint8Array([255, 255, 255, 255]);
+    this.fallbackWhiteTex = new THREE.DataTexture(whitePx, 1, 1, THREE.RGBAFormat);
+    this.fallbackWhiteTex.needsUpdate = true;
+
+    this.terrainShaderUniforms = {
+      uOverlayMode: { value: 0 },
+      uWorldSize: { value: WORLD_SIZE },
+      uChannelTex0: { value: this.fallbackWhiteTex },
+      uChannelTex1: { value: this.fallbackWhiteTex },
+      uChannelTex2: { value: this.fallbackWhiteTex },
+      uChannelTex3: { value: this.fallbackWhiteTex },
+      uChannelTexEnabled: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uChannelScale: { value: new THREE.Vector4(0.08, 0.07, 0.09, 0.075) },
+      uChannelSharpness: { value: new THREE.Vector4(4, 5, 3.5, 4.5) },
+      uChannelOpacity: { value: new THREE.Vector4(1, 1, 1, 1) },
+      uHeightTex: { value: this.fallbackWhiteTex },
+      uHeightTexEnabled: { value: 0 },
+      uDispScale: { value: 0 },
+      uBumpStrength: { value: 0 },
+    };
+
     const microTex = createProceduralRockTexture();
     microTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
@@ -354,6 +396,8 @@ export class TerrainViewportController {
     this.syncEnvironment();
     this.applyOverlaySettings();
 
+    this.syncMixerVisuals(this.doc.textureMixerLayers, this.doc.heightDisplacement);
+
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
@@ -363,15 +407,168 @@ export class TerrainViewportController {
     this.emitDiagnostics();
   }
 
+  private async getOrLoadTexture(url: string, srgb: boolean): Promise<THREE.Texture | null> {
+    const key = `${srgb ? 'srgb' : 'lin'}:${url}`;
+    const cached = this.loadedTextureCache.get(key);
+    if (cached) return cached;
+    try {
+      const tex = await this.textureLoader.loadAsync(url);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      this.loadedTextureCache.set(key, tex);
+      return tex;
+    } catch {
+      return null;
+    }
+  }
+
+  public syncMixerVisuals(
+    layers: TextureMixerLayer[],
+    displacement: HeightDisplacementSettings
+  ): void {
+    const anySolo = layers.some((l) => l.enabled && l.solo);
+    const channelLayer: Array<TextureMixerLayer | undefined> = [undefined, undefined, undefined, undefined];
+    for (const layer of layers) {
+      if (!layer.enabled) continue;
+      if (anySolo && !layer.solo) continue;
+      channelLayer[layer.weightChannel] = layer;
+    }
+
+    const scales = [0.08, 0.07, 0.09, 0.075];
+    const sharp = [4, 5, 3.5, 4.5];
+    const op = [1, 1, 1, 1];
+    const enabledArr = [0, 0, 0, 0];
+
+    const texUniforms = [
+      this.terrainShaderUniforms.uChannelTex0,
+      this.terrainShaderUniforms.uChannelTex1,
+      this.terrainShaderUniforms.uChannelTex2,
+      this.terrainShaderUniforms.uChannelTex3,
+    ];
+
+    for (let c = 0; c < 4; c++) {
+      const layer = channelLayer[c];
+      if (!layer) {
+        op[c] = 0;
+        continue;
+      }
+      scales[c] = layer.worldScale;
+      sharp[c] = layer.triplanarSharpness;
+      op[c] = layer.opacity;
+      if (layer.materialId) {
+        const url = `/assets/textures/${layer.materialId}/albedo.png`;
+        this.getOrLoadTexture(url, true).then((tex) => {
+          if (this.disposed || !tex) return;
+          texUniforms[c].value = tex;
+          const vec = this.terrainShaderUniforms.uChannelTexEnabled.value;
+          vec.setComponent(c, 1);
+          this.requestRender();
+        });
+        const cached = this.loadedTextureCache.get(`srgb:${url}`);
+        if (cached) {
+          texUniforms[c].value = cached;
+          enabledArr[c] = 1;
+        }
+      }
+    }
+
+    this.terrainShaderUniforms.uChannelTexEnabled.value.fromArray(enabledArr);
+    this.terrainShaderUniforms.uChannelScale.value.fromArray(scales);
+    this.terrainShaderUniforms.uChannelSharpness.value.fromArray(sharp);
+    this.terrainShaderUniforms.uChannelOpacity.value.fromArray(op);
+
+    if (displacement.previewEnabled && displacement.assetUrl) {
+      this.terrainShaderUniforms.uDispScale.value = displacement.displacementScale;
+      this.terrainShaderUniforms.uBumpStrength.value = displacement.bumpStrength;
+      this.getOrLoadTexture(displacement.assetUrl, false).then((tex) => {
+        if (this.disposed || !tex) return;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        this.terrainShaderUniforms.uHeightTex.value = tex;
+        this.terrainShaderUniforms.uHeightTexEnabled.value = 1;
+        this.requestRender();
+      });
+    } else {
+      this.terrainShaderUniforms.uHeightTexEnabled.value = 0;
+      this.terrainShaderUniforms.uDispScale.value = 0;
+      this.terrainShaderUniforms.uBumpStrength.value = 0;
+    }
+    this.requestRender();
+  }
+
+  public async bakeCurrentHeightDisplacement(): Promise<number[]> {
+    const url = this.doc.heightDisplacement.assetUrl;
+    const scale = this.doc.heightDisplacement.displacementScale;
+    if (!url || Math.abs(scale) < 1e-4) return [];
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to load height relief map for bake'));
+      el.src = url;
+    });
+
+    const w = Math.min(256, img.naturalWidth || 129);
+    const h = Math.min(256, img.naturalHeight || 129);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2D context unavailable');
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const samples = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const p = i * 4;
+      samples[i] = (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) / 255;
+    }
+
+    const dirtyTiles = this.doc.bakeHeightArray(
+      samples,
+      w,
+      h,
+      scale,
+      `Bake Height Relief (${this.doc.heightDisplacement.assetName || 'map'})`
+    );
+    if (dirtyTiles.length > 0) {
+      this.doc.heightDisplacement.previewEnabled = false;
+      this.syncMixerVisuals(this.doc.textureMixerLayers, this.doc.heightDisplacement);
+      this.rebuildTiles(dirtyTiles);
+      this.rebuildScatterInstances();
+    }
+    return dirtyTiles;
+  }
+
   private configureTerrainShader(mat: THREE.MeshStandardMaterial): void {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uOverlayMode = this.terrainShaderUniforms.uOverlayMode;
+      shader.uniforms.uWorldSize = this.terrainShaderUniforms.uWorldSize;
+      shader.uniforms.uChannelTex0 = this.terrainShaderUniforms.uChannelTex0;
+      shader.uniforms.uChannelTex1 = this.terrainShaderUniforms.uChannelTex1;
+      shader.uniforms.uChannelTex2 = this.terrainShaderUniforms.uChannelTex2;
+      shader.uniforms.uChannelTex3 = this.terrainShaderUniforms.uChannelTex3;
+      shader.uniforms.uChannelTexEnabled = this.terrainShaderUniforms.uChannelTexEnabled;
+      shader.uniforms.uChannelScale = this.terrainShaderUniforms.uChannelScale;
+      shader.uniforms.uChannelSharpness = this.terrainShaderUniforms.uChannelSharpness;
+      shader.uniforms.uChannelOpacity = this.terrainShaderUniforms.uChannelOpacity;
+      shader.uniforms.uHeightTex = this.terrainShaderUniforms.uHeightTex;
+      shader.uniforms.uHeightTexEnabled = this.terrainShaderUniforms.uHeightTexEnabled;
+      shader.uniforms.uDispScale = this.terrainShaderUniforms.uDispScale;
+      shader.uniforms.uBumpStrength = this.terrainShaderUniforms.uBumpStrength;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
           attribute vec4 aWeights;
+          uniform float uWorldSize;
+          uniform sampler2D uHeightTex;
+          uniform float uHeightTexEnabled;
+          uniform float uDispScale;
           varying vec4 vWeights;
           varying vec3 vWorldPos;
           varying vec3 vWorldNormal;`
@@ -380,6 +577,12 @@ export class TerrainViewportController {
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vWeights = aWeights;
+          vec4 wpBase = modelMatrix * vec4(transformed, 1.0);
+          if (uHeightTexEnabled > 0.5) {
+            vec2 hUv = clamp((wpBase.xz / uWorldSize) + 0.5, 0.0, 1.0);
+            float hSample = texture2D(uHeightTex, hUv).r;
+            transformed.y += (hSample - 0.5) * uDispScale;
+          }
           vec4 wp = modelMatrix * vec4(transformed, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
@@ -390,6 +593,18 @@ export class TerrainViewportController {
           '#include <common>',
           `#include <common>
           uniform int uOverlayMode;
+          uniform float uWorldSize;
+          uniform sampler2D uChannelTex0;
+          uniform sampler2D uChannelTex1;
+          uniform sampler2D uChannelTex2;
+          uniform sampler2D uChannelTex3;
+          uniform vec4 uChannelTexEnabled;
+          uniform vec4 uChannelScale;
+          uniform vec4 uChannelSharpness;
+          uniform vec4 uChannelOpacity;
+          uniform sampler2D uHeightTex;
+          uniform float uHeightTexEnabled;
+          uniform float uBumpStrength;
           varying vec4 vWeights;
           varying vec3 vWorldPos;
           varying vec3 vWorldNormal;
@@ -406,6 +621,14 @@ export class TerrainViewportController {
               mix(hashTri(i + vec2(0.0, 1.0)), hashTri(i + vec2(1.0, 1.0)), f.x),
               f.y
             );
+          }
+          vec3 sampleTriplanarTex(sampler2D tex, vec3 wPos, vec3 wNorm, float scale, float sharp) {
+            vec3 bw = pow(abs(normalize(wNorm)), vec3(max(1.0, sharp)));
+            bw /= max(dot(bw, vec3(1.0)), 0.0001);
+            vec3 cx = texture2D(tex, wPos.zy * scale).rgb;
+            vec3 cy = texture2D(tex, wPos.xz * scale).rgb;
+            vec3 cz = texture2D(tex, wPos.xy * scale).rgb;
+            return cx * bw.x + cy * bw.y + cz * bw.z;
           }`
         )
         .replace(
@@ -415,7 +638,7 @@ export class TerrainViewportController {
           blendW = pow(blendW, vec3(4.0));
           blendW /= max(dot(blendW, vec3(1.0)), 0.0001);
 
-          // Procedural triplanar micro-variation (world-space)
+          // Procedural triplanar micro-variation (fallback + subtle macro break-up)
           float nXY = noiseTri(vWorldPos.xy * 0.45);
           float nYZ = noiseTri(vWorldPos.yz * 0.45);
           float nXZ = noiseTri(vWorldPos.xz * 0.45);
@@ -427,7 +650,20 @@ export class TerrainViewportController {
           vec3 sandCol = mix(vec3(0.66, 0.58, 0.43), vec3(0.76, 0.68, 0.52), triDetail);
           vec3 snowCol = mix(vec3(0.84, 0.89, 0.94), vec3(0.96, 0.98, 1.00), triDetail);
 
-          vec4 w = max(vWeights, vec4(0.0));
+          if (uChannelTexEnabled.x > 0.5) {
+            grassCol = mix(grassCol, sampleTriplanarTex(uChannelTex0, vWorldPos, vWorldNormal, uChannelScale.x, uChannelSharpness.x), uChannelOpacity.x);
+          }
+          if (uChannelTexEnabled.y > 0.5) {
+            rockCol = mix(rockCol, sampleTriplanarTex(uChannelTex1, vWorldPos, vWorldNormal, uChannelScale.y, uChannelSharpness.y), uChannelOpacity.y);
+          }
+          if (uChannelTexEnabled.z > 0.5) {
+            sandCol = mix(sandCol, sampleTriplanarTex(uChannelTex2, vWorldPos, vWorldNormal, uChannelScale.z, uChannelSharpness.z), uChannelOpacity.z);
+          }
+          if (uChannelTexEnabled.w > 0.5) {
+            snowCol = mix(snowCol, sampleTriplanarTex(uChannelTex3, vWorldPos, vWorldNormal, uChannelScale.w, uChannelSharpness.w), uChannelOpacity.w);
+          }
+
+          vec4 w = max(vWeights * uChannelOpacity, vec4(0.0));
           float wSum = max(w.x + w.y + w.z + w.w, 0.0001);
           w /= wSum;
           vec3 litAlbedo = grassCol * w.x + rockCol * w.y + sandCol * w.z + snowCol * w.w;
@@ -458,6 +694,20 @@ export class TerrainViewportController {
           }
 
           diffuseColor.rgb *= litAlbedo;`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          if (uHeightTexEnabled > 0.5 && uBumpStrength > 0.01) {
+            vec2 bUv = clamp((vWorldPos.xz / uWorldSize) + 0.5, 0.0, 1.0);
+            float texel = 1.0 / 256.0;
+            float hL = texture2D(uHeightTex, bUv - vec2(texel, 0.0)).r;
+            float hR = texture2D(uHeightTex, bUv + vec2(texel, 0.0)).r;
+            float hD = texture2D(uHeightTex, bUv - vec2(0.0, texel)).r;
+            float hU = texture2D(uHeightTex, bUv + vec2(0.0, texel)).r;
+            vec3 bumpV = normalize(vec3((hL - hR) * uBumpStrength * 4.0, 1.0, (hD - hU) * uBumpStrength * 4.0));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(bumpV, 0.0)).xyz), clamp(uBumpStrength, 0.0, 0.85)));
+          }`
         );
     };
   }
@@ -613,6 +863,7 @@ export class TerrainViewportController {
     const pines = this.doc.scatter.filter((s) => s.kind === 'pine');
     const oaks = this.doc.scatter.filter((s) => s.kind === 'oak');
     const rocks = this.doc.scatter.filter((s) => s.kind === 'rock');
+    const shrubs = this.doc.scatter.filter((s) => s.kind === 'shrub');
 
     // Composite Pine Trees: Trunk + 3 Foliage Tiers (4-part InstancedMesh hierarchy)
     if (pines.length > 0) {
@@ -746,6 +997,52 @@ export class TerrainViewportController {
       });
     }
 
+    // Meadow Shrubs: Composite woody base + 3 clustered foliage puffs
+    if (shrubs.length > 0) {
+      const puff1Geo = new THREE.DodecahedronGeometry(0.55, 1);
+      puff1Geo.scale(1.15, 0.78, 1.05);
+      puff1Geo.translate(0, 0.35, 0);
+      const puff2Geo = new THREE.DodecahedronGeometry(0.42, 1);
+      puff2Geo.translate(0.34, 0.28, 0.22);
+      const puff3Geo = new THREE.DodecahedronGeometry(0.36, 1);
+      puff3Geo.translate(-0.28, 0.24, -0.2);
+      const shrubMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.86,
+        metalness: 0.02,
+      });
+
+      const s1 = new THREE.InstancedMesh(puff1Geo, shrubMat, shrubs.length);
+      const s2 = new THREE.InstancedMesh(puff2Geo, shrubMat.clone(), shrubs.length);
+      const s3 = new THREE.InstancedMesh(puff3Geo, shrubMat.clone(), shrubs.length);
+      s1.castShadow = s2.castShadow = s3.castShadow = !this.isSoftwareGl;
+
+      shrubs.forEach((p, i) => {
+        const y = this.doc.sampleHeightBilinear(p.x, p.z);
+        _vec3A.set(p.x, y, p.z);
+        _quat.setFromAxisAngle(_up, p.yaw);
+        _scale.setScalar(p.scale);
+        _mat4.compose(_vec3A, _quat, _scale);
+        s1.setMatrixAt(i, _mat4);
+        s2.setMatrixAt(i, _mat4);
+        s3.setMatrixAt(i, _mat4);
+
+        _color.setRGB(0.24 * p.tint, 0.38 * p.tint, 0.16 * p.tint);
+        s1.setColorAt(i, _color);
+        _color.setRGB(0.28 * p.tint, 0.43 * p.tint, 0.18 * p.tint);
+        s2.setColorAt(i, _color);
+        _color.setRGB(0.22 * p.tint, 0.34 * p.tint, 0.15 * p.tint);
+        s3.setColorAt(i, _color);
+      });
+
+      [s1, s2, s3].forEach((m) => {
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.computeBoundingSphere();
+        this.scatterGroup.add(m);
+      });
+    }
+
     this.requestRender();
     this.emitDiagnostics();
   }
@@ -812,6 +1109,9 @@ export class TerrainViewportController {
   public updateToolContext(next: ActiveToolContext): void {
     this.toolContext = next;
     this.chunkBoundsGroup.visible = next.showChunkBounds;
+    if (next.brush.mask.enabled && next.brush.mask.assetUrl) {
+      sharedBrushMaskSampler.preload(next.brush.mask.assetUrl);
+    }
     this.applyOverlaySettings();
     this.requestRender();
   }
@@ -826,7 +1126,7 @@ export class TerrainViewportController {
     this.terrainShaderUniforms.uOverlayMode.value = modeInt;
   }
 
-  public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon'): void {
+  public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon' | 'iso'): void {
     if (preset === 'perspective') {
       this.cameraTargetPos = new THREE.Vector3(78, 56, 86);
       this.cameraTargetLook = new THREE.Vector3(0, 6, 0);
@@ -836,6 +1136,9 @@ export class TerrainViewportController {
     } else if (preset === 'front') {
       this.cameraTargetPos = new THREE.Vector3(0, 26, 95);
       this.cameraTargetLook = new THREE.Vector3(0, 6, 0);
+    } else if (preset === 'iso') {
+      this.cameraTargetPos = new THREE.Vector3(82, 82, 82);
+      this.cameraTargetLook = new THREE.Vector3(0, 4, 0);
     } else {
       this.cameraTargetPos = new THREE.Vector3(24, 18, 32);
       this.cameraTargetLook = new THREE.Vector3(0, 5, 0);
@@ -921,6 +1224,7 @@ export class TerrainViewportController {
 
   private handleSculptPoint(pt: Point3, isFirst: boolean, shiftKey: boolean): void {
     const ctx = this.toolContext;
+    const origin = this.strokeOriginPos ?? pt;
     if (ctx.workspace === 'terrain') {
       if (ctx.terrainTool === 'sample') {
         this.callbacks.onHeightSampled(Number(pt.y.toFixed(2)));
@@ -947,7 +1251,9 @@ export class TerrainViewportController {
         pt.x,
         pt.z,
         ctx.brush,
-        this.activeHeightTouched
+        this.activeHeightTouched,
+        origin.x,
+        origin.z
       );
       if (dirtyTiles.length > 0) {
         this.rebuildTiles(dirtyTiles);
@@ -962,7 +1268,9 @@ export class TerrainViewportController {
         pt.x,
         pt.z,
         ctx.brush,
-        this.activeWeightTouched
+        this.activeWeightTouched,
+        origin.x,
+        origin.z
       );
       if (dirtyTiles.length > 0) {
         this.rebuildTiles(dirtyTiles);
@@ -975,7 +1283,10 @@ export class TerrainViewportController {
         pt,
         r,
         ctx.brush.strength,
-        this.activeSdfTouched
+        this.activeSdfTouched,
+        ctx.brush,
+        origin.x,
+        origin.z
       );
       if (changed) {
         this.rebuildVolumetricMesh();
@@ -1002,34 +1313,21 @@ export class TerrainViewportController {
     } else if (ctx.workspace === 'scatter') {
       const before = isFirst ? structuredClone(this.doc.scatter) : null;
       if (ctx.scatterTool === 'paint-scatter') {
-        const r = ctx.brush.radius;
-        const count = isFirst ? 3 : 1;
-        for (let i = 0; i < count; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const dist = Math.sqrt(Math.random()) * r;
-          const wx = THREE.MathUtils.clamp(pt.x + Math.cos(ang) * dist, -HALF_WORLD + 2, HALF_WORLD - 2);
-          const wz = THREE.MathUtils.clamp(pt.z + Math.sin(ang) * dist, -HALF_WORLD + 2, HALF_WORLD - 2);
-          const wy = this.doc.sampleHeightBilinear(wx, wz);
-          const tooClose = this.doc.scatter.some((s) => Math.hypot(s.x - wx, s.z - wz) < 1.8);
-          if (!tooClose) {
-            this.doc.scatter.push({
-              id: `paint-${Date.now()}-${Math.random()}`,
-              kind: ctx.scatterKind,
-              x: wx,
-              y: wy,
-              z: wz,
-              scale: 0.78 + Math.random() * 0.55,
-              yaw: Math.random() * Math.PI * 2,
-              tint: 0.85 + Math.random() * 0.3,
-            });
-          }
+        const added = this.doc.paintScatterAt(
+          ctx.scatterKind,
+          pt.x,
+          pt.z,
+          ctx.brush,
+          origin.x,
+          origin.z,
+          isFirst ? 4 : 2
+        );
+        if (added > 0) {
+          this.rebuildScatterInstances();
         }
-        this.rebuildScatterInstances();
       } else {
-        const r = ctx.brush.radius;
-        const prevLen = this.doc.scatter.length;
-        this.doc.scatter = this.doc.scatter.filter((s) => Math.hypot(s.x - pt.x, s.z - pt.z) > r);
-        if (this.doc.scatter.length !== prevLen) {
+        const removed = this.doc.eraseScatterAt(pt.x, pt.z, ctx.brush, origin.x, origin.z);
+        if (removed > 0) {
           this.rebuildScatterInstances();
         }
       }
@@ -1071,6 +1369,7 @@ export class TerrainViewportController {
       this.controls.enabled = false;
       this.isSculpting = true;
       this.lastBrushPos = hit;
+      this.strokeOriginPos = hit;
       this.activeHeightTouched.clear();
       this.activeWeightTouched.clear();
       this.activeSdfTouched.clear();
@@ -1102,6 +1401,7 @@ export class TerrainViewportController {
       if (this.isSculpting) {
         this.isSculpting = false;
         this.lastBrushPos = null;
+        this.strokeOriginPos = null;
         if (dom.hasPointerCapture(e.pointerId)) {
           dom.releasePointerCapture(e.pointerId);
         }
@@ -1257,6 +1557,9 @@ export class TerrainViewportController {
     this.tileMeshes.forEach((m) => m.geometry.dispose());
     this.terrainMaterial.dispose();
     this.volumetricMaterial.dispose();
+    this.fallbackWhiteTex.dispose();
+    this.loadedTextureCache.forEach((t) => t.dispose());
+    this.loadedTextureCache.clear();
     this.waterMesh.geometry.dispose();
     (this.waterMesh.material as THREE.Material).dispose();
     this.brushRing.geometry.dispose();

@@ -214,3 +214,21 @@ The earlier recovery record said the package configuration and responsive styles
 
 ### Remaining work
 Run the browser workflow on the latest main commit; visually inspect and fix overlay collisions at the documented sizes; generate and validate the Nano Banana 2.1 assets; then continue the ordered native Windows stages. Do not mark any of those tasks complete until evidence is recorded.
+
+
+## 12. Handover update — 2026-12-06 (Asset Library, Browser Mixer/Help/UI Refactor & Native C++20 Foundation)
+
+### What was built and verified
+- **Shared Assets (`public/assets/`, `scripts/build-asset-library.mjs`, `scripts/generate-asset-manifest.mjs`):**
+  - Indexed 32 assets (`schema v2` in `public/assets/asset-manifest.json`): `8` PBR 5-map packs, `12` brush masks, `8` brush tiles, `4` height maps. Provenance accurately recorded in `public/assets/provenance/generation-log.json` (6 AI-generated primary assets + 16 derived maps + 26 procedural-starter PNGs).
+- **Browser Prototype (`src/`):**
+  - Completed Texture Mixer stack + deterministic CPU evaluator (`src/engine/TextureMixer.ts`), live 4-channel world-space triplanar + displacement/bump shader preview (`src/engine/TerrainViewportController.ts`), undoable height relief bake (`bakeHeightArray`), `ToolDescriptor` / `ToolHelpCard` (450 ms hover, keyboard focus, 560 ms touch long-press without activation, explicit `(i)` info button), `AssetGalleryModal` tabs/badges, 6:09 parity features (`iso` camera, editable spline profiles, 16-bit grayscale PNG + JSON sidecar, `shrub` scatter), and refactored `DBG-0002` floating viewport button collisions into a docked `flex-wrap` Viewport Controls Bar in `src/App.tsx`.
+  - Verified with `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and `npm run test:engine` (`scripts/verify-engine.mjs`).
+- **Native Windows C++20 / Direct3D 11 (`CMakeLists.txt`, `native/`, `tests/unit/test_core.cpp`):**
+  - Implemented `landscaper_core`, `landscaper_ui`, `landscaper_d3d11`, `landscaper_app` (`wWinMain`), HLSL SM 5.0 terrain shaders, and `landscaper_tests`.
+  - Compiled and passed all deterministic CPU tests (`g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` against `tests/unit/test_core.cpp --assets public/assets`). Dear ImGui docking vendoring remains deferred until an immutable revision + license is pinned (no floating `FetchContent` hash was added).
+
+### Remaining open checks
+1. Capture live browser screenshots / DOM bounding-box audits across `320..ultrawide` to verify and close `DBG-0002` (Chromium/Playwright was absent in the container).
+2. Run `.github/workflows/windows-build.yml` (`windows-2022` MSVC x64) to verify D3D11/Win32 target build & CTest packaging end-to-end, then proceed with Stage 1 terrain mesh rendering and pinned Dear ImGui docking UI.
+

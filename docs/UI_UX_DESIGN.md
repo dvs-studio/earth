@@ -129,3 +129,6 @@ The owner reports that some floating viewport buttons currently overlap. Treat t
 
 Capture and inspect screenshots at widths 320, 390, 520, 768, 900, 1024, 1280, 1440 and ultrawide, in both portrait and landscape where applicable. Test with left and right panels independently open/closed and both open, with each workspace selected, and with gallery/help/status overlays visible. Also test keyboard focus, pointer use, touch activation, long-press help and camera gestures. No controls may overlap, be clipped, or become unreachable in any accepted layout. Record screenshots and exact results in the single `docs/DEBUG_LOG.md` and update the parity matrix.
 
+- **2026-12-06 Architectural Repair:** Replaced competing top-left/center/right `position: absolute` viewport overlays in `src/App.tsx` with one docked `flex-wrap` Viewport Controls Bar above the panels and `<main>` canvas wrapper, keeping `>=44px` mobile hit targets and eliminating canvas button collisions across breakpoints. Visual screenshot confirmation in Chromium/device viewports remains required before closing `DBG-0002`.
+
+

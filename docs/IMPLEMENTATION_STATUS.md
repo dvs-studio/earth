@@ -118,3 +118,27 @@ These are repository/documentation/source integration changes only. No Nano Bana
 - Kept compact camera presets available below 1024px.
 - Raised the transient status banner above the compact camera strip on touch-sized layouts and accounted for the bottom safe-area inset.
 - This is an initial mitigation only. Screenshot/DOM-bound QA at the full responsive matrix remains required; do not mark DBG-0002 closed yet.
+
+---
+
+## 2026-12-06 — Generated Assets, Texture Mixer, DBG-0002 Refactor & Native C++20 Foundation
+
+### Completed & Verified Locally
+- **Asset Library (`public/assets/` & `asset-manifest.json` schema v2):**
+  - 32 indexed assets (`npm run assets:scan`): `8` PBR 5-map sets (`albedo`, `normal`, `roughness`, `height`, `ao`), `12` brush masks, `8` seamless brush tiles, and `4` height maps.
+  - `public/assets/provenance/generation-log.json` truthfully logs 6 AI-generated primary assets (from AI Studio `generate_image`), 16 deterministically derived secondary PBR maps, and 26 procedural-starter PNGs.
+- **Browser Client (`src/`):**
+  - Integrated layered Texture Mixer stack UI + deterministic CPU reference (`src/engine/TextureMixer.ts`) + GPU world-space 4-channel triplanar blend and live height displacement/bump shader preview (`src/engine/TerrainViewportController.ts`).
+  - Wired shared `BrushMaskSampler` (`stamp`/`tile`, rotation, repeat, invert, stable stroke origin) and `TerrainConstraints` across terrain sculpt, material paint, SDF volumetric sculpt, and scatter paint/erase (`src/engine/TerrainDocument.ts`).
+  - Added `ToolDescriptor` registry (`src/engine/toolDescriptors.ts`) + `ToolHelpCard` supporting 450 ms hover, keyboard focus, 560 ms touch long-press (without activating the tool), and explicit `(i)` help button.
+  - Verified 6:09 ZIP feature parity: `iso` camera preset, editable spline profiles + undo, true 16-bit grayscale PNG export (`encodeHeightmap16BitPng`) + sidecar metadata, and `shrub` (Meadow Shrub) scatter variant.
+  - Refactored `DBG-0002` floating viewport button collisions into a non-overlapping docked `flex-wrap` Viewport Controls Bar in `src/App.tsx`.
+  - Passed `npm run lint`, `npm run build`, and `npm run test:engine`.
+- **Native Windows Client (`CMakeLists.txt`, `native/`, `tests/`):**
+  - Implemented `landscaper_core` (`TerrainDocument`, `TextureMixer`, `BrushSampler`, `Png16Writer`, `SurfaceNets`, `AssetManifest`), `landscaper_ui` (`ToolDescriptors`), HLSL SM 5.0 shaders (`TerrainVS.hlsl`, `TerrainPS.hlsl`), `landscaper_d3d11` (`D3D11Device` with COM `ComPtr` RAII, WARP fallback, device-lost hooks), `native/app/main.cpp`, and `tests/unit/test_core.cpp`.
+  - Compiled and passed all CPU unit tests locally via `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` (`All landscaper_tests checks passed.`).
+
+### Verification Limits (Honest Gaps)
+- Headless Chromium/Playwright is unavailable in this Linux container (`no-playwright`), so responsive screenshot/DOM-bound inspection for `DBG-0002` across `320..ultrawide` widths has not yet been executed in a live browser.
+- Windows MSVC x64 CMake build (`windows-2022`), live Direct3D 11 window execution, and pinned Dear ImGui docking integration remain queued for Windows CI / local Windows testing.
+

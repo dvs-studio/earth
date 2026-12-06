@@ -1,89 +1,415 @@
 {
-  "version": 1,
-  "assets": [
-    {
-      "id": "brush-masks/cloud-soft",
-      "name": "Cloud Soft",
-      "kind": "brush-mask",
-      "url": "/assets/brush-masks/cloud-soft.svg",
-      "description": "Grayscale alpha mask for shaping brush influence."
-    },
-    {
-      "id": "brush-masks/hard-round",
-      "name": "Hard Round",
-      "kind": "brush-mask",
-      "url": "/assets/brush-masks/hard-round.svg",
-      "description": "Grayscale alpha mask for shaping brush influence."
-    },
-    {
-      "id": "brush-masks/soft-round",
-      "name": "Soft Round",
-      "kind": "brush-mask",
-      "url": "/assets/brush-masks/soft-round.svg",
-      "description": "Grayscale alpha mask for shaping brush influence."
-    },
-    {
-      "id": "brush-masks/speckle",
-      "name": "Speckle",
-      "kind": "brush-mask",
-      "url": "/assets/brush-masks/speckle.svg",
-      "description": "Grayscale alpha mask for shaping brush influence."
-    },
-    {
-      "id": "brush-tiles/crackle",
-      "name": "Crackle",
-      "kind": "brush-tile",
-      "url": "/assets/brush-tiles/crackle.svg",
-      "description": "Repeating grayscale detail pattern for brush strokes."
-    },
-    {
-      "id": "brush-tiles/grass-fleck",
-      "name": "Grass Fleck",
-      "kind": "brush-tile",
-      "url": "/assets/brush-tiles/grass-fleck.svg",
-      "description": "Repeating grayscale detail pattern for brush strokes."
-    },
-    {
-      "id": "brush-tiles/rock-grain",
-      "name": "Rock Grain",
-      "kind": "brush-tile",
-      "url": "/assets/brush-tiles/rock-grain.svg",
-      "description": "Repeating grayscale detail pattern for brush strokes."
-    },
-    {
-      "id": "height-maps/ridge-height",
-      "name": "Ridge Height",
-      "kind": "height",
-      "url": "/assets/height-maps/ridge-height.svg",
-      "description": "Grayscale height source for displacement and bump preview."
-    },
-    {
-      "id": "height-maps/rolling-height",
-      "name": "Rolling Height",
-      "kind": "height",
-      "url": "/assets/height-maps/rolling-height.svg",
-      "description": "Grayscale height source for displacement and bump preview."
-    },
-    {
-      "id": "textures/alpine-rock",
-      "name": "Alpine Rock",
-      "kind": "texture",
-      "url": "/assets/textures/alpine-rock.svg",
-      "description": "Colour surface texture for triplanar material painting."
-    },
-    {
-      "id": "textures/loam-soil",
-      "name": "Loam Soil",
-      "kind": "texture",
-      "url": "/assets/textures/loam-soil.svg",
-      "description": "Colour surface texture for triplanar material painting."
-    },
-    {
-      "id": "textures/sandstone",
-      "name": "Sandstone",
-      "kind": "texture",
-      "url": "/assets/textures/sandstone.svg",
-      "description": "Colour surface texture for triplanar material painting."
-    }
-  ]
+  "version": 2,
+  "generatedAt": "2026-12-06T20:14:50.422Z",
+  "totalCount": 32,
+  "categories": {
+    "brush-masks": [
+      {
+        "id": "brush-masks/chipped-edge",
+        "name": "chipped edge",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/chipped-edge.png",
+        "url": "/assets/brush-masks/chipped-edge.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/chisel",
+        "name": "chisel",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/chisel.png",
+        "url": "/assets/brush-masks/chisel.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/cloud",
+        "name": "cloud",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/cloud.png",
+        "url": "/assets/brush-masks/cloud.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/crack",
+        "name": "crack",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/crack.png",
+        "url": "/assets/brush-masks/crack.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/grass-clump",
+        "name": "grass clump",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/grass-clump.png",
+        "url": "/assets/brush-masks/grass-clump.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/hard-round",
+        "name": "hard round",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/hard-round.png",
+        "url": "/assets/brush-masks/hard-round.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/leaf-cluster",
+        "name": "leaf cluster",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/leaf-cluster.png",
+        "url": "/assets/brush-masks/leaf-cluster.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/oval",
+        "name": "oval",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/oval.png",
+        "url": "/assets/brush-masks/oval.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/ridge",
+        "name": "ridge",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/ridge.png",
+        "url": "/assets/brush-masks/ridge.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/rock-cluster",
+        "name": "rock cluster",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/rock-cluster.png",
+        "url": "/assets/brush-masks/rock-cluster.png",
+        "format": "png",
+        "origin": "ai-generated",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/soft-round",
+        "name": "soft round",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/soft-round.png",
+        "url": "/assets/brush-masks/soft-round.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "brush-masks/speckle",
+        "name": "speckle",
+        "category": "brush-masks",
+        "relativePath": "brush-masks/speckle.png",
+        "url": "/assets/brush-masks/speckle.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      }
+    ],
+    "brush-tiles": [
+      {
+        "id": "brush-tiles/erosion-streaks",
+        "name": "erosion streaks",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/erosion-streaks.png",
+        "url": "/assets/brush-tiles/erosion-streaks.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/fine-cracks",
+        "name": "fine cracks",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/fine-cracks.png",
+        "url": "/assets/brush-tiles/fine-cracks.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/grass-fibres",
+        "name": "grass fibres",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/grass-fibres.png",
+        "url": "/assets/brush-tiles/grass-fibres.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/gravel-flecks",
+        "name": "gravel flecks",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/gravel-flecks.png",
+        "url": "/assets/brush-tiles/gravel-flecks.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/leaf-noise",
+        "name": "leaf noise",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/leaf-noise.png",
+        "url": "/assets/brush-tiles/leaf-noise.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/rock-grain",
+        "name": "rock grain",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/rock-grain.png",
+        "url": "/assets/brush-tiles/rock-grain.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/soil-grain",
+        "name": "soil grain",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/soil-grain.png",
+        "url": "/assets/brush-tiles/soil-grain.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      },
+      {
+        "id": "brush-tiles/sparse-speckles",
+        "name": "sparse speckles",
+        "category": "brush-tiles",
+        "relativePath": "brush-tiles/sparse-speckles.png",
+        "url": "/assets/brush-tiles/sparse-speckles.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": true
+      }
+    ],
+    "textures": [
+      {
+        "id": "textures/alpine-rock",
+        "name": "alpine rock",
+        "category": "textures",
+        "relativePath": "textures/alpine-rock",
+        "url": "/assets/textures/alpine-rock/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/alpine-rock/albedo.png",
+          "ao": "/assets/textures/alpine-rock/ao.png",
+          "height": "/assets/textures/alpine-rock/height.png",
+          "normal": "/assets/textures/alpine-rock/normal.png",
+          "roughness": "/assets/textures/alpine-rock/roughness.png"
+        },
+        "origin": "ai-generated",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/compact-soil",
+        "name": "compact soil",
+        "category": "textures",
+        "relativePath": "textures/compact-soil",
+        "url": "/assets/textures/compact-soil/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/compact-soil/albedo.png",
+          "ao": "/assets/textures/compact-soil/ao.png",
+          "height": "/assets/textures/compact-soil/height.png",
+          "normal": "/assets/textures/compact-soil/normal.png",
+          "roughness": "/assets/textures/compact-soil/roughness.png"
+        },
+        "origin": "procedural-starter",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/granite",
+        "name": "granite",
+        "category": "textures",
+        "relativePath": "textures/granite",
+        "url": "/assets/textures/granite/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/granite/albedo.png",
+          "ao": "/assets/textures/granite/ao.png",
+          "height": "/assets/textures/granite/height.png",
+          "normal": "/assets/textures/granite/normal.png",
+          "roughness": "/assets/textures/granite/roughness.png"
+        },
+        "origin": "ai-generated",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/loam",
+        "name": "loam",
+        "category": "textures",
+        "relativePath": "textures/loam",
+        "url": "/assets/textures/loam/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/loam/albedo.png",
+          "ao": "/assets/textures/loam/ao.png",
+          "height": "/assets/textures/loam/height.png",
+          "normal": "/assets/textures/loam/normal.png",
+          "roughness": "/assets/textures/loam/roughness.png"
+        },
+        "origin": "procedural-starter",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/moss-lichen",
+        "name": "moss lichen",
+        "category": "textures",
+        "relativePath": "textures/moss-lichen",
+        "url": "/assets/textures/moss-lichen/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/moss-lichen/albedo.png",
+          "ao": "/assets/textures/moss-lichen/ao.png",
+          "height": "/assets/textures/moss-lichen/height.png",
+          "normal": "/assets/textures/moss-lichen/normal.png",
+          "roughness": "/assets/textures/moss-lichen/roughness.png"
+        },
+        "origin": "ai-generated",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/sandstone",
+        "name": "sandstone",
+        "category": "textures",
+        "relativePath": "textures/sandstone",
+        "url": "/assets/textures/sandstone/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/sandstone/albedo.png",
+          "ao": "/assets/textures/sandstone/ao.png",
+          "height": "/assets/textures/sandstone/height.png",
+          "normal": "/assets/textures/sandstone/normal.png",
+          "roughness": "/assets/textures/sandstone/roughness.png"
+        },
+        "origin": "ai-generated",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/slate",
+        "name": "slate",
+        "category": "textures",
+        "relativePath": "textures/slate",
+        "url": "/assets/textures/slate/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/slate/albedo.png",
+          "ao": "/assets/textures/slate/ao.png",
+          "height": "/assets/textures/slate/height.png",
+          "normal": "/assets/textures/slate/normal.png",
+          "roughness": "/assets/textures/slate/roughness.png"
+        },
+        "origin": "procedural-starter",
+        "dimensions": "1024x1024",
+        "tileable": true
+      },
+      {
+        "id": "textures/weathered-gravel",
+        "name": "weathered gravel",
+        "category": "textures",
+        "relativePath": "textures/weathered-gravel",
+        "url": "/assets/textures/weathered-gravel/albedo.png",
+        "maps": {
+          "albedo": "/assets/textures/weathered-gravel/albedo.png",
+          "ao": "/assets/textures/weathered-gravel/ao.png",
+          "height": "/assets/textures/weathered-gravel/height.png",
+          "normal": "/assets/textures/weathered-gravel/normal.png",
+          "roughness": "/assets/textures/weathered-gravel/roughness.png"
+        },
+        "origin": "procedural-starter",
+        "dimensions": "1024x1024",
+        "tileable": true
+      }
+    ],
+    "height-maps": [
+      {
+        "id": "height-maps/plateau",
+        "name": "plateau",
+        "category": "height-maps",
+        "relativePath": "height-maps/plateau.png",
+        "url": "/assets/height-maps/plateau.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "height-maps/ridge",
+        "name": "ridge",
+        "category": "height-maps",
+        "relativePath": "height-maps/ridge.png",
+        "url": "/assets/height-maps/ridge.png",
+        "format": "png",
+        "origin": "ai-generated",
+        "dimensions": "1024x1024",
+        "tileable": false
+      },
+      {
+        "id": "height-maps/rolling-hills",
+        "name": "rolling hills",
+        "category": "height-maps",
+        "relativePath": "height-maps/rolling-hills.png",
+        "url": "/assets/height-maps/rolling-hills.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      },
+      {
+        "id": "height-maps/valley-erosion",
+        "name": "valley erosion",
+        "category": "height-maps",
+        "relativePath": "height-maps/valley-erosion.png",
+        "url": "/assets/height-maps/valley-erosion.png",
+        "format": "png",
+        "origin": "procedural-starter",
+        "dimensions": "512x512",
+        "tileable": false
+      }
+    ]
+  }
 }

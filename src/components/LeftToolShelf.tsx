@@ -1,12 +1,11 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Blend,
-  Box,
   Crosshair,
   Eraser,
-  Layers,
+  Info,
   Minus,
   PaintBucket,
   Paintbrush,
@@ -17,13 +16,12 @@ import {
   Trees,
   Waves,
 } from 'lucide-react';
+import { TOOL_DESCRIPTORS, ToolDescriptor } from '../engine/toolDescriptors';
 import {
   MaterialChannel,
   MaterialTool,
   PathTool,
-  ScatterKind,
   ScatterTool,
-  TerrainPreset,
   TerrainTool,
   VolumetricTool,
   WorkspaceMode,
@@ -36,52 +34,30 @@ interface LeftToolShelfProps {
   materialTool: MaterialTool;
   onSelectMaterialTool: (t: MaterialTool) => void;
   materialChannel: MaterialChannel;
-  onSelectMaterialChannel: (c: MaterialChannel) => void;
   volumetricTool: VolumetricTool;
   onSelectVolumetricTool: (t: VolumetricTool) => void;
   pathTool: PathTool;
   onSelectPathTool: (t: PathTool) => void;
   scatterTool: ScatterTool;
   onSelectScatterTool: (t: ScatterTool) => void;
-  scatterKind: ScatterKind;
-  onSelectScatterKind: (k: ScatterKind) => void;
-  onApplyPreset: (preset: TerrainPreset) => void;
   onApplyAutoBiome: () => void;
   onFillMaterial: (ch: MaterialChannel) => void;
+  onShowToolHelp: (descriptor: ToolDescriptor, mode: 'hover' | 'card') => void;
+  onHideHoverHelp: () => void;
 }
 
 const TERRAIN_TOOLS: ReadonlyArray<{
   id: TerrainTool;
   label: string;
-  hint: string;
   icon: React.FC<{ className?: string }>;
 }> = [
-  { id: 'raise', label: 'Raise', hint: 'Elevate terrain (Shift inverts)', icon: ArrowUpFromLine },
-  { id: 'lower', label: 'Lower', hint: 'Carve valleys & basins', icon: ArrowDownToLine },
-  { id: 'flatten', label: 'Flatten', hint: 'Level toward target height', icon: Minus },
-  { id: 'smooth', label: 'Smooth', hint: 'Soften sharp ridges', icon: Blend },
-  { id: 'terrace', label: 'Terrace', hint: 'Stepped geological strata', icon: SquareStack },
-  { id: 'noise', label: 'Noise', hint: 'Deterministic fBm detail', icon: Sparkles },
-  { id: 'sample', label: 'Sample', hint: 'Pick target elevation', icon: Crosshair },
-];
-
-const MATERIAL_CHANNELS: ReadonlyArray<{
-  id: MaterialChannel;
-  name: string;
-  swatch: string;
-}> = [
-  { id: 0, name: 'Alpine Grass', swatch: '#4a6e32' },
-  { id: 1, name: 'Granite Rock', swatch: '#68645e' },
-  { id: 2, name: 'River Sand', swatch: '#b9a378' },
-  { id: 3, name: 'Summit Snow', swatch: '#dce5ee' },
-];
-
-const PRESETS: ReadonlyArray<{ id: TerrainPreset; label: string }> = [
-  { id: 'alpine', label: 'Alpine Peaks' },
-  { id: 'canyon', label: 'Canyon & Mesa' },
-  { id: 'archipelago', label: 'Archipelago' },
-  { id: 'rolling', label: 'Rolling Hills' },
-  { id: 'flat', label: 'Blank Plane' },
+  { id: 'raise', label: 'Raise', icon: ArrowUpFromLine },
+  { id: 'lower', label: 'Lower', icon: ArrowDownToLine },
+  { id: 'flatten', label: 'Flatten', icon: Minus },
+  { id: 'smooth', label: 'Smooth', icon: Blend },
+  { id: 'terrace', label: 'Terrace', icon: SquareStack },
+  { id: 'noise', label: 'Noise', icon: Sparkles },
+  { id: 'sample', label: 'Sample', icon: Crosshair },
 ];
 
 export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
@@ -91,287 +67,227 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   materialTool,
   onSelectMaterialTool,
   materialChannel,
-  onSelectMaterialChannel,
   volumetricTool,
   onSelectVolumetricTool,
   pathTool,
   onSelectPathTool,
   scatterTool,
   onSelectScatterTool,
-  scatterKind,
-  onSelectScatterKind,
-  onApplyPreset,
   onApplyAutoBiome,
   onFillMaterial,
+  onShowToolHelp,
+  onHideHoverHelp,
 }) => {
+  const hoverTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const clearTimers = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const renderToolButton = (
+    toolId: string,
+    label: string,
+    Icon: React.FC<{ className?: string }>,
+    active: boolean,
+    activeClass: string,
+    onSelect: () => void
+  ) => {
+    const desc = TOOL_DESCRIPTORS[toolId];
+    return (
+      <div key={toolId} className="inline-flex items-center shrink-0 rounded-md border border-[#2a313b] bg-[#14181c]">
+        <button
+          type="button"
+          onClick={() => {
+            if (suppressNextClickRef.current) {
+              suppressNextClickRef.current = false;
+              return;
+            }
+            onSelect();
+          }}
+          onMouseEnter={() => {
+            if (!desc) return;
+            clearTimers();
+            hoverTimerRef.current = window.setTimeout(() => onShowToolHelp(desc, 'hover'), 450);
+          }}
+          onMouseLeave={() => {
+            clearTimers();
+            onHideHoverHelp();
+          }}
+          onFocus={() => {
+            if (desc) onShowToolHelp(desc, 'hover');
+          }}
+          onBlur={() => onHideHoverHelp()}
+          onTouchStart={() => {
+            if (!desc) return;
+            suppressNextClickRef.current = false;
+            clearTimers();
+            longPressTimerRef.current = window.setTimeout(() => {
+              suppressNextClickRef.current = true;
+              onShowToolHelp(desc, 'card');
+            }, 560);
+          }}
+          onTouchEnd={() => clearTimers()}
+          onTouchCancel={() => clearTimers()}
+          aria-pressed={active}
+          className={`min-h-[44px] flex items-center gap-2 px-3 text-xs font-medium rounded-l-md whitespace-nowrap transition-colors cursor-pointer ${
+            active ? activeClass : 'text-[#c7cdd6] hover:bg-[#1e242c]'
+          }`}
+        >
+          <Icon className="w-3.5 h-3.5 shrink-0" />
+          <span>{label}</span>
+        </button>
+        {desc && (
+          <button
+            type="button"
+            onClick={() => onShowToolHelp(desc, 'card')}
+            aria-label={`Help for ${label}`}
+            title={`Show ${label} guide`}
+            className="min-h-[44px] min-w-[34px] grid place-items-center text-[#7e8794] hover:text-[#79d6f0] hover:bg-[#1e242c] border-l border-[#28303a] rounded-r-md cursor-pointer"
+          >
+            <Info className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <aside className="w-56 bg-[#16191d] border-r border-[#282e36] flex flex-col justify-between overflow-y-auto shrink-0 z-10">
-      <div className="p-2.5 space-y-4">
-        {/* Context-Sensitive Tool Shelf */}
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] px-1 mb-1.5">
-            {workspace} Tools
-          </div>
-
-          {workspace === 'terrain' && (
-            <div className="space-y-1">
-              {TERRAIN_TOOLS.map((tool) => {
-                const Icon = tool.icon;
-                const active = terrainTool === tool.id;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => onSelectTerrainTool(tool.id)}
-                    title={tool.hint}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#222b36] text-[#38bdf8] border border-[#33485e]'
-                        : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="font-medium">{tool.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {workspace === 'materials' && (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => onSelectMaterialTool('paint')}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                    materialTool === 'paint'
-                      ? 'bg-[#1c2b28] text-[#34d399] border border-[#2b4c42]'
-                      : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                  }`}
-                >
-                  <Paintbrush className="w-3.5 h-3.5" />
-                  <span>Paint Weight Brush</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onApplyAutoBiome}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#282e36] cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#34d399]" />
-                  <span>Auto-Biome by Slope</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onFillMaterial(materialChannel)}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#282e36] cursor-pointer"
-                >
-                  <PaintBucket className="w-3.5 h-3.5 text-[#9aa3af]" />
-                  <span>Fill Active Material</span>
-                </button>
-              </div>
-
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] px-1 mb-1.5">
-                  Surface Layers
-                </div>
-                <div className="space-y-1">
-                  {MATERIAL_CHANNELS.map((ch) => {
-                    const active = materialChannel === ch.id;
-                    return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => onSelectMaterialChannel(ch.id)}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                          active
-                            ? 'bg-[#222933] text-white border border-[#384759]'
-                            : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                        }`}
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-sm border border-black/40 shrink-0"
-                          style={{ backgroundColor: ch.swatch }}
-                        />
-                        <span>{ch.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {workspace === 'volumetric' && (
-            <div className="space-y-1">
-              {[
-                { id: 'add-solid' as VolumetricTool, label: 'Add Solid SDF', icon: Plus },
-                { id: 'carve-void' as VolumetricTool, label: 'Carve Cave / Void', icon: Eraser },
-                { id: 'smooth-sdf' as VolumetricTool, label: 'Smooth Volume', icon: Blend },
-              ].map((t) => {
-                const Icon = t.icon;
-                const active = volumetricTool === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onSelectVolumetricTool(t.id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                      active
-                        ? 'bg-[#2b2419] text-[#f59e0b] border border-[#524023]'
-                        : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-              <p className="text-[11px] text-[#7e8794] px-1 pt-2 leading-relaxed">
-                Uses signed distance fields (negative inside solid) meshed via Surface Nets inside the central 48m volume.
-              </p>
-            </div>
-          )}
-
-          {workspace === 'paths' && (
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => onSelectPathTool('draw-road')}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                  pathTool === 'draw-road'
-                    ? 'bg-[#2b2419] text-[#f59e0b] border border-[#524023]'
-                    : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                }`}
-              >
-                <Route className="w-3.5 h-3.5" />
-                <span>Plot Road Spline</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectPathTool('draw-river')}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                  pathTool === 'draw-river'
-                    ? 'bg-[#192833] text-[#38bdf8] border border-[#2c4b63]'
-                    : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                }`}
-              >
-                <Waves className="w-3.5 h-3.5" />
-                <span>Plot River Channel</span>
-              </button>
-              <p className="text-[11px] text-[#7e8794] px-1 pt-2 leading-relaxed">
-                Click points in the 3D viewport to place control nodes, then bake the path profile into the heightfield.
-              </p>
-            </div>
-          )}
-
-          {workspace === 'scatter' && (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => onSelectScatterTool('paint-scatter')}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                    scatterTool === 'paint-scatter'
-                      ? 'bg-[#241f33] text-[#a78bfa] border border-[#453966]'
-                      : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                  }`}
-                >
-                  <Trees className="w-3.5 h-3.5" />
-                  <span>Paint Instances</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectScatterTool('erase-scatter')}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                    scatterTool === 'erase-scatter'
-                      ? 'bg-[#2d1c22] text-[#f43f5e] border border-[#562b38]'
-                      : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                  }`}
-                >
-                  <Eraser className="w-3.5 h-3.5" />
-                  <span>Erase Instances</span>
-                </button>
-              </div>
-
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] px-1 mb-1.5">
-                  Asset Collection
-                </div>
-                <div className="space-y-1">
-                  {(
-                    [
-                      { id: 'pine', label: 'Alpine Pine' },
-                      { id: 'oak', label: 'Broadleaf Oak' },
-                      { id: 'rock', label: 'Granite Boulder' },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onSelectScatterKind(item.id)}
-                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs cursor-pointer ${
-                        scatterKind === item.id
-                          ? 'bg-[#222933] text-white border border-[#384759]'
-                          : 'text-[#c7cdd6] hover:bg-[#1e232a] border border-transparent'
-                      }`}
-                    >
-                      <Box className="w-3 h-3 text-[#8d96a3]" />
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {(workspace === 'environment' || workspace === 'export') && (
-            <div className="text-xs text-[#8d96a3] px-1 leading-relaxed">
-              Adjust {workspace === 'environment' ? 'water, solar lighting, and quality tier' : 'GLB, heightmap PNG, and .earth project exports'} in the inspector panel on the right.
-            </div>
-          )}
-        </div>
-
-        {/* Landscape Presets */}
-        <div className="pt-3 border-t border-[#282e36]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] px-1 mb-1.5 flex items-center gap-1.5">
-            <Layers className="w-3 h-3" />
-            <span>Terrain Presets</span>
-          </div>
-          <div className="grid grid-cols-1 gap-1">
-            {PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => onApplyPreset(p.id)}
-                className="w-full text-left px-2.5 py-1.5 rounded text-xs text-[#b7bec8] hover:text-white hover:bg-[#1e232a] border border-transparent hover:border-[#2d3540] transition-colors cursor-pointer"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
+    <section
+      aria-label="Contextual Tool Shelf"
+      className="w-full bg-[#16191d] border-b border-[#282e36] px-2.5 py-1.5 flex items-center gap-2.5 overflow-x-auto shrink-0 z-20"
+    >
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] pr-2.5 border-r border-[#2d343e] shrink-0 whitespace-nowrap">
+        {workspace} Tools
       </div>
 
-      {/* Keyboard Reference Footer */}
-      <div className="p-2.5 border-t border-[#282e36] bg-[#13161a] text-[11px] text-[#7e8794] space-y-1">
-        <div className="flex justify-between">
-          <span>Sculpt / Apply</span>
-          <span className="text-[#c7cdd6]">Left Drag</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Orbit Camera</span>
-          <span className="text-[#c7cdd6]">Right / Alt Drag</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Invert Brush</span>
-          <span className="text-[#c7cdd6]">Hold Shift</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Brush Radius</span>
-          <span className="text-[#c7cdd6]">[ / ]</span>
-        </div>
+      <div className="flex items-center gap-1.5 min-w-max">
+        {workspace === 'terrain' &&
+          TERRAIN_TOOLS.map((tool) =>
+            renderToolButton(
+              tool.id,
+              tool.label,
+              tool.icon,
+              terrainTool === tool.id,
+              'bg-[#222b36] text-[#38bdf8]',
+              () => onSelectTerrainTool(tool.id)
+            )
+          )}
+
+        {workspace === 'materials' && (
+          <>
+            {renderToolButton(
+              'paint',
+              'Paint Weight',
+              Paintbrush,
+              materialTool === 'paint',
+              'bg-[#1c2b28] text-[#34d399]',
+              () => onSelectMaterialTool('paint')
+            )}
+            <button
+              type="button"
+              onClick={onApplyAutoBiome}
+              className="min-h-[44px] flex items-center gap-2 px-3 rounded-md text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#2a313b] bg-[#14181c] whitespace-nowrap cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#34d399]" />
+              <span>Auto-Biome by Slope</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onFillMaterial(materialChannel)}
+              className="min-h-[44px] flex items-center gap-2 px-3 rounded-md text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#2a313b] bg-[#14181c] whitespace-nowrap cursor-pointer"
+            >
+              <PaintBucket className="w-3.5 h-3.5 text-[#9aa3af]" />
+              <span>Fill Active Layer</span>
+            </button>
+          </>
+        )}
+
+        {workspace === 'volumetric' && (
+          <>
+            {renderToolButton(
+              'add-solid',
+              'Add Solid SDF',
+              Plus,
+              volumetricTool === 'add-solid',
+              'bg-[#2b2419] text-[#f59e0b]',
+              () => onSelectVolumetricTool('add-solid')
+            )}
+            {renderToolButton(
+              'carve-void',
+              'Carve Cave / Void',
+              Eraser,
+              volumetricTool === 'carve-void',
+              'bg-[#2b2419] text-[#f59e0b]',
+              () => onSelectVolumetricTool('carve-void')
+            )}
+            {renderToolButton(
+              'smooth-sdf',
+              'Smooth Volume',
+              Blend,
+              volumetricTool === 'smooth-sdf',
+              'bg-[#2b2419] text-[#f59e0b]',
+              () => onSelectVolumetricTool('smooth-sdf')
+            )}
+          </>
+        )}
+
+        {workspace === 'paths' && (
+          <>
+            {renderToolButton(
+              'draw-road',
+              'Plot Road Spline',
+              Route,
+              pathTool === 'draw-road',
+              'bg-[#2b2419] text-[#f59e0b]',
+              () => onSelectPathTool('draw-road')
+            )}
+            {renderToolButton(
+              'draw-river',
+              'Plot River Channel',
+              Waves,
+              pathTool === 'draw-river',
+              'bg-[#192833] text-[#38bdf8]',
+              () => onSelectPathTool('draw-river')
+            )}
+          </>
+        )}
+
+        {workspace === 'scatter' && (
+          <>
+            {renderToolButton(
+              'paint-scatter',
+              'Paint Instances',
+              Trees,
+              scatterTool === 'paint-scatter',
+              'bg-[#241f33] text-[#a78bfa]',
+              () => onSelectScatterTool('paint-scatter')
+            )}
+            {renderToolButton(
+              'erase-scatter',
+              'Erase Instances',
+              Eraser,
+              scatterTool === 'erase-scatter',
+              'bg-[#2d1c22] text-[#f43f5e]',
+              () => onSelectScatterTool('erase-scatter')
+            )}
+          </>
+        )}
+
+        {(workspace === 'environment' || workspace === 'export') && (
+          <span className="text-xs text-[#8d96a3] px-1">
+            Use the right inspector panel to adjust {workspace === 'environment' ? 'water, solar rig & quality tier' : 'GLB, 16-bit heightmap PNG, and .earth.json exports'}.
+          </span>
+        )}
       </div>
-    </aside>
+    </section>
   );
 };

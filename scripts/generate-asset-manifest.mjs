@@ -1,35 +1,125 @@
-import { readdir, writeFile } from 'node:fs/promises';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve('public/assets');
-const groups = [
-  { folder: 'brush-masks', kind: 'brush-mask', description: 'Grayscale alpha mask for shaping brush influence.' },
-  { folder: 'brush-tiles', kind: 'brush-tile', description: 'Repeating grayscale detail pattern for brush strokes.' },
-  { folder: 'textures', kind: 'texture', description: 'Colour surface texture for triplanar material painting.' },
-  { folder: 'height-maps', kind: 'height', description: 'Grayscale height source for displacement and bump preview.' },
-];
-const supported = new Set(['.svg', '.png', '.jpg', '.jpeg', '.webp']);
-const assets = [];
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const PUBLIC_ASSETS_DIR = path.join(ROOT_DIR, 'public', 'assets');
+const MANIFEST_PATH = path.join(PUBLIC_ASSETS_DIR, 'asset-manifest.json');
+const PROVENANCE_PATH = path.join(PUBLIC_ASSETS_DIR, 'provenance', 'generation-log.json');
 
-for (const group of groups) {
-  const dir = path.join(root, group.folder);
-  let entries = [];
-  try { entries = await readdir(dir, { withFileTypes: true }); } catch { continue; }
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const ext = path.extname(entry.name).toLowerCase();
-    if (!supported.has(ext)) continue;
-    const stem = path.basename(entry.name, ext);
-    assets.push({
-      id: `${group.folder}/${stem}`,
-      name: stem.replace(/[-_]+/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()),
-      kind: group.kind,
-      url: `/assets/${group.folder}/${encodeURIComponent(entry.name)}`,
-      description: group.description,
-    });
+const CATEGORIES = ['brush-masks', 'brush-tiles', 'textures', 'height-maps'];
+const SUPPORTED_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg']);
+
+async function loadProvenanceMap() {
+  const map = new Map();
+  try {
+    const raw = await fs.readFile(PROVENANCE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed.entries)) {
+      for (const entry of parsed.entries) {
+        map.set(entry.assetId, entry);
+      }
+    }
+  } catch {
+    // Provenance optional
   }
+  return map;
 }
 
-assets.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-await writeFile(path.join(root, 'asset-manifest.json'), `${JSON.stringify({ version: 1, assets }, null, 2)}\n`, 'utf8');
-console.log(`Indexed ${assets.length} Landscaper 3D library assets.`);
+async function scanCategory(category, provenanceMap) {
+  const dir = path.join(PUBLIC_ASSETS_DIR, category);
+  let entries = [];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const items = [];
+  for (const entry of entries) {
+    if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!SUPPORTED_EXTS.has(ext)) continue;
+      const base = path.basename(entry.name, ext);
+      const id = `${category}/${base}`;
+      const prov = provenanceMap.get(id);
+      items.push({
+        id,
+        name: base.replace(/-/g, ' '),
+        category,
+        relativePath: `${category}/${entry.name}`,
+        url: `/assets/${category}/${entry.name}`,
+        format: ext.slice(1),
+        origin: prov?.origin ?? 'unknown',
+        dimensions: prov?.dimensions ?? null,
+        tileable: category === 'brush-tiles' || category === 'textures',
+      });
+    } else if (entry.isDirectory() && category === 'textures') {
+      const subDir = path.join(dir, entry.name);
+      let subEntries = [];
+      try {
+        subEntries = await fs.readdir(subDir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      const maps = {};
+      for (const sub of subEntries) {
+        if (!sub.isFile()) continue;
+        const ext = path.extname(sub.name).toLowerCase();
+        if (!SUPPORTED_EXTS.has(ext)) continue;
+        const mapKey = path.basename(sub.name, ext).toLowerCase();
+        maps[mapKey] = `/assets/textures/${entry.name}/${sub.name}`;
+      }
+      const previewUrl = maps.albedo || maps.color || Object.values(maps)[0];
+      if (previewUrl) {
+        const prov =
+          provenanceMap.get(`textures/${entry.name}/albedo`) ??
+          provenanceMap.get(`textures/${entry.name}/*`);
+        items.push({
+          id: `textures/${entry.name}`,
+          name: entry.name.replace(/-/g, ' '),
+          category,
+          relativePath: `textures/${entry.name}`,
+          url: previewUrl,
+          maps,
+          origin: prov?.origin ?? 'unknown',
+          dimensions: prov?.dimensions ?? null,
+          tileable: true,
+        });
+      }
+    }
+  }
+
+  items.sort((a, b) => a.id.localeCompare(b.id));
+  return items;
+}
+
+async function main() {
+  await fs.mkdir(PUBLIC_ASSETS_DIR, { recursive: true });
+  const provenanceMap = await loadProvenanceMap();
+  const categories = {};
+  let totalCount = 0;
+
+  for (const category of CATEGORIES) {
+    const items = await scanCategory(category, provenanceMap);
+    categories[category] = items;
+    totalCount += items.length;
+  }
+
+  const manifest = {
+    version: 2,
+    generatedAt: new Date().toISOString(),
+    totalCount,
+    categories,
+  };
+
+  await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  console.log(`[assets:scan] Wrote ${MANIFEST_PATH} (${totalCount} assets indexed, schema v2)`);
+}
+
+main().catch((err) => {
+  console.error('[assets:scan] Failed to generate asset manifest:', err);
+  process.exit(1);
+});
