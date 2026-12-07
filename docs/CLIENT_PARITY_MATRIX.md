@@ -46,7 +46,7 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 
 | Capability | Current source finding | Status |
 |---|---|---|
-| Procedural grass-card generator | Historical request exists; no complete spec or verified generator found | Pending |
+| Grass-card main editor and templating technology | Historical request exists; editor workflow/template technology awaits owner input | DEFERRED / ON HOLD |
 | 65% compact tool shelf | Current shelf uses standard button/icon/font sizes | Pending |
 | Double tap contextual right N-panel | No double-tap handler in shelf | Pending |
 | Left N-panel upper asset/brush + lower sample projects | Not verified in current UI | Pending |
@@ -79,3 +79,6 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 | Rounded buttons/N-panels | Not verified as global tokens | Not implemented | Shared rounded style; opacity applies to panel background only |
 
 Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. A row remains pending until both clients have actual test evidence; documentation is not implementation.
+
+
+**Queue rule (2026-12-07):** The grass-card main editor/template technology is deferred pending owner input. All other pending browser/native parity rows remain active; do not let the deferred row block their implementation or verification.
