@@ -48,3 +48,17 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. Windows MSVC x64 D3D11 builds (`windows-2022`) and headless browser screenshot sweeps remain required before full production release sign-off.
 
 **Queue rule (2026-12-07):** The grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending.
+
+
+## Owner clarification — 2026-12-07 parity requirements (implementation pending verification)
+
+| Capability | Browser status | Native Windows status | Required parity evidence |
+|---|---|---|---|
+| Whole-field grass distribution + exclusion | Accepted / pending audit | Planned | Same density/count, positive/inverse clumping, position/scale/rotation variation, exclusion mask and deterministic seed semantics. |
+| Manual grass spray scatter | Existing scatter foundation; expanded workflow pending audit | Planned | Matching brush/placement behaviour, transforms, undo/redo and asset IDs. |
+| Vegetation Particle System and manual-placement layers | Pending audit | Planned | Independent per-grass-system windows, separate manual-placement layers, accordion grouping, hide/preview, save/reopen. |
+| Tool shelf 60px minimum + Interface Scale | Existing shelf; new settings pending | Planned | Configurable 60px default, horizontal overflow scrolling, global interface scale and responsive screenshot/touch checks. |
+| Ocean modifier + Water Level animation | Existing water shader; expanded modifier/UI pending | Planned | Plane flat/no subdivision; Ocean subdivision/displacement; Water Level animation toggle; opacity and capped radius. |
+| Water export and perimeter extrusion | Pending | Planned | Shared water-plane/height data, editable extrusion depth/distance and matching exported bounds. |
+
+These are requirements, not implementation claims. Grass-card editor/template technology remains deferred independently of grass distribution. The 60px button default supersedes the former 44px minimum.
