@@ -165,3 +165,27 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Implement 800ms touch brush-start grace period and temporary two-finger Hand override for pan/pinch; restore prior tool after all fingers release.
 - [ ] Optimise perceived responsiveness (brush latency, frame pacing, navigation, texture preview, asset loading, panel response); keep 1K textures unless profiling proves a bottleneck.
 - [ ] Expand path editor after interaction work: editable nodes/handles, path types/profiles, and separate terrain bake from actual path mesh generation.
+
+
+---
+
+## Owner-requested cave, texturing, settings and ocean work — 2026-12-07
+
+- [ ] Settings window with explicit opt-in runtime texture optimisation and predefined maximum texture widths; preserve source assets, paint-layer dimensions, UVs and export resolution.
+- [ ] Settings toggle for Animated Ocean and subtle N-panel background opacity.
+- [ ] Animated startup preloader with renderer, preferences, essential assets, project/recovery and shader readiness gates.
+- [ ] Rounded border treatment for all buttons and N-panels, preserving accessible hit targets and the 65% tool-shelf visual scale request.
+- [ ] New Cave dialog with preliminary template/extent/quality/material choices and unique persistent per-cave seed.
+- [ ] Cave-owned Material Mixer enabled by default; each new cave generates its own deterministic randomised starting material distribution.
+- [ ] Cave Material Mixer surface targeting: floor, walls, ceiling, overhang underside, entrance/rim, tunnel interior and exterior; support direct viewport picks.
+- [ ] Keep cave Material Mixer separate from the colour Texturing Layer stack.
+- [ ] Texturing Layers: alpha-aware paint, merge/delete with undo, and Sand-to-Clay substrate visible underneath all-transparent paint.
+- [ ] Procedural Sand-to-Clay base with cloud/noise blend control (0=sand, 1=clay), simple randomisation and stable seed.
+- [ ] Separate procedural displacement-detail layer directly beneath colour layers, hidden by default, with additive/reductive influence painting.
+- [ ] Cave texture export preview and slider to combine strongest SDF-derived height influence with displacement-detail influence.
+- [ ] Bake normal from combined height and export RGB/albedo plus derived roughness/specular/metallic maps from merged colour × painted influence; keep source maps optional.
+- [ ] Cave Tunnel path type: editable 3D spline, variable cross-section, preview and non-destructive swept-SDF subtraction; not a heightfield path bake.
+- [ ] Animated Ocean flat-material mode with continuous seeded texture/normal animation and low-cost/device fallback; optional richer motion remains decorative only.
+- [ ] Grass-card generator detailed design now recorded in AI Studio execution command; transparent RGBA blade/clump atlases, deterministic controls, crossed-card preview, scatter and LOD.
+- [ ] Browser/native parity, project persistence, undo/redo, deterministic fixtures and measured device testing for every item above.
+
