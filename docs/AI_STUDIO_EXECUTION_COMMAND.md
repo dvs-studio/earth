@@ -481,3 +481,6 @@ For each task add tests before marking complete. Update docs/IMPLEMENTATION_STAT
 **Deferred / do not implement:** The procedural grass-card main editor and its templating technology. The historical request remains recorded, but the missing editor workflow and template-generation approach require owner input. The provisional blade controls/output concepts elsewhere in this document are reference notes only and must not be interpreted as permission to build the editor.
 
 Do not let this deferred item block any other active task. Update this status when the owner supplies the missing editor and template decisions.
+
+
+**Current queue authority:** Read `docs/ACTIVE_TASKS.md` before selecting work. It is the consolidated current active to-do list and explicitly separates the grass-card editor/template deferral from active work. Do not revive deferred work without owner input.
