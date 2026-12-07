@@ -100,3 +100,10 @@ Before starting the next AI Studio implementation session, read `docs/ACTIVE_TAS
 
 - **DEFERRED / ON HOLD:** Procedural grass-card main editor and its template-authoring/generation technology. The historical request is confirmed, but the owner has not yet specified the editor workflow or templating approach. Do not implement, prototype, invent a template format, or let this item block other active roadmap work. Existing blade/atlas notes are provisional only.
 - All other outstanding tasks in `docs/FEATURE_ROADMAP.md` and `docs/AI_STUDIO_EXECUTION_COMMAND.md` remain active unless individually marked Deferred or Completed with evidence. Keep these documents, implementation status, debug log, handover and parity matrix synchronised.
+
+
+## Additional subsystem specifications — 2026-12-07
+
+When changing vegetation distribution, particle systems, manual scatter layers or instance memory, read `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. When changing the water plane, Ocean modifier, Water Level controls, water material bounds or water export, read `docs/OCEAN_MODIFIER_AND_EXPORT.md`. These owner-approved requirements are active independently of the deferred grass-card editor/template-authoring technology.
+
+The current owner UI decisions supersede earlier sizing guidance: horizontal shelf with horizontal scrolling; 60×60 CSS px default minimum tool-button size configurable in Settings; independent Interface Scale setting. The Ocean animation toggle belongs in Water Level controls, not general Settings.
