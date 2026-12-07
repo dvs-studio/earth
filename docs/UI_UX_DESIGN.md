@@ -192,3 +192,44 @@ The earlier conversation explicitly named a procedural grass-card texture genera
 ## 22. Responsiveness-first optimisation
 
 Optimisation exists to improve perceived speed: brush input latency, sculpt/paint frame pacing, orbit/pan/pinch responsiveness, texture preview, asset loading and UI panel responsiveness. Diagnostics are evidence, not the deliverable. The accepted 1K texture resolution is not itself a bug; profile before changing texture quality.
+
+
+---
+
+## 2026-12-07 owner settings, cave texturing and startup UI additions
+
+### Settings window
+
+Add a discoverable application Settings window with these owner-requested controls:
+
+| Setting | Control and behaviour |
+|---|---|
+| Texture optimisation | Checkbox, explicitly off by default. When on, reveal fixed Maximum Texture Width choices (2048 / 1024 / 512 / 256 px). |
+| Maximum texture width | Caps only the runtime texture copy, preserving source aspect ratio. It does not resize project layers, paint canvases, UVs, source files or exports. |
+| Animated Ocean | Checkbox. On enables decorative continuous ocean material/texture animation; off keeps the existing static water presentation. Use a low-cost flat-material animation on capable devices and a safe fallback where needed. |
+| N-panel background opacity | Subtle opacity slider for panel backgrounds only. Text, icons, focus rings and controls remain fully opaque/readable. |
+
+Texture optimisation is opt-in; the user has not prohibited downscaling. The setting must not be confused with a paint-layer size setting. Source assets and original export dimensions remain intact.
+
+### Cave creation and material controls
+
+The New Cave dialog decides initial cave settings, including template/extent/voxel preset, material selection and a cave-specific random seed. New Cave enables its own Material Mixer by default and creates a deterministic but independently randomised starting distribution for each cave.
+
+The cave Material Mixer is separate from Texturing Layers. It assigns material sources to selectable cave surface classes: floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior. Provide both automatic normal/curvature classification and direct viewport region picking.
+
+Texturing Layers are the artist's colour-paint stack. Provide merge and delete, preserve undo, and composite over a procedural Sand-to-Clay base. At fully transparent paint coverage the base material appears; do not show a checkerboard as the actual surface.
+
+The scalar procedural displacement-detail layer is distinct from colour paint. It sits directly below the colour stack, has its own eye toggle, and starts hidden. Its brush adds or removes influence rather than painting albedo. Its separate export preview must show how it combines with the strongest SDF-derived height signal before map baking.
+
+### Rounded controls and panels
+
+Use a shared rounded-corner design token for every button and N-panel, including nested controls, panel triggers and tool-shelf buttons. Keep the existing 65% visual-scale request for tool buttons/icons/fonts while retaining at least 44×44 px hit targets. N-panel opacity affects only the panel background and must remain subtle enough to preserve readable content over both light and dark viewport regions.
+
+### Startup preloader
+
+Use an animated, branded preloader as an application readiness gate. Show renderer/device detection, preferences, asset manifest, essential assets, project/recovery and shader/scene preparation phases. Do not wait for every optional thumbnail. Provide clear recoverable error and fallback states; respect reduced motion and low-power devices. The main workspace appears only after essential readiness succeeds.
+
+### Animated Ocean interaction model
+
+The Ocean toggle does not open a modifier editor. A randomised seed is chosen once and the material animation advances continuously. The preferred flat-ocean mode keeps the plane geometry and animates its existing material/normal/texture while retaining its current design. Optional richer surface motion is capability-gated and decorative; it must never edit or collide with the landscape. No terrain deformation, fluid simulation or ocean physics.
+
