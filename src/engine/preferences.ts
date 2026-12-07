@@ -9,7 +9,8 @@ export const ALLOWED_MAX_TEXTURE_WIDTHS: readonly MaxTextureWidthOption[] = [
 export const DEFAULT_PREFERENCES: AppPreferences = {
   textureOptimizationEnabled: false, // Off by default so 1K sources stay untouched
   maxTextureWidth: 1024,
-  animatedOcean: false,
+  toolButtonMinSize: 60, // Owner clarification (2026-12-07): 60x60 CSS px default
+  interfaceScale: 1.0,
   nPanelBgOpacity: 0.94, // Subtle dark panel translucency preserving crisp readable contrast
   navigationInputMode: 'auto',
   fpvMoveSpeed: 14,
@@ -28,6 +29,16 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
   if (!raw || typeof raw !== 'object') {
     return { ...DEFAULT_PREFERENCES };
   }
+  const btnMin = Number(raw.toolButtonMinSize);
+  const clampedBtnMin = Number.isFinite(btnMin)
+    ? Math.round(Math.max(44, Math.min(88, btnMin)))
+    : DEFAULT_PREFERENCES.toolButtonMinSize;
+
+  const uiScale = Number(raw.interfaceScale);
+  const clampedUiScale = Number.isFinite(uiScale)
+    ? Math.max(0.8, Math.min(1.35, uiScale))
+    : DEFAULT_PREFERENCES.interfaceScale;
+
   const opacity = Number(raw.nPanelBgOpacity);
   const clampedOpacity = Number.isFinite(opacity)
     ? Math.max(0.76, Math.min(0.99, opacity))
@@ -53,7 +64,8 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
   return {
     textureOptimizationEnabled: Boolean(raw.textureOptimizationEnabled),
     maxTextureWidth: sanitizeMaxWidth(raw.maxTextureWidth),
-    animatedOcean: Boolean(raw.animatedOcean),
+    toolButtonMinSize: clampedBtnMin,
+    interfaceScale: Number(clampedUiScale.toFixed(2)),
     nPanelBgOpacity: Number(clampedOpacity.toFixed(2)),
     navigationInputMode: navMode,
     fpvMoveSpeed: Number(clampedSpeed.toFixed(1)),
@@ -90,4 +102,6 @@ export function applyVisualPreferencesToRoot(prefs: AppPreferences): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.style.setProperty('--npanel-bg-alpha', String(prefs.nPanelBgOpacity));
+  root.style.setProperty('--tool-btn-min', `${prefs.toolButtonMinSize}px`);
+  root.style.setProperty('--ui-scale', String(prefs.interfaceScale));
 }

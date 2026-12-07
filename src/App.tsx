@@ -28,9 +28,9 @@ import { ToolHelpCard } from './components/ToolHelpCard';
 import { TopBar } from './components/TopBar';
 import { deriveCaveExportMaps, NewCaveOptions } from './engine/CaveSystem';
 import {
+  exportConfiguredSceneAsGlb,
   exportHeightmapPng,
   exportProjectEarthFile,
-  exportSceneAsGlb,
   importHeightmapImage,
   loadAutosave,
   saveAutosave,
@@ -46,6 +46,7 @@ import { GRID_SIZE, SDF_DIMS, TerrainDocument, WORLD_SIZE } from './engine/Terra
 import { ActiveToolContext, TerrainViewportController } from './engine/TerrainViewportController';
 import { bakeCompositeMixerMaps } from './engine/TextureMixer';
 import { TOOL_DESCRIPTORS, ToolDescriptor } from './engine/toolDescriptors';
+import { normalizeSceneExportOptions } from './engine/WaterAndExport';
 import {
   AppPreferences,
   AssetManifestItem,
@@ -64,6 +65,7 @@ import {
   ScatterKind,
   ScatterRuleSettings,
   ScatterTool,
+  SceneExportOptions,
   SplinePath,
   TerrainPreset,
   TerrainTool,
@@ -240,6 +242,9 @@ export function App() {
   const [environment, setEnvironment] = useState<EnvironmentSettings>(() => ({
     ...doc.environment,
   }));
+  const [exportOptions, setExportOptions] = useState<SceneExportOptions>(() =>
+    structuredClone(doc.exportOptions)
+  );
   const [pathsList, setPathsList] = useState<SplinePath[]>(() => [...doc.paths]);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -313,6 +318,7 @@ export function App() {
     setIsDirtySave(doc.isDirtySave);
     setPathsList([...doc.paths]);
     setEnvironment({ ...doc.environment });
+    setExportOptions(structuredClone(doc.exportOptions));
     setProjectName(doc.projectName);
     setMixerLayers(structuredClone(doc.textureMixerLayers));
     setHeightDisplacement(structuredClone(doc.heightDisplacement));
@@ -744,6 +750,21 @@ export function App() {
     controllerRef.current?.syncEnvironment();
   };
 
+  const handleChangeExportOptions = (patch: Partial<SceneExportOptions>) => {
+    const merged = normalizeSceneExportOptions({
+      ...doc.exportOptions,
+      ...patch,
+      perimeterFill: patch.perimeterFill
+        ? { ...doc.exportOptions.perimeterFill, ...patch.perimeterFill }
+        : doc.exportOptions.perimeterFill,
+    });
+    doc.exportOptions = merged;
+    doc.isDirtySave = true;
+    setExportOptions(structuredClone(merged));
+    setIsDirtySave(true);
+    controllerRef.current?.syncPerimeterPreview();
+  };
+
   const handleChangeMixerLayer = (id: string, patch: Partial<TextureMixerLayer>) => {
     const next = mixerLayers.map((l) => (l.id === id ? { ...l, ...patch } : l));
     doc.commitMixerLayersChange('Edit Texture Mixer Layer', next);
@@ -991,8 +1012,18 @@ export function App() {
     if (!root) return;
     setExportStatus('Preparing glTF 2.0 export...');
     try {
-      await exportSceneAsGlb(root, doc.projectName, binary);
-      setExportStatus(`Exported ${binary ? 'GLB' : 'glTF'} successfully.`);
+      const res = await exportConfiguredSceneAsGlb({
+        doc,
+        sourceExportRoot: root,
+        options: exportOptions,
+        pureClayTex: controllerRef.current?.getPureClayTexture() ?? null,
+        isSoftwareGl: diagnostics.isSoftwareGl,
+        waterWaveTimeSec: controllerRef.current?.getWaterWaveTime() ?? 0,
+        binary,
+      });
+      setExportStatus(
+        `Exported ${binary ? 'GLB' : 'glTF'} (${res.exportedNodes.join(', ')}).`
+      );
     } catch (err) {
       setExportStatus(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
@@ -1022,6 +1053,7 @@ export function App() {
       controllerRef.current?.rebuildScatterInstances();
       controllerRef.current?.rebuildPathOverlays();
       controllerRef.current?.syncEnvironment();
+      controllerRef.current?.syncPerimeterPreview();
       controllerRef.current?.syncMixerVisuals(doc.textureMixerLayers, doc.heightDisplacement);
       syncAfterDocChange();
       setStatusBanner(`Opened project: ${doc.projectName}`);
@@ -1127,6 +1159,10 @@ export function App() {
         onFillMaterial={handleFillMaterial}
         onOpenNewCave={() => setNewCaveOpen(true)}
         onOpenToolFlyout={handleOpenToolFlyout}
+        onFocusMaterialSection={(sec) => {
+          setFocusedInspectorSection(sec);
+          setRightOpen(true);
+        }}
         onShowToolHelp={(descriptor, mode) => setHelpState({ descriptor, mode })}
         onHideHoverHelp={() =>
           setHelpState((prev) => (prev.mode === 'hover' ? { descriptor: null, mode: null } : prev))
@@ -1446,8 +1482,10 @@ export function App() {
             scatterCount={diagnostics.scatterCount}
             environment={environment}
             onChangeEnvironment={handleChangeEnvironment}
-            animatedOcean={preferences.animatedOcean}
-            onOpenSettings={() => setSettingsOpen(true)}
+            isSoftwareGl={diagnostics.isSoftwareGl}
+            exportOptions={exportOptions}
+            onChangeExportOptions={handleChangeExportOptions}
+            terrainHeights={doc.heights}
             onExportGlb={handleExportGlb}
             onExportHeightmap={handleExportHeightmap}
             onImportHeightmapClick={() => heightmapInputRef.current?.click()}

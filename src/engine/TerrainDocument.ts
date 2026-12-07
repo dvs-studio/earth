@@ -23,8 +23,17 @@ import {
   TerrainTool,
   TextureFillOptions,
   TextureMixerLayer,
+  SceneExportOptions,
   VolumetricTool,
 } from './types';
+import {
+  clampWaterRadius,
+  DEFAULT_OCEAN_MODIFIER,
+  DEFAULT_SCENE_EXPORT_OPTIONS,
+  MAX_WATER_RADIUS,
+  normalizeOceanModifier,
+  normalizeSceneExportOptions,
+} from './WaterAndExport';
 
 export const GRID_SIZE = 129; // 128x128 cells -> 129x129 corner samples
 export const TILE_CELLS = 32; // 4x4 tiles of 32x32 cells each
@@ -139,7 +148,13 @@ export class TerrainDocument {
     waterWaveScale: 1.0,
     waterWaveSpeed: 1.0,
     waterShoreDepth: 1.8,
+    waterSurfaceMode: 'plane',
+    waterWaveAnimation: false,
+    waterTextureAnimation: false,
+    waterRadius: MAX_WATER_RADIUS,
+    oceanModifier: structuredClone(DEFAULT_OCEAN_MODIFIER),
   };
+  public exportOptions: SceneExportOptions = structuredClone(DEFAULT_SCENE_EXPORT_OPTIONS);
   public chunks: ChunkMetadata[] = [];
   public textureMixerLayers: TextureMixerLayer[] = createDefaultMixerLayers();
   public heightDisplacement: HeightDisplacementSettings = {
@@ -1907,6 +1922,7 @@ export class TerrainDocument {
       mixerLayers: structuredClone(this.textureMixerLayers),
       heightDisplacement: structuredClone(this.heightDisplacement),
       caveData: structuredClone(this.caveData),
+      exportOptions: structuredClone(this.exportOptions),
     };
   }
 
@@ -1941,7 +1957,19 @@ export class TerrainDocument {
     this.sdf.set(nextSdf);
     this.syncChunkedSdf();
     if (m.environment) {
-      this.environment = { ...this.environment, ...m.environment };
+      const mergedEnv = { ...this.environment, ...m.environment };
+      mergedEnv.waterRadius = clampWaterRadius(
+        mergedEnv.waterRadius ?? MAX_WATER_RADIUS,
+        HALF_WORLD
+      ).effective;
+      mergedEnv.waterSurfaceMode = mergedEnv.waterSurfaceMode === 'ocean' ? 'ocean' : 'plane';
+      mergedEnv.waterWaveAnimation = Boolean(mergedEnv.waterWaveAnimation);
+      mergedEnv.waterTextureAnimation = Boolean(mergedEnv.waterTextureAnimation);
+      mergedEnv.oceanModifier = normalizeOceanModifier(
+        mergedEnv.oceanModifier,
+        mergedEnv.oceanSeed ?? 7421
+      );
+      this.environment = mergedEnv;
     }
     this.paths = Array.isArray(m.paths) ? m.paths : [];
     this.scatter = Array.isArray(m.scatter) ? m.scatter : [];
@@ -1953,6 +1981,9 @@ export class TerrainDocument {
     }
     if (m.caveData) {
       this.caveData = structuredClone(m.caveData);
+    }
+    if (m.exportOptions) {
+      this.exportOptions = normalizeSceneExportOptions(m.exportOptions);
     }
     this.undoStack = [];
     this.redoStack = [];

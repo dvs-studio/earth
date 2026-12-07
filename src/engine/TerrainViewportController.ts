@@ -54,8 +54,21 @@ import {
   TextureMixerLayer,
   ViewOverlay,
   VolumetricTool,
+  WaterSurfaceMode,
   WorkspaceMode,
 } from './types';
+import {
+  buildFourSidedPerimeterFillMesh,
+  capOceanSubdivision,
+  clampWaterRadius,
+  generatePureClayRgba,
+  MAX_WATER_RADIUS,
+  normalizeOceanModifier,
+  PERIMETER_FILL_NODE_NAME,
+  PURE_CLAY_MATERIAL_NAME,
+  resolveWaterSurfaceMode,
+  WATER_SURFACE_NODE_NAME,
+} from './WaterAndExport';
 
 export interface ActiveToolContext {
   workspace: WorkspaceMode;
@@ -208,8 +221,14 @@ export class TerrainViewportController {
 
   private waterMesh: THREE.Mesh;
   private waterDepthTex: THREE.DataTexture;
+  private currentWaterRadius = MAX_WATER_RADIUS;
+  private currentWaterMode: WaterSurfaceMode = 'plane';
+  private currentWaterSubdiv = 1;
+  private perimeterPreviewMesh: THREE.Mesh;
+  private pureClayTex: THREE.DataTexture;
   private waterShaderUniforms: {
-    uWaterTime: { value: number };
+    uWaterWaveTime: { value: number };
+    uWaterTexTime: { value: number };
     uOceanSeed: { value: number };
     uWaterTint: { value: THREE.Color };
     uWaterDeepTint: { value: THREE.Color };
@@ -219,6 +238,13 @@ export class TerrainViewportController {
     uWaterWaveSpeed: { value: number };
     uWaterShoreDepth: { value: number };
     uWaterLevel: { value: number };
+    uWaterRadius: { value: number };
+    uWaterSurfaceMode: { value: number };
+    uWaveScale: { value: number };
+    uWaveAmp: { value: number };
+    uWaveDirRad: { value: number };
+    uWaveSpeed: { value: number };
+    uWaveDetail: { value: number };
     uWorldSize: { value: number };
     uTerrainHeightTex: { value: THREE.DataTexture };
   };
@@ -265,7 +291,8 @@ export class TerrainViewportController {
   private renderDirty = false;
   private lastRenderMs = 0;
   private avgRenderMs = 0;
-  private oceanTime = 0;
+  private waterWaveTime = 0;
+  private waterTexTime = 0;
   private disposed = false;
 
   // Smooth camera transition state
@@ -454,9 +481,22 @@ export class TerrainViewportController {
     this.waterDepthTex.wrapT = THREE.ClampToEdgeWrapping;
     this.waterDepthTex.needsUpdate = true;
 
+    const initMode = resolveWaterSurfaceMode(doc.environment);
+    const initMod = normalizeOceanModifier(doc.environment.oceanModifier, doc.environment.oceanSeed ?? 7421);
+    const initRadius = clampWaterRadius(doc.environment.waterRadius ?? MAX_WATER_RADIUS, HALF_WORLD).effective;
+    const initSubdiv =
+      initMode === 'plane'
+        ? 1
+        : capOceanSubdivision(initMod.subdivision, doc.environment.qualityTier, this.isSoftwareGl).effective;
+
+    this.currentWaterMode = initMode;
+    this.currentWaterRadius = initRadius;
+    this.currentWaterSubdiv = initSubdiv;
+
     this.waterShaderUniforms = {
-      uWaterTime: { value: 0 },
-      uOceanSeed: { value: doc.environment.oceanSeed ?? 701 },
+      uWaterWaveTime: { value: 0 },
+      uWaterTexTime: { value: 0 },
+      uOceanSeed: { value: initMod.seed },
       uWaterTint: { value: new THREE.Color(doc.environment.waterTint ?? '#2c7e9c') },
       uWaterDeepTint: { value: new THREE.Color(doc.environment.waterDeepTint ?? '#0e3550') },
       uWaterOpacity: { value: doc.environment.waterOpacity ?? 0.72 },
@@ -465,13 +505,21 @@ export class TerrainViewportController {
       uWaterWaveSpeed: { value: doc.environment.waterWaveSpeed ?? 1.0 },
       uWaterShoreDepth: { value: doc.environment.waterShoreDepth ?? 2.4 },
       uWaterLevel: { value: doc.environment.waterLevel },
+      uWaterRadius: { value: initRadius },
+      uWaterSurfaceMode: { value: initMode === 'ocean' ? 1 : 0 },
+      uWaveScale: { value: initMod.waveScale },
+      uWaveAmp: { value: initMod.waveAmplitude },
+      uWaveDirRad: { value: THREE.MathUtils.degToRad(initMod.waveDirectionDeg) },
+      uWaveSpeed: { value: initMod.waveSpeed },
+      uWaveDetail: { value: initMod.waveDetail },
       uWorldSize: { value: WORLD_SIZE },
       uTerrainHeightTex: { value: this.waterDepthTex },
     };
 
-    const waterGeo = new THREE.PlaneGeometry(WORLD_SIZE + 24, WORLD_SIZE + 24, 1, 1);
+    const waterGeo = new THREE.PlaneGeometry(initRadius * 2, initRadius * 2, initSubdiv, initSubdiv);
     waterGeo.rotateX(-Math.PI / 2);
     const waterMat = new THREE.MeshPhysicalMaterial({
+      name: 'WaterSurfaceMaterial',
       color: new THREE.Color('#2c7e9c'),
       roughness: doc.environment.waterRoughness ?? 0.14,
       metalness: 0.08,
@@ -483,9 +531,33 @@ export class TerrainViewportController {
     });
     this.configureWaterShader(waterMat);
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
-    this.waterMesh.name = 'WaterSurface';
+    this.waterMesh.name = WATER_SURFACE_NODE_NAME;
     this.waterMesh.receiveShadow = !this.isSoftwareGl;
     this.exportRoot.add(this.waterMesh);
+
+    // Pure-Clay Four-Sided Perimeter Depth Preview Mesh (dedicated material outside terrain mixer stack)
+    const claySize = 128;
+    const clayRgba = generatePureClayRgba(claySize);
+    this.pureClayTex = new THREE.DataTexture(clayRgba, claySize, claySize, THREE.RGBAFormat);
+    this.pureClayTex.colorSpace = THREE.SRGBColorSpace;
+    this.pureClayTex.wrapS = THREE.RepeatWrapping;
+    this.pureClayTex.wrapT = THREE.RepeatWrapping;
+    this.pureClayTex.magFilter = THREE.LinearFilter;
+    this.pureClayTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.pureClayTex.generateMipmaps = true;
+    this.pureClayTex.needsUpdate = true;
+
+    const perimeterMat = new THREE.MeshStandardMaterial({
+      name: PURE_CLAY_MATERIAL_NAME,
+      map: this.pureClayTex,
+      roughness: 0.9,
+      metalness: 0.02,
+      envMapIntensity: 0.45,
+    });
+    this.perimeterPreviewMesh = new THREE.Mesh(new THREE.BufferGeometry(), perimeterMat);
+    this.perimeterPreviewMesh.name = PERIMETER_FILL_NODE_NAME;
+    this.perimeterPreviewMesh.visible = false;
+    this.scene.add(this.perimeterPreviewMesh);
 
     // Terrain Brush Ring Cursor
     const ringGeo = new THREE.BufferGeometry();
@@ -555,13 +627,9 @@ export class TerrainViewportController {
     const texChanged =
       next.textureOptimizationEnabled !== this.preferences.textureOptimizationEnabled ||
       next.maxTextureWidth !== this.preferences.maxTextureWidth;
-    const oceanChanged = next.animatedOcean !== this.preferences.animatedOcean;
     this.preferences = { ...next };
     if (texChanged) {
       this.recalculateTextureCache();
-    }
-    if (oceanChanged) {
-      this.requestRender();
     }
     this.emitDiagnostics();
   }
@@ -1043,7 +1111,8 @@ export class TerrainViewportController {
 
   private configureWaterShader(mat: THREE.MeshPhysicalMaterial): void {
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWaterTime = this.waterShaderUniforms.uWaterTime;
+      shader.uniforms.uWaterWaveTime = this.waterShaderUniforms.uWaterWaveTime;
+      shader.uniforms.uWaterTexTime = this.waterShaderUniforms.uWaterTexTime;
       shader.uniforms.uOceanSeed = this.waterShaderUniforms.uOceanSeed;
       shader.uniforms.uWaterTint = this.waterShaderUniforms.uWaterTint;
       shader.uniforms.uWaterDeepTint = this.waterShaderUniforms.uWaterDeepTint;
@@ -1053,18 +1122,75 @@ export class TerrainViewportController {
       shader.uniforms.uWaterWaveSpeed = this.waterShaderUniforms.uWaterWaveSpeed;
       shader.uniforms.uWaterShoreDepth = this.waterShaderUniforms.uWaterShoreDepth;
       shader.uniforms.uWaterLevel = this.waterShaderUniforms.uWaterLevel;
+      shader.uniforms.uWaterRadius = this.waterShaderUniforms.uWaterRadius;
+      shader.uniforms.uWaterSurfaceMode = this.waterShaderUniforms.uWaterSurfaceMode;
+      shader.uniforms.uWaveScale = this.waterShaderUniforms.uWaveScale;
+      shader.uniforms.uWaveAmp = this.waterShaderUniforms.uWaveAmp;
+      shader.uniforms.uWaveDirRad = this.waterShaderUniforms.uWaveDirRad;
+      shader.uniforms.uWaveSpeed = this.waterShaderUniforms.uWaveSpeed;
+      shader.uniforms.uWaveDetail = this.waterShaderUniforms.uWaveDetail;
       shader.uniforms.uWorldSize = this.waterShaderUniforms.uWorldSize;
       shader.uniforms.uTerrainHeightTex = this.waterShaderUniforms.uTerrainHeightTex;
+
+      const waveHelperGlsl = `
+        uniform float uWaterWaveTime;
+        uniform float uOceanSeed;
+        uniform float uWaterSurfaceMode;
+        uniform float uWaveScale;
+        uniform float uWaveAmp;
+        uniform float uWaveDirRad;
+        uniform float uWaveSpeed;
+        uniform float uWaveDetail;
+
+        float evalOceanDisp(vec2 xz) {
+          if (uWaterSurfaceMode < 0.5 || uWaveAmp <= 0.00001) return 0.0;
+          float sum = 0.0;
+          float normWeight = 0.0;
+          float seedFrac = mod(uOceanSeed, 97.0) / 97.0 - 0.5;
+          for (int oct = 0; oct < 4; oct++) {
+            float fOct = float(oct);
+            if (fOct >= uWaveDetail) break;
+            float signVal = mod(fOct, 2.0) < 0.5 ? 1.0 : -1.0;
+            float ang = uWaveDirRad + signVal * 0.24 * fOct + seedFrac * 0.18 * fOct;
+            vec2 dir = vec2(cos(ang), sin(ang));
+            float freq = (0.14 + fOct * 0.11) * max(0.2, uWaveScale);
+            float spd = (0.9 + fOct * 0.35) * uWaveSpeed;
+            float phase = uOceanSeed * 0.037 + fOct * 1.91;
+            float w = 1.0 / pow(1.85, fOct);
+            sum += sin(dot(xz, dir) * freq + uWaterWaveTime * spd + phase) * w;
+            normWeight += w;
+          }
+          return (sum / max(0.0001, normWeight)) * uWaveAmp;
+        }
+      `;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
+          ${waveHelperGlsl}
           varying vec3 vWaterWorldPos;`
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          if (uWaterSurfaceMode > 0.5 && uWaveAmp > 0.00001) {
+            vec2 xz0 = (modelMatrix * vec4(position, 1.0)).xz;
+            float eps = 0.35;
+            float hL = evalOceanDisp(xz0 + vec2(-eps, 0.0));
+            float hR = evalOceanDisp(xz0 + vec2(eps, 0.0));
+            float hD = evalOceanDisp(xz0 + vec2(0.0, -eps));
+            float hU = evalOceanDisp(xz0 + vec2(0.0, eps));
+            objectNormal = normalize(vec3(hL - hR, 2.0 * eps, hD - hU));
+          }`
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
+          if (uWaterSurfaceMode > 0.5) {
+            vec2 xzPos = (modelMatrix * vec4(transformed, 1.0)).xz;
+            transformed.y += evalOceanDisp(xzPos);
+          }
           vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
         );
 
@@ -1072,7 +1198,7 @@ export class TerrainViewportController {
         .replace(
           '#include <common>',
           `#include <common>
-          uniform float uWaterTime;
+          uniform float uWaterTexTime;
           uniform float uOceanSeed;
           uniform vec3 uWaterTint;
           uniform vec3 uWaterDeepTint;
@@ -1082,6 +1208,7 @@ export class TerrainViewportController {
           uniform float uWaterWaveSpeed;
           uniform float uWaterShoreDepth;
           uniform float uWaterLevel;
+          uniform float uWaterRadius;
           uniform float uWorldSize;
           uniform sampler2D uTerrainHeightTex;
           varying vec3 vWaterWorldPos;
@@ -1095,13 +1222,18 @@ export class TerrainViewportController {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          vec2 tUv = clamp((vWaterWorldPos.xz / uWorldSize) + 0.5, 0.0, 1.0);
+          float boundDist = max(abs(vWaterWorldPos.x), abs(vWaterWorldPos.z));
+          if (boundDist > uWaterRadius + 0.001) {
+            discard;
+          }
+          float edgeMask = 1.0 - smoothstep(max(0.0, uWaterRadius - 0.3), uWaterRadius, boundDist);
+          vec2 tUv = clamp((vWaterWorldPos.xz / uWorldSize) + 0.5, 0.004, 0.996);
           float hEncoded = texture2D(uTerrainHeightTex, tUv).r;
           float bedY = hEncoded * 85.0 - 25.0;
           float waterDepth = max(0.0, uWaterLevel - bedY);
           float depthT = clamp(waterDepth / max(0.2, uWaterShoreDepth), 0.0, 1.0);
 
-          float tAnim = uWaterTime * uWaterWaveSpeed;
+          float tAnim = uWaterTexTime * uWaterWaveSpeed;
           float rip = waterWave(vWaterWorldPos.xz * uWaterWaveScale, tAnim, uOceanSeed);
           float shoreLine = 1.0 - smoothstep(0.0, 0.45, waterDepth);
 
@@ -1110,7 +1242,7 @@ export class TerrainViewportController {
           baseWater = mix(baseWater, vec3(0.84, 0.94, 0.98), shoreLine * 0.36);
 
           diffuseColor.rgb = baseWater;
-          diffuseColor.a = clamp(mix(uWaterOpacity * 0.55, uWaterOpacity, depthT) + shoreLine * 0.12, 0.18, 0.96);`
+          diffuseColor.a = clamp(mix(uWaterOpacity * 0.55, uWaterOpacity, depthT) + shoreLine * 0.12, 0.08, 0.98) * edgeMask;`
         );
     };
   }
@@ -1233,6 +1365,9 @@ export class TerrainViewportController {
     }
 
     this.syncWaterTerrainTex();
+    if (this.doc.exportOptions.perimeterFill.previewInViewport) {
+      this.syncPerimeterPreview();
+    }
     this.requestRender();
     this.emitDiagnostics();
   }
@@ -1640,8 +1775,67 @@ export class TerrainViewportController {
     return true;
   }
 
+  public getWaterWaveTime(): number {
+    return this.waterWaveTime;
+  }
+
+  public getPureClayTexture(): THREE.DataTexture {
+    return this.pureClayTex;
+  }
+
+  public syncPerimeterPreview(): void {
+    const pf = this.doc.exportOptions.perimeterFill;
+    if (!pf.previewInViewport) {
+      this.perimeterPreviewMesh.visible = false;
+      return;
+    }
+    const built = buildFourSidedPerimeterFillMesh(
+      this.doc.heights,
+      GRID_SIZE,
+      WORLD_SIZE,
+      pf
+    );
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(built.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(built.normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(built.uvs, 2));
+    geo.setIndex(new THREE.BufferAttribute(built.indices, 1));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+
+    this.perimeterPreviewMesh.geometry.dispose();
+    this.perimeterPreviewMesh.geometry = geo;
+    this.perimeterPreviewMesh.visible = true;
+    this.requestRender();
+  }
+
   public syncEnvironment(): void {
     const env = this.doc.environment;
+    const mode = resolveWaterSurfaceMode(env);
+    const mod = normalizeOceanModifier(env.oceanModifier, env.oceanSeed ?? 7421);
+    const effectiveRadius = clampWaterRadius(env.waterRadius ?? MAX_WATER_RADIUS, HALF_WORLD).effective;
+    const subdivInfo = capOceanSubdivision(mod.subdivision, env.qualityTier, this.isSoftwareGl);
+    const targetSubdiv = mode === 'plane' ? 1 : subdivInfo.effective;
+
+    if (
+      Math.abs(effectiveRadius - this.currentWaterRadius) > 1e-4 ||
+      mode !== this.currentWaterMode ||
+      targetSubdiv !== this.currentWaterSubdiv
+    ) {
+      const nextGeo = new THREE.PlaneGeometry(
+        effectiveRadius * 2,
+        effectiveRadius * 2,
+        targetSubdiv,
+        targetSubdiv
+      );
+      nextGeo.rotateX(-Math.PI / 2);
+      this.waterMesh.geometry.dispose();
+      this.waterMesh.geometry = nextGeo;
+      this.currentWaterRadius = effectiveRadius;
+      this.currentWaterMode = mode;
+      this.currentWaterSubdiv = targetSubdiv;
+    }
+
     this.waterMesh.visible = env.waterEnabled;
     this.waterMesh.position.y = env.waterLevel;
 
@@ -1650,7 +1844,9 @@ export class TerrainViewportController {
     waterMat.opacity = env.waterOpacity ?? 0.72;
 
     this.waterShaderUniforms.uWaterLevel.value = env.waterLevel;
-    this.waterShaderUniforms.uOceanSeed.value = env.oceanSeed ?? 701;
+    this.waterShaderUniforms.uWaterRadius.value = effectiveRadius;
+    this.waterShaderUniforms.uWaterSurfaceMode.value = mode === 'ocean' ? 1 : 0;
+    this.waterShaderUniforms.uOceanSeed.value = mod.seed;
     this.waterShaderUniforms.uWaterTint.value.set(env.waterTint ?? '#2c7e9c');
     this.waterShaderUniforms.uWaterDeepTint.value.set(env.waterDeepTint ?? '#0e3550');
     this.waterShaderUniforms.uWaterOpacity.value = env.waterOpacity ?? 0.72;
@@ -1658,6 +1854,11 @@ export class TerrainViewportController {
     this.waterShaderUniforms.uWaterWaveScale.value = env.waterWaveScale ?? 1.0;
     this.waterShaderUniforms.uWaterWaveSpeed.value = env.waterWaveSpeed ?? 1.0;
     this.waterShaderUniforms.uWaterShoreDepth.value = env.waterShoreDepth ?? 2.4;
+    this.waterShaderUniforms.uWaveScale.value = mod.waveScale;
+    this.waterShaderUniforms.uWaveAmp.value = mod.waveAmplitude;
+    this.waterShaderUniforms.uWaveDirRad.value = THREE.MathUtils.degToRad(mod.waveDirectionDeg);
+    this.waterShaderUniforms.uWaveSpeed.value = mod.waveSpeed;
+    this.waterShaderUniforms.uWaveDetail.value = mod.waveDetail;
 
     const az = THREE.MathUtils.degToRad(env.sunAzimuth);
     const el = THREE.MathUtils.degToRad(env.sunElevation);
@@ -2634,9 +2835,16 @@ export class TerrainViewportController {
       this.lastAnimTime = now;
 
       let keepAnimating = false;
-      if (this.preferences.animatedOcean && this.doc.environment.waterEnabled) {
-        this.oceanTime += dt;
-        this.waterShaderUniforms.uWaterTime.value = this.oceanTime;
+      const env = this.doc.environment;
+      const waterMode = resolveWaterSurfaceMode(env);
+      if (env.waterEnabled && waterMode === 'ocean' && env.waterWaveAnimation) {
+        this.waterWaveTime += dt;
+        this.waterShaderUniforms.uWaterWaveTime.value = this.waterWaveTime;
+        keepAnimating = true;
+      }
+      if (env.waterEnabled && env.waterTextureAnimation) {
+        this.waterTexTime += dt;
+        this.waterShaderUniforms.uWaterTexTime.value = this.waterTexTime;
         keepAnimating = true;
       }
 
@@ -2777,6 +2985,9 @@ export class TerrainViewportController {
     this.derivativeTextureCache.clear();
     this.waterMesh.geometry.dispose();
     (this.waterMesh.material as THREE.Material).dispose();
+    this.perimeterPreviewMesh.geometry.dispose();
+    (this.perimeterPreviewMesh.material as THREE.Material).dispose();
+    this.pureClayTex.dispose();
     this.brushRing.geometry.dispose();
     (this.brushRing.material as THREE.Material).dispose();
     this.volumetricBrushSphere.geometry.dispose();

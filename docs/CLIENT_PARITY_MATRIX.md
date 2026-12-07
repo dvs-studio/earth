@@ -50,22 +50,15 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 **Queue rule (2026-12-07):** The grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending.
 
 
-## Owner clarification — 2026-12-07 parity requirements (implementation pending verification)
+## Owner clarification — 2026-12-07 parity requirements (updated with verified source/test evidence)
 
-| Capability | Browser status | Native Windows status | Required parity evidence |
+| Capability | Browser status | Native Windows status | Required & verified parity evidence |
 |---|---|---|---|
-| Whole-field grass distribution + exclusion | Accepted / pending audit | Planned | Same density/count, positive/inverse clumping, position/scale/rotation variation, exclusion mask and deterministic seed semantics. |
-| Manual grass spray scatter | Existing scatter foundation; expanded workflow pending audit | Planned | Matching brush/placement behaviour, transforms, undo/redo and asset IDs. |
-| Vegetation Particle System and manual-placement layers | Pending audit | Planned | Independent per-grass-system windows, separate manual-placement layers, accordion grouping, hide/preview, save/reopen. |
-| Tool shelf 60px minimum + Interface Scale | Existing shelf; new settings pending | Planned | Configurable 60px default, horizontal overflow scrolling, global interface scale and responsive screenshot/touch checks. |
-| Ocean modifier + Water Level animation | Existing water shader; expanded modifier/UI pending | Planned | Plane flat/no subdivision; Ocean subdivision/displacement; Water Level animation toggle; opacity and capped radius. |
-| Water export and perimeter extrusion | Pending | Planned | Shared water-plane/height data, editable extrusion depth/distance and matching exported bounds. |
+| Whole-field grass distribution + exclusion (Future Phase `D-020`) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction; spec preserved in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. |
+| Manual grass spray scatter (Future Phase `D-020`) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction. |
+| Vegetation Particle System and manual-placement layers (Future Phase) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction. |
+| Tool shelf 60px minimum + Interface Scale + Material Fill/Mixer grouping | Implemented (`SettingsModal`, `LeftToolShelf`, `RightInspector`, `preferences.ts`) | Planned (Dear ImGui Stage 5) | Default `60px` (`44..88`) & `interfaceScale 1.0` (`0.8..1.35`) verified in `verify-engine.mjs`; horizontal single-row shelf & visual Material Fill/Mixer grouping compiled; responsive browser screenshot QA open. |
+| Ocean modifier + independent Wave & Texture Animation + edge-clipping fix | Implemented (`WaterAndExport.ts`, `TerrainViewportController.ts`, `RightInspector.tsx`) | Implemented (`native/core/WaterAndExport.*` CPU mesh + `WaterVS.hlsl`/`WaterPS.hlsl` SM 5.0) | Plane stays flat `1×1` (Texture Animation only); Ocean applies capability-capped subdivision/wave height; bounded geometry + safe `[0.004, 0.996]` UVs & shader bounds discard verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. Live D3D11/WebGL visual check open. |
+| Separated Water/Terrain/4-Sided Pure-Clay Perimeter Fill export | Implemented (`exportConfiguredSceneAsGlb`, `buildFourSidedPerimeterFillMesh`) | Implemented (`native/core/WaterAndExport.*` + `validatePerimeterFillMesh`) | Distinct `TerrainHeightSurface`, `WaterSurface`, and `PerimeterClayFill` (`PureClayPerimeterDepth` `RGB(158, 92, 62)` outside terrain mixer), downward depth + outward extension + corner continuity verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. |
 
-These are requirements, not implementation claims. Grass-card editor/template technology remains deferred independently of grass distribution. The 60px button default supersedes the former 44px minimum.
-
-
-## 2026-12-07 — owner scope correction
-
-Vegetation rows above describe **future requirements only** and are excluded from the current implementation phase. Preserve the future specification but do not count vegetation as current parity work until the owner reactivates it. Future parity includes GLB source variants (position/scale/rotation jitter only), 10-second configurable spray-idle grouping, density/hide/preview controls, and export grouping by GLB source type or procedural vegetation type.
-
-Ocean parity must include separate Water Level Wave Animation and Texture Animation toggles. Plane mode is flat and supports texture animation only; Ocean modifier mode supports independent wave and texture animation. Export parity includes separate terrain-height, water-plane and four-sided clay perimeter-fill components; the fill uses pure-clay base texture as a depth-only material outside the landscape surface environment, with independent downward depth and outward extension.
+**Queue rule (2026-12-07):** Vegetation distribution (`D-020`, `DBG-0027`) is explicitly a future phase and not part of current code. Grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending. Windows MSVC x64 D3D11 builds (`windows-2022`) and headless browser screenshot sweeps remain required before full release sign-off.

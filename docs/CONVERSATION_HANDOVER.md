@@ -337,3 +337,19 @@ Water Level owns two separate animation toggles: Wave Animation and Texture Anim
 The export fill clarification: “head” was a typo for terrain **height**. The optional fill is a separate four-sided perimeter land-fill/depth geometry extruded below the landscape. Use the existing pure-clay base texture as a dedicated material for the extruded depth only, outside the normal landscape surface-material environment. Depth and outward extension are independently editable. Keep terrain height, water plane and clay perimeter fill distinct in export.
 
 The horizontal tool shelf and horizontal scroll behaviour remain required. Minimum button size defaults to 60px and is configurable; Interface Scale remains a separate Settings control. This update is documentation/scope clarification only.
+
+---
+
+## 14. Handover update — 2026-12-07 (Workspace Sizing, Horizontal Tool Shelf, Ocean Modifier, Water Edge-Clipping Fix & 4-Sided Pure-Clay Perimeter Export)
+
+### Implemented & Verified Locally
+- **Workspace Sizing & Material Tools Grouping (`src/engine/preferences.ts`, `SettingsModal.tsx`, `LeftToolShelf.tsx`, `RightInspector.tsx`, `src/index.css`):** Removed `Animated Ocean` from general Settings; added editable `toolButtonMinSize` (default `60px`, clamp `44..88`) and `interfaceScale` (default `1.0`, clamp `0.8..1.35`) bound to `--tool-btn-min` / `--ui-scale`. Preserved single-row horizontal scrollable `LeftToolShelf` and visually grouped `Material Fill (Bucket)` + `Texture Mixer` while keeping separate operations.
+- **Ocean Modifier, Water Level Controls & Edge-Clipping Fix (`src/engine/WaterAndExport.ts`, `TerrainViewportController.ts`, `native/core/WaterAndExport.*`, `native/shaders/hlsl/WaterVS.hlsl`, `WaterPS.hlsl`):** Moved water animation into **Water Level Controls** with independent `Wave Animation` (Ocean-only) and `Texture Animation` (Plane & Ocean), opacity, manual `waterRadius` clamped to `MAX_WATER_RADIUS = 64m`, bounded `PlaneGeometry(effectiveRadius * 2, ...)` + `[0.004, 0.996]` UVs + shader bounds discard eliminating edge-clipping spill, and **Modifier Stack · Ocean Modifier** (`Plane` flat `1×1` vs `Ocean` capability-capped subdivision & deterministic multi-octave wave height).
+- **Separated Water / Terrain / 4-Sided Pure-Clay Perimeter Fill Export (`src/engine/persistence.ts`, `WaterAndExport.ts`, `native/core/WaterAndExport.cpp`, `TerrainViewportController.ts`):** Added `exportConfiguredSceneAsGlb` exporting distinct GLB nodes (`TerrainHeightSurface`, `WaterSurface`, `PerimeterClayFill`) and live non-destructive viewport closure preview with dedicated `PureClayPerimeterDepth` (`RGB(158, 92, 62)` outside terrain mixer stack), independent `bottomLevel`, `downwardDepth`, and `outwardExtension`, plus `validatePerimeterFillMesh`.
+- **Verification Passed:** `npx tsc --noEmit`, `npm run test:engine` (`scripts/verify-engine.mjs` including all new assertions), `npm run assets:scan`, Linux `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` `landscaper_tests --assets public/assets` (zero warnings, all checks passed), Vite build (`compile_applet`), and ESLint/TS lint (`lint_applet`).
+- **Scope Preserved:** Vegetation distribution (`D-020`, `DBG-0027`, `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`) was NOT implemented (reserved for future phase); grass-card editor (`DBG-0009`) remains deferred.
+
+### Remaining Open Gates
+1. Live Chromium responsive screenshot audit across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`) and touch-device verification (Playwright/Chromium unavailable in this container).
+2. Windows MSVC x64 CI (`windows-2022`) compilation of `landscaper_core`/`landscaper_d3d11`/`landscaper_app` and HLSL `WaterVS.hlsl`/`WaterPS.hlsl`.
+3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), and deferred grass-card editor (`DBG-0009`).

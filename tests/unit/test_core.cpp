@@ -11,6 +11,7 @@
 #include "core/Png16Writer.hpp"
 #include "core/TerrainDocument.hpp"
 #include "core/TextureMixer.hpp"
+#include "core/WaterAndExport.hpp"
 #include "ui/ToolDescriptors.hpp"
 #include "volume/CaveAndTunnel.hpp"
 #include "volume/SurfaceNets.hpp"
@@ -278,6 +279,75 @@ void testToolDescriptorsAndManifest(const std::string& assetsDir) {
   }
 }
 
+void testWaterOceanAndPerimeterFillParity() {
+  const auto clamped = core::clampWaterRadius(120.0f);
+  check(clamped.clamped && std::abs(clamped.effective - core::kMaxWaterRadius) < 1e-4f,
+        "Water radius clamps at kMaxWaterRadius (64m)");
+
+  const auto swCap = core::capOceanSubdivision(96, core::QualityTier::Advanced, true);
+  check(swCap.wasCapped && swCap.effective == 32,
+        "Software renderer caps Ocean subdivision to 32");
+
+  core::WaterEnvironmentOptions planeEnv;
+  planeEnv.waterLevel = 2.25f;
+  planeEnv.waterSurfaceMode = core::WaterSurfaceMode::Plane;
+  planeEnv.waterRadius = 48.0f;
+  const auto planeT0 = core::buildWaterPlaneExportMesh(planeEnv, false, 0.0f);
+  const auto planeT5 = core::buildWaterPlaneExportMesh(planeEnv, false, 5.0f);
+  check(planeT0.isFlat && planeT0.subdivisions == 1 && planeT0.triangleCount == 2,
+        "Plane mode builds flat 1x1 water mesh");
+  check(planeT0.positions == planeT5.positions,
+        "Plane mode geometry stays invariant across time");
+
+  core::WaterEnvironmentOptions oceanEnv = planeEnv;
+  oceanEnv.waterSurfaceMode = core::WaterSurfaceMode::Ocean;
+  oceanEnv.waterRadius = 180.0f;
+  oceanEnv.oceanModifier.subdivision = 48;
+  oceanEnv.oceanModifier.waveAmplitude = 0.6f;
+  oceanEnv.oceanModifier.seed = 9123;
+  const auto oceanMesh = core::buildWaterPlaneExportMesh(oceanEnv, false, 1.5f);
+  check(!oceanMesh.isFlat && oceanMesh.subdivisions == 48,
+        "Ocean mode uses capability-bounded subdivided mesh");
+  check(std::abs(oceanMesh.effectiveRadius - core::kMaxWaterRadius) < 1e-4f &&
+            oceanMesh.bounds.maxX <= core::kMaxWaterRadius + 1e-4f,
+        "Ocean mesh clamps within terrain bounds");
+  const float expectedWave = core::evaluateOceanWaveHeight(
+      oceanMesh.positions[0], oceanMesh.positions[2], 1.5f, oceanEnv.oceanModifier);
+  check(std::abs(oceanMesh.positions[1] - (oceanEnv.waterLevel + expectedWave)) < 1e-4f,
+        "Ocean vertex height matches evaluateOceanWaveHeight");
+
+  const auto clay = core::generatePureClayRgba(32);
+  check(clay.size() == 32 * 32 * 4, "Pure clay RGBA texture populates 32x32x4 buffer");
+  double sumR = 0.0;
+  double sumG = 0.0;
+  double sumB = 0.0;
+  for (size_t i = 0; i < clay.size(); i += 4) {
+    sumR += clay[i];
+    sumG += clay[i + 1];
+    sumB += clay[i + 2];
+  }
+  const double cnt = 32.0 * 32.0;
+  check(std::abs(sumR / cnt - 158.0) < 6.0 && std::abs(sumG / cnt - 92.0) < 6.0 &&
+            std::abs(sumB / cnt - 62.0) < 6.0,
+        "Pure clay generator matches canonical RGB(158, 92, 62)");
+
+  core::TerrainDocument alpine(core::TerrainPreset::Alpine);
+  core::PerimeterFillExportOptions fillOpts{};
+  fillOpts.enabled = true;
+  fillOpts.bottomLevel = -3.5f;
+  fillOpts.downwardDepth = 6.0f;
+  fillOpts.outwardExtension = 3.0f;
+  const auto fillMesh = core::buildFourSidedPerimeterFillMesh(
+      alpine.heights(), core::kGridSize, core::kWorldSize, fillOpts);
+  const auto report = core::validatePerimeterFillMesh(fillMesh);
+  check(report.valid && !report.hasNaN && report.invertedWindingCount == 0 &&
+            report.sideCount == 4 && report.cornerGapMax < 1e-4f,
+        "Four-sided perimeter fill closure validates cleanly across uneven edges");
+  check(std::abs(fillMesh.bottomY - (-9.5f)) < 1e-4f &&
+            std::abs(report.bounds.maxX - (core::kHalfWorld + 3.0f)) < 1e-3f,
+        "Perimeter fill bottomY and outward extension match configured bounds");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -294,6 +364,7 @@ int main(int argc, char** argv) {
   testSurfaceNetsAndPng16();
   testChunkedSdfCaveAndTunnelParity();
   testToolDescriptorsAndManifest(assetsDir);
+  testWaterOceanAndPerimeterFillParity();
 
   if (gFailures > 0) {
     std::cerr << gFailures << " test(s) FAILED.\n";

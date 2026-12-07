@@ -132,24 +132,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
-          {/* Animated Ocean */}
-          <section className="space-y-2 bg-[#111315] border border-[#242931] rounded-[var(--radius-panel)] p-3.5">
-            <label className="flex items-start justify-between gap-3 cursor-pointer">
-              <div>
-                <div className="font-semibold text-[#e6e8eb]">Animated Ocean</div>
-                <p className="text-[11px] text-[#8d96a3] mt-0.5 leading-relaxed">
-                  Continuously animates surface ripples on the flat water plane using a persistent seed.
-                  Decorative only; never modifies terrain or caves.
-                </p>
+          {/* Tool Button Size & Interface Scale (2026-12-07 D-018) */}
+          <section className="space-y-3 bg-[#111315] border border-[#242931] rounded-[var(--radius-panel)] p-3.5">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-[#e6e8eb]">Minimum tool button size</div>
+                  <p className="text-[11px] text-[#8d96a3] mt-0.5">
+                    Horizontal tool shelf hit target &amp; minimum footprint (default 60×60 CSS px).
+                  </p>
+                </div>
+                <span className="text-[#38bdf8] font-medium tabular-nums">
+                  {preferences.toolButtonMinSize} px
+                </span>
               </div>
               <input
-                type="checkbox"
-                aria-label="Animated Ocean"
-                checked={preferences.animatedOcean}
-                onChange={(e) => onChangePreferences({ animatedOcean: e.target.checked })}
-                className="accent-[#38bdf8] w-4 h-4 mt-1 shrink-0 cursor-pointer"
+                type="range"
+                aria-label="Minimum tool button size"
+                min={44}
+                max={88}
+                step={2}
+                value={preferences.toolButtonMinSize}
+                onChange={(e) =>
+                  onChangePreferences({ toolButtonMinSize: parseInt(e.target.value, 10) })
+                }
+                className="w-full studio-slider"
               />
-            </label>
+            </div>
+
+            <div className="pt-2.5 border-t border-[#242931] space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-[#e6e8eb]">Interface scale</div>
+                  <p className="text-[11px] text-[#8d96a3] mt-0.5">
+                    Scales side panels, labels, controls, and spacing coherently without clipping.
+                  </p>
+                </div>
+                <span className="text-[#38bdf8] font-medium tabular-nums">
+                  {Math.round(preferences.interfaceScale * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Interface scale"
+                min={0.8}
+                max={1.35}
+                step={0.05}
+                value={preferences.interfaceScale}
+                onChange={(e) =>
+                  onChangePreferences({ interfaceScale: parseFloat(e.target.value) })
+                }
+                className="w-full studio-slider"
+              />
+            </div>
           </section>
 
           {/* N-panel Background Opacity */}

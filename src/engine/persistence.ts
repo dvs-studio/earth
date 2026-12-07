@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { CELL_SIZE, GRID_SIZE, TerrainDocument, WORLD_SIZE } from './TerrainDocument';
-import { ProjectManifestV1 } from './types';
+import { ProjectManifestV1, SceneExportOptions } from './types';
+import {
+  buildFourSidedPerimeterFillMesh,
+  buildWaterPlaneExportMesh,
+  generatePureClayRgba,
+  PERIMETER_FILL_NODE_NAME,
+  PURE_CLAY_MATERIAL_NAME,
+  TERRAIN_EXPORT_GROUP_NAME,
+  WATER_SURFACE_NODE_NAME,
+} from './WaterAndExport';
 
 const DB_NAME = 'landscaper-3d-store';
 const STORE_NAME = 'projects';
@@ -281,5 +290,136 @@ export async function exportSceneAsGlb(
     const json = JSON.stringify(result, null, 2);
     const blob = new Blob([json], { type: 'model/gltf+json' });
     triggerDownload(blob, `${slug}.gltf`);
+  }
+}
+
+export async function exportConfiguredSceneAsGlb(params: {
+  doc: TerrainDocument;
+  sourceExportRoot: THREE.Object3D;
+  options: SceneExportOptions;
+  pureClayTex?: THREE.DataTexture | null;
+  isSoftwareGl?: boolean;
+  waterWaveTimeSec?: number;
+  binary?: boolean;
+}): Promise<{ exportedNodes: string[]; triangleCount: number }> {
+  const {
+    doc,
+    sourceExportRoot,
+    options,
+    pureClayTex = null,
+    isSoftwareGl = false,
+    waterWaveTimeSec = 0,
+    binary = true,
+  } = params;
+
+  const tempGroup = new THREE.Group();
+  tempGroup.name = 'LandscaperExportScene';
+  const tempGeos: THREE.BufferGeometry[] = [];
+  const tempMats: THREE.Material[] = [];
+  const tempTexs: THREE.Texture[] = [];
+  const exportedNodes: string[] = [];
+  let triangleCount = 0;
+
+  try {
+    if (options.includeTerrainHeight) {
+      const terrainCarrier = new THREE.Group();
+      terrainCarrier.name = TERRAIN_EXPORT_GROUP_NAME;
+      for (const child of sourceExportRoot.children) {
+        if (child.name === WATER_SURFACE_NODE_NAME || child.name === PERIMETER_FILL_NODE_NAME) {
+          continue;
+        }
+        const clone = child.clone(true);
+        terrainCarrier.add(clone);
+      }
+      tempGroup.add(terrainCarrier);
+      exportedNodes.push(TERRAIN_EXPORT_GROUP_NAME);
+    }
+
+    if (options.includeWaterSurface) {
+      const waterBuilt = buildWaterPlaneExportMesh(
+        doc.environment,
+        isSoftwareGl,
+        doc.environment.waterWaveAnimation ? waterWaveTimeSec : 0
+      );
+      const waterGeo = new THREE.BufferGeometry();
+      waterGeo.setAttribute('position', new THREE.BufferAttribute(waterBuilt.positions, 3));
+      waterGeo.setAttribute('normal', new THREE.BufferAttribute(waterBuilt.normals, 3));
+      waterGeo.setAttribute('uv', new THREE.BufferAttribute(waterBuilt.uvs, 2));
+      waterGeo.setIndex(new THREE.BufferAttribute(waterBuilt.indices, 1));
+      waterGeo.computeBoundingBox();
+      waterGeo.computeBoundingSphere();
+
+      const waterExportMat = new THREE.MeshStandardMaterial({
+        name: 'WaterSurfaceMaterial',
+        color: new THREE.Color(doc.environment.waterTint ?? '#1d5c7a'),
+        roughness: doc.environment.waterRoughness ?? 0.14,
+        metalness: 0.08,
+        transparent: true,
+        opacity: doc.environment.waterOpacity ?? 0.8,
+      });
+
+      const waterExportMesh = new THREE.Mesh(waterGeo, waterExportMat);
+      waterExportMesh.name = WATER_SURFACE_NODE_NAME;
+      tempGroup.add(waterExportMesh);
+
+      tempGeos.push(waterGeo);
+      tempMats.push(waterExportMat);
+      exportedNodes.push(WATER_SURFACE_NODE_NAME);
+      triangleCount += waterBuilt.triangleCount;
+    }
+
+    if (options.perimeterFill.enabled) {
+      const fillBuilt = buildFourSidedPerimeterFillMesh(
+        doc.heights,
+        GRID_SIZE,
+        WORLD_SIZE,
+        options.perimeterFill
+      );
+      const fillGeo = new THREE.BufferGeometry();
+      fillGeo.setAttribute('position', new THREE.BufferAttribute(fillBuilt.positions, 3));
+      fillGeo.setAttribute('normal', new THREE.BufferAttribute(fillBuilt.normals, 3));
+      fillGeo.setAttribute('uv', new THREE.BufferAttribute(fillBuilt.uvs, 2));
+      fillGeo.setIndex(new THREE.BufferAttribute(fillBuilt.indices, 1));
+      fillGeo.computeBoundingBox();
+      fillGeo.computeBoundingSphere();
+
+      let clayMap = pureClayTex;
+      if (!clayMap) {
+        const size = 128;
+        clayMap = new THREE.DataTexture(generatePureClayRgba(size), size, size, THREE.RGBAFormat);
+        clayMap.colorSpace = THREE.SRGBColorSpace;
+        clayMap.wrapS = THREE.RepeatWrapping;
+        clayMap.wrapT = THREE.RepeatWrapping;
+        clayMap.needsUpdate = true;
+        tempTexs.push(clayMap);
+      }
+
+      const clayMat = new THREE.MeshStandardMaterial({
+        name: PURE_CLAY_MATERIAL_NAME,
+        map: clayMap,
+        roughness: 0.9,
+        metalness: 0.02,
+      });
+
+      const fillMesh = new THREE.Mesh(fillGeo, clayMat);
+      fillMesh.name = PERIMETER_FILL_NODE_NAME;
+      tempGroup.add(fillMesh);
+
+      tempGeos.push(fillGeo);
+      tempMats.push(clayMat);
+      exportedNodes.push(PERIMETER_FILL_NODE_NAME);
+      triangleCount += fillBuilt.triangleCount;
+    }
+
+    if (exportedNodes.length === 0) {
+      throw new Error('Select at least one export component (Terrain, Water, or Clay Perimeter Fill).');
+    }
+
+    await exportSceneAsGlb(tempGroup, doc.projectName, binary);
+    return { exportedNodes, triangleCount };
+  } finally {
+    tempGeos.forEach((g) => g.dispose());
+    tempMats.forEach((m) => m.dispose());
+    tempTexs.forEach((t) => t.dispose());
   }
 }

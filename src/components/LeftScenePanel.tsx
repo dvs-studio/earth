@@ -130,7 +130,7 @@ export const LeftScenePanel: React.FC<LeftScenePanelProps> = ({
   return (
     <aside
       aria-label="Scene & Assets Left Panel"
-      className="w-60 max-w-[85vw] npanel-surface border-r border-[#282e36] flex flex-col min-h-0 overflow-hidden shrink-0 z-30 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:left-0 max-[899px]:shadow-2xl"
+      className="landscaper-leftpanel max-w-[85vw] npanel-surface border-r border-[#282e36] flex flex-col min-h-0 overflow-hidden shrink-0 z-30 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:left-0 max-[899px]:shadow-2xl"
     >
       {/* Mobile Header */}
       <div className="flex items-center justify-between min-[900px]:hidden px-2.5 py-2 border-b border-[#282e36] shrink-0">

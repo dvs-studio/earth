@@ -57,7 +57,8 @@ export type MaxTextureWidthOption = 2048 | 1024 | 512 | 256;
 export interface AppPreferences {
   textureOptimizationEnabled: boolean;
   maxTextureWidth: MaxTextureWidthOption;
-  animatedOcean: boolean;
+  toolButtonMinSize: number; // Default 60 CSS px (editable 44..88)
+  interfaceScale: number; // Default 1.0 (editable 0.8..1.35)
   nPanelBgOpacity: number; // 0.78 .. 0.98
   navigationInputMode: FpvInputMode;
   fpvMoveSpeed: number;
@@ -208,6 +209,32 @@ export interface ScatterRuleSettings {
   seed: number;
 }
 
+export type WaterSurfaceMode = 'plane' | 'ocean';
+
+export interface OceanModifierSettings {
+  subdivision: number;
+  waveScale: number;
+  waveAmplitude: number;
+  waveDirectionDeg: number;
+  waveSpeed: number;
+  waveDetail: number;
+  seed: number;
+}
+
+export interface PerimeterFillExportOptions {
+  enabled: boolean;
+  previewInViewport: boolean;
+  bottomLevel: number;
+  downwardDepth: number;
+  outwardExtension: number;
+}
+
+export interface SceneExportOptions {
+  includeTerrainHeight: boolean;
+  includeWaterSurface: boolean;
+  perimeterFill: PerimeterFillExportOptions;
+}
+
 export interface EnvironmentSettings {
   waterEnabled: boolean;
   waterLevel: number;
@@ -225,6 +252,11 @@ export interface EnvironmentSettings {
   waterWaveScale?: number;
   waterWaveSpeed?: number;
   waterShoreDepth?: number;
+  waterSurfaceMode?: WaterSurfaceMode;
+  waterWaveAnimation?: boolean;
+  waterTextureAnimation?: boolean;
+  waterRadius?: number;
+  oceanModifier?: OceanModifierSettings;
 }
 
 export interface ErosionSettings {
@@ -417,4 +449,5 @@ export interface ProjectManifestV1 {
   mixerLayers?: TextureMixerLayer[];
   heightDisplacement?: HeightDisplacementSettings;
   caveData?: CaveDocumentData;
+  exportOptions?: SceneExportOptions;
 }

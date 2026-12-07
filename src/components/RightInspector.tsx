@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -26,7 +26,6 @@ import {
   Plus,
   Route,
   Scissors,
-  Settings,
   Shuffle,
   Sliders,
   Sparkles,
@@ -48,16 +47,29 @@ import {
   MaterialTool,
   MixerBlendMode,
   MixerMaskSource,
+  OceanModifierSettings,
   PathKind,
   QualityTier,
   ScatterRuleSettings,
+  SceneExportOptions,
   SplinePath,
   TerrainTool,
   TextureFillOptions,
   TextureMixerLayer,
   TunnelProfileShape,
+  WaterSurfaceMode,
   WorkspaceMode,
 } from '../engine/types';
+import {
+  buildFourSidedPerimeterFillMesh,
+  capOceanSubdivision,
+  clampWaterRadius,
+  MAX_WATER_RADIUS,
+  normalizeOceanModifier,
+  PURE_CLAY_MATERIAL_NAME,
+  resolveWaterSurfaceMode,
+  validatePerimeterFillMesh,
+} from '../engine/WaterAndExport';
 import { AssetCategory } from './AssetGalleryModal';
 
 const CAVE_MATERIALS = [
@@ -125,8 +137,10 @@ interface RightInspectorProps {
   scatterCount: number;
   environment: EnvironmentSettings;
   onChangeEnvironment: (patch: Partial<EnvironmentSettings>) => void;
-  animatedOcean: boolean;
-  onOpenSettings: () => void;
+  isSoftwareGl?: boolean;
+  exportOptions: SceneExportOptions;
+  onChangeExportOptions: (patch: Partial<SceneExportOptions>) => void;
+  terrainHeights: Float32Array;
   onExportGlb: (binary: boolean) => void;
   onExportHeightmap: () => void;
   onImportHeightmapClick: () => void;
@@ -221,8 +235,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   scatterCount,
   environment,
   onChangeEnvironment,
-  animatedOcean,
-  onOpenSettings,
+  isSoftwareGl = false,
+  exportOptions,
+  onChangeExportOptions,
+  terrainHeights,
   onExportGlb,
   onExportHeightmap,
   onImportHeightmapClick,
@@ -293,11 +309,27 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     });
   };
 
+  const perimeterReport = useMemo(() => {
+    if (
+      workspace !== 'export' ||
+      (!exportOptions.perimeterFill.enabled && !exportOptions.perimeterFill.previewInViewport)
+    ) {
+      return null;
+    }
+    const built = buildFourSidedPerimeterFillMesh(
+      terrainHeights,
+      129,
+      128,
+      exportOptions.perimeterFill
+    );
+    return validatePerimeterFillMesh(built);
+  }, [workspace, exportOptions.perimeterFill, terrainHeights]);
+
   return (
     <aside
       ref={asideRef}
       aria-label="Contextual Inspector Panel"
-      className={`landscaper-inspector w-76 max-w-[90vw] npanel-surface border-l border-[#282e36] overflow-y-auto shrink-0 z-30 p-3 space-y-5 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:right-0 max-[899px]:shadow-2xl ${
+      className={`landscaper-inspector max-w-[90vw] npanel-surface border-l border-[#282e36] overflow-y-auto shrink-0 z-30 p-3 space-y-5 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:right-0 max-[899px]:shadow-2xl ${
         isFlyout && !isPinned ? 'shadow-2xl' : ''
       }`}
     >
@@ -663,21 +695,32 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Texture Fill Bucket & Layered Texture Mixer (Materials Workspace) */}
+      {/* Material Tools Group: Material Fill & Material Mixer (Materials Workspace) */}
       {workspace === 'materials' && (
-        <>
-          <section id="inspector-section-texture-fill" className="space-y-2.5 pt-4 border-t border-[#282e36]">
-            <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
-                <PaintBucket className="w-3 h-3 text-[#34d399]" />
-                <span>Texture Fill Bucket</span>
+        <div
+          id="inspector-section-material-tools"
+          className="space-y-4 pt-3 border-t border-[#282e36]"
+        >
+          <div className="bg-[#12161c] border border-[#2a333d] rounded-[var(--radius-panel)] p-3 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#242c35] pb-2">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#c7cdd6]">
+                Material Tools · Fill &amp; Mixer
               </div>
-              {materialTool === 'texture-fill' && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#18302b] text-[#34d399]">
-                  Active Tool
-                </span>
-              )}
+              <span className="text-[10px] text-[#7e8794]">Separate ops</span>
             </div>
+
+            <section id="inspector-section-texture-fill" className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                  <PaintBucket className="w-3 h-3 text-[#34d399]" />
+                  <span>Material Fill (Bucket)</span>
+                </div>
+                {materialTool === 'texture-fill' && (
+                  <span className="text-[10px] text-[#34d399] font-medium">
+                    Active Tool
+                  </span>
+                )}
+              </div>
 
             <div className="grid grid-cols-2 gap-1 text-xs">
               {(['contiguous', 'global'] as const).map((m) => (
@@ -1130,6 +1173,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               )}
             </div>
           </section>
+          </div>
 
           <section className="space-y-3 pt-4 border-t border-[#282e36]">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
@@ -1210,7 +1254,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span>Bake Relief to Terrain (Undoable)</span>
             </button>
           </section>
-        </>
+        </div>
       )}
 
       {/* Terrain Erosion Simulation */}
@@ -1974,136 +2018,330 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Environment, Water Shader & Atmosphere Inspector */}
+      {/* Environment, Water Level Controls, Ocean Modifier & Atmosphere Inspector */}
       {workspace === 'environment' && (
         <section id="inspector-section-environment" className="space-y-4">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-            Water Readability &amp; Atmosphere
-          </div>
-
-          <label className="flex items-center justify-between text-xs cursor-pointer">
-            <span className="text-[#c7cdd6]">Enable Water Plane</span>
-            <input
-              type="checkbox"
-              checked={environment.waterEnabled}
-              onChange={(e) => onChangeEnvironment({ waterEnabled: e.target.checked })}
-              className="accent-[#38bdf8] w-4 h-4"
-            />
-          </label>
-
-          {environment.waterEnabled && (
-            <div className="space-y-3 npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5">
-              <SliderField
-                label="Water Elevation"
-                value={environment.waterLevel}
-                min={-6}
-                max={16}
-                step={0.2}
-                unit=" m"
-                onChange={(waterLevel) => onChangeEnvironment({ waterLevel })}
-              />
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <label className="flex items-center justify-between">
-                  <span className="text-[#9aa3af]">Shallow Tint</span>
-                  <input
-                    type="color"
-                    value={environment.waterTint ?? '#2c7e9c'}
-                    onChange={(e) => onChangeEnvironment({ waterTint: e.target.value })}
-                    className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
-                  />
-                </label>
-                <label className="flex items-center justify-between">
-                  <span className="text-[#9aa3af]">Deep Tint</span>
-                  <input
-                    type="color"
-                    value={environment.waterDeepTint ?? '#0e3550'}
-                    onChange={(e) => onChangeEnvironment({ waterDeepTint: e.target.value })}
-                    className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              <SliderField
-                label="Opacity"
-                value={environment.waterOpacity ?? 0.72}
-                min={0.2}
-                max={0.95}
-                step={0.02}
-                onChange={(waterOpacity) => onChangeEnvironment({ waterOpacity })}
-              />
-              <SliderField
-                label="Roughness"
-                value={environment.waterRoughness ?? 0.14}
-                min={0.02}
-                max={0.6}
-                step={0.02}
-                onChange={(waterRoughness) => onChangeEnvironment({ waterRoughness })}
-              />
-              <SliderField
-                label="Reflection Strength"
-                value={environment.waterReflectionStrength ?? 0.75}
-                min={0}
-                max={1.5}
-                step={0.05}
-                onChange={(waterReflectionStrength) =>
-                  onChangeEnvironment({ waterReflectionStrength })
-                }
-              />
-              <SliderField
-                label="Shore Transition Depth"
-                value={environment.waterShoreDepth ?? 2.4}
-                min={0.4}
-                max={6.5}
-                step={0.2}
-                unit=" m"
-                onChange={(waterShoreDepth) => onChangeEnvironment({ waterShoreDepth })}
-              />
-              <SliderField
-                label="Wave / Ripple Scale"
-                value={environment.waterWaveScale ?? 1.0}
-                min={0.3}
-                max={3}
-                step={0.1}
-                onChange={(waterWaveScale) => onChangeEnvironment({ waterWaveScale })}
-              />
-              <SliderField
-                label="Wave Speed"
-                value={environment.waterWaveSpeed ?? 1.0}
-                min={0.1}
-                max={3}
-                step={0.1}
-                onChange={(waterWaveSpeed) => onChangeEnvironment({ waterWaveSpeed })}
-              />
-
-              <div className="flex items-center justify-between pt-1.5 border-t border-[#20262e] text-[11px]">
-                <span className="text-[#9aa3af]">
-                  Ocean Motion: <strong className="text-[#38bdf8]">{animatedOcean ? 'Live' : 'Static'}</strong>
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeEnvironment({
-                        oceanSeed: Math.floor(Math.random() * 89999) + 1000,
-                      })
-                    }
-                    className="px-2 py-0.5 rounded-[var(--radius-btn)] bg-[#1b222a] border border-[#2f3945] text-[#c7cdd6] hover:text-white cursor-pointer"
-                  >
-                    Reroll
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenSettings}
-                    title="Toggle Animated Ocean in Settings"
-                    className="p-1 rounded-[var(--radius-btn)] bg-[#1b222a] border border-[#2f3945] text-[#9aa3af] hover:text-white cursor-pointer"
-                  >
-                    <Settings className="w-3 h-3" />
-                  </button>
+          {(() => {
+            const waterMode = resolveWaterSurfaceMode(environment);
+            const oceanMod = normalizeOceanModifier(
+              environment.oceanModifier,
+              environment.oceanSeed ?? 7421
+            );
+            const radiusInfo = clampWaterRadius(
+              environment.waterRadius ?? MAX_WATER_RADIUS,
+              MAX_WATER_RADIUS
+            );
+            const subdivInfo = capOceanSubdivision(
+              oceanMod.subdivision,
+              environment.qualityTier,
+              isSoftwareGl
+            );
+            const updateOceanMod = (patch: Partial<OceanModifierSettings>) => {
+              onChangeEnvironment({
+                oceanModifier: { ...oceanMod, ...patch },
+                ...(patch.seed !== undefined ? { oceanSeed: patch.seed } : {}),
+              });
+            };
+            return (
+              <>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                  Water Level Controls
                 </div>
-              </div>
-            </div>
-          )}
+
+                <label className="flex items-center justify-between text-xs cursor-pointer">
+                  <span className="text-[#c7cdd6]">Enable Water Surface</span>
+                  <input
+                    type="checkbox"
+                    checked={environment.waterEnabled}
+                    onChange={(e) => onChangeEnvironment({ waterEnabled: e.target.checked })}
+                    className="accent-[#38bdf8] w-4 h-4"
+                  />
+                </label>
+
+                {environment.waterEnabled && (
+                  <div className="space-y-3 npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5">
+                    <SliderField
+                      label="Water Elevation"
+                      value={environment.waterLevel}
+                      min={-6}
+                      max={16}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(waterLevel) => onChangeEnvironment({ waterLevel })}
+                    />
+
+                    <SliderField
+                      label="Opacity"
+                      value={environment.waterOpacity ?? 0.8}
+                      min={0.05}
+                      max={0.98}
+                      step={0.02}
+                      onChange={(waterOpacity) => onChangeEnvironment({ waterOpacity })}
+                    />
+
+                    {/* Manual Water Distance Radius (clamped to Landscaper bounds) */}
+                    <div className="space-y-1.5 pt-1.5 border-t border-[#20262e]">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label htmlFor="water-radius-input" className="text-[#9aa3af]">
+                          Ocean Distance Radius
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            id="water-radius-input"
+                            type="number"
+                            min={2}
+                            max={128}
+                            step={1}
+                            value={environment.waterRadius ?? MAX_WATER_RADIUS}
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              if (Number.isFinite(val)) {
+                                onChangeEnvironment({ waterRadius: val });
+                              }
+                            }}
+                            className="w-16 bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-xs text-right text-[#e6e8eb] tabular-nums"
+                          />
+                          <span className="text-[11px] text-[#7e8794]">m</span>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Ocean Distance Radius Slider"
+                        min={2}
+                        max={MAX_WATER_RADIUS}
+                        step={1}
+                        value={radiusInfo.effective}
+                        onChange={(e) =>
+                          onChangeEnvironment({ waterRadius: parseFloat(e.target.value) })
+                        }
+                        className="w-full studio-slider"
+                      />
+                      <div className="text-[10.5px] text-[#8d96a3] flex items-center justify-between tabular-nums">
+                        <span>
+                          Effective: <strong className="text-[#38bdf8]">{radiusInfo.effective.toFixed(1)} m</strong>
+                        </span>
+                        <span>Max limit: {radiusInfo.maxRadius} m</span>
+                      </div>
+                      {radiusInfo.clamped && (
+                        <div className="text-[10.5px] text-[#f59e0b]">
+                          Requested radius clamped to Landscaper world limit ({radiusInfo.maxRadius} m).
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Independent Wave Animation & Texture Animation toggles */}
+                    <div className="space-y-2 pt-2 border-t border-[#20262e]">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                        Water Animation
+                      </div>
+
+                      <label
+                        className={`flex items-start justify-between gap-2 text-xs ${
+                          waterMode === 'plane' ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-[#c7cdd6]">Wave Animation</div>
+                          <div className="text-[10px] text-[#7e8794]">
+                            {waterMode === 'plane'
+                              ? 'Unavailable in Plane mode (plane remains flat)'
+                              : 'Animates Ocean wave vertex displacement'}
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          aria-label="Wave Animation"
+                          disabled={waterMode === 'plane'}
+                          checked={waterMode === 'ocean' && Boolean(environment.waterWaveAnimation)}
+                          onChange={(e) =>
+                            onChangeEnvironment({ waterWaveAnimation: e.target.checked })
+                          }
+                          className="accent-[#38bdf8] w-4 h-4 mt-0.5 shrink-0"
+                        />
+                      </label>
+
+                      <label className="flex items-start justify-between gap-2 text-xs cursor-pointer">
+                        <div>
+                          <div className="text-[#c7cdd6]">Texture Animation</div>
+                          <div className="text-[10px] text-[#7e8794]">
+                            Animates surface ripple sheen independently
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          aria-label="Texture Animation"
+                          checked={Boolean(environment.waterTextureAnimation)}
+                          onChange={(e) =>
+                            onChangeEnvironment({ waterTextureAnimation: e.target.checked })
+                          }
+                          className="accent-[#38bdf8] w-4 h-4 mt-0.5 shrink-0"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs pt-1.5 border-t border-[#20262e]">
+                      <label className="flex items-center justify-between">
+                        <span className="text-[#9aa3af]">Shallow Tint</span>
+                        <input
+                          type="color"
+                          value={environment.waterTint ?? '#2c7e9c'}
+                          onChange={(e) => onChangeEnvironment({ waterTint: e.target.value })}
+                          className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between">
+                        <span className="text-[#9aa3af]">Deep Tint</span>
+                        <input
+                          type="color"
+                          value={environment.waterDeepTint ?? '#0e3550'}
+                          onChange={(e) => onChangeEnvironment({ waterDeepTint: e.target.value })}
+                          className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <SliderField
+                      label="Roughness"
+                      value={environment.waterRoughness ?? 0.14}
+                      min={0.02}
+                      max={0.6}
+                      step={0.02}
+                      onChange={(waterRoughness) => onChangeEnvironment({ waterRoughness })}
+                    />
+                    <SliderField
+                      label="Reflection Strength"
+                      value={environment.waterReflectionStrength ?? 0.75}
+                      min={0}
+                      max={1.5}
+                      step={0.05}
+                      onChange={(waterReflectionStrength) =>
+                        onChangeEnvironment({ waterReflectionStrength })
+                      }
+                    />
+                    <SliderField
+                      label="Shore Transition Depth"
+                      value={environment.waterShoreDepth ?? 2.4}
+                      min={0.4}
+                      max={6.5}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(waterShoreDepth) => onChangeEnvironment({ waterShoreDepth })}
+                    />
+                  </div>
+                )}
+
+                {/* Modifier Stack: Ocean Modifier */}
+                <div className="space-y-2.5 npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                      Modifier Stack · Ocean Modifier
+                    </div>
+                    <span className="text-[10px] text-[#8d96a3] capitalize">
+                      {waterMode}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1 text-xs" role="radiogroup" aria-label="Water Surface Mode">
+                    {(['plane', 'ocean'] as WaterSurfaceMode[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        role="radio"
+                        aria-checked={waterMode === m}
+                        onClick={() => onChangeEnvironment({ waterSurfaceMode: m })}
+                        className={`min-h-[34px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                          waterMode === m
+                            ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e] font-medium'
+                            : 'bg-[#111315] text-[#9aa3af] border-[#282e36] hover:text-white'
+                        }`}
+                      >
+                        {m === 'plane' ? 'Plane (Flat)' : 'Ocean (Waves)'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {waterMode === 'plane' ? (
+                    <p className="text-[11px] text-[#8d96a3] leading-relaxed">
+                      Flat 1×1 water plane without wave subdivisions or vertex displacement.
+                      Texture Animation remains available above.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 pt-1">
+                      <SliderField
+                        label={`Subdivision (${subdivInfo.effective}×${subdivInfo.effective}${
+                          subdivInfo.wasCapped ? ` · cap ${subdivInfo.cap}` : ''
+                        })`}
+                        value={oceanMod.subdivision}
+                        min={8}
+                        max={96}
+                        step={4}
+                        onChange={(subdivision) => updateOceanMod({ subdivision })}
+                      />
+                      <SliderField
+                        label="Wave Scale / Length"
+                        value={oceanMod.waveScale}
+                        min={0.2}
+                        max={4.0}
+                        step={0.1}
+                        onChange={(waveScale) => updateOceanMod({ waveScale })}
+                      />
+                      <SliderField
+                        label="Wave Amplitude"
+                        value={oceanMod.waveAmplitude}
+                        min={0}
+                        max={1.5}
+                        step={0.05}
+                        unit=" m"
+                        onChange={(waveAmplitude) => updateOceanMod({ waveAmplitude })}
+                      />
+                      <SliderField
+                        label="Wave Direction"
+                        value={oceanMod.waveDirectionDeg}
+                        min={0}
+                        max={360}
+                        step={5}
+                        unit="°"
+                        onChange={(waveDirectionDeg) => updateOceanMod({ waveDirectionDeg })}
+                      />
+                      <SliderField
+                        label="Wave Speed"
+                        value={oceanMod.waveSpeed}
+                        min={0.1}
+                        max={3.0}
+                        step={0.1}
+                        onChange={(waveSpeed) => updateOceanMod({ waveSpeed })}
+                      />
+                      <SliderField
+                        label="Wave Detail (Octaves)"
+                        value={oceanMod.waveDetail}
+                        min={1}
+                        max={4}
+                        step={1}
+                        onChange={(waveDetail) => updateOceanMod({ waveDetail })}
+                      />
+                      <div className="flex items-center justify-between pt-1 border-t border-[#20262e] text-[11px]">
+                        <span className="text-[#8d96a3] tabular-nums">
+                          Seed: {oceanMod.seed}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateOceanMod({
+                              seed: Math.floor(Math.random() * 89999) + 1000,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1b222a] border border-[#2f3945] text-[#c7cdd6] hover:text-white cursor-pointer"
+                        >
+                          <Shuffle className="w-3 h-3" />
+                          <span>Reroll Seed</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            );
+          })()}
 
           <SliderField
             label="Sun Azimuth"
@@ -2169,7 +2407,151 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       {workspace === 'export' && (
         <section id="inspector-section-export" className="space-y-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-            3D Scene Interchange
+            3D Scene Export Components
+          </div>
+
+          <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 space-y-2.5 text-xs">
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-[#c7cdd6]">Include Terrain Height Surface</span>
+              <input
+                type="checkbox"
+                checked={exportOptions.includeTerrainHeight}
+                onChange={(e) =>
+                  onChangeExportOptions({ includeTerrainHeight: e.target.checked })
+                }
+                className="accent-[#38bdf8] w-4 h-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <span className="text-[#c7cdd6]">Include Water-Level Surface</span>
+              <input
+                type="checkbox"
+                checked={exportOptions.includeWaterSurface}
+                onChange={(e) =>
+                  onChangeExportOptions({ includeWaterSurface: e.target.checked })
+                }
+                className="accent-[#38bdf8] w-4 h-4"
+              />
+            </label>
+
+            <label className="flex items-center justify-between cursor-pointer pt-1.5 border-t border-[#20262e]">
+              <span className="text-[#e6e8eb] font-medium">
+                Four-Sided Clay Perimeter Fill
+              </span>
+              <input
+                type="checkbox"
+                checked={exportOptions.perimeterFill.enabled}
+                onChange={(e) =>
+                  onChangeExportOptions({
+                    perimeterFill: {
+                      ...exportOptions.perimeterFill,
+                      enabled: e.target.checked,
+                    },
+                  })
+                }
+                className="accent-[#f59e0b] w-4 h-4"
+              />
+            </label>
+
+            <div className="space-y-2 pt-1.5 border-t border-[#20262e]">
+              <label className="flex items-center justify-between text-[11px] cursor-pointer">
+                <span className="text-[#9aa3af]">Preview Closure in Viewport</span>
+                <input
+                  type="checkbox"
+                  checked={exportOptions.perimeterFill.previewInViewport}
+                  onChange={(e) =>
+                    onChangeExportOptions({
+                      perimeterFill: {
+                        ...exportOptions.perimeterFill,
+                        previewInViewport: e.target.checked,
+                      },
+                    })
+                  }
+                  className="accent-[#38bdf8] w-4 h-4"
+                />
+              </label>
+
+              <SliderField
+                label="Bottom Level"
+                value={exportOptions.perimeterFill.bottomLevel}
+                min={-16}
+                max={12}
+                step={0.5}
+                unit=" m"
+                onChange={(bottomLevel) =>
+                  onChangeExportOptions({
+                    perimeterFill: {
+                      ...exportOptions.perimeterFill,
+                      bottomLevel,
+                    },
+                  })
+                }
+              />
+
+              <SliderField
+                label="Downward Depth"
+                value={exportOptions.perimeterFill.downwardDepth}
+                min={0.5}
+                max={24}
+                step={0.5}
+                unit=" m"
+                onChange={(downwardDepth) =>
+                  onChangeExportOptions({
+                    perimeterFill: {
+                      ...exportOptions.perimeterFill,
+                      downwardDepth,
+                    },
+                  })
+                }
+              />
+
+              <SliderField
+                label="Outward Extension"
+                value={exportOptions.perimeterFill.outwardExtension}
+                min={0}
+                max={12}
+                step={0.25}
+                unit=" m"
+                onChange={(outwardExtension) =>
+                  onChangeExportOptions({
+                    perimeterFill: {
+                      ...exportOptions.perimeterFill,
+                      outwardExtension,
+                    },
+                  })
+                }
+              />
+
+              <div className="text-[10.5px] text-[#8d96a3] bg-[#101419] border border-[#222933] rounded-[var(--radius-input)] p-2 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-2.5 h-2.5 rounded-sm border border-[#7c533c] shrink-0"
+                    style={{ backgroundColor: '#9e5c3e' }}
+                  />
+                  <span className="text-[#c7cdd6] truncate">
+                    Dedicated material: {PURE_CLAY_MATERIAL_NAME}
+                  </span>
+                </div>
+                <div className="text-[10px] text-[#7e8794]">
+                  Pure-clay base texture isolated on extruded perimeter depth only (never blended into terrain materials).
+                </div>
+                {perimeterReport && (
+                  <div className="pt-1 border-t border-[#1e242c] tabular-nums space-y-0.5 text-[10px]">
+                    <div className={perimeterReport.valid ? 'text-[#34d399]' : 'text-[#f43f5e]'}>
+                      {perimeterReport.valid
+                        ? `Valid 4-sided closure · ${perimeterReport.triangleCount} tris · corner gap ${perimeterReport.cornerGapMax.toFixed(3)}m`
+                        : `Closure warning: ${perimeterReport.invertedWindingCount} inverted faces`}
+                    </div>
+                    <div className="text-[#9aa3af]">
+                      X [{perimeterReport.bounds.minX.toFixed(1)}..{perimeterReport.bounds.maxX.toFixed(1)}] ·
+                      Y [{perimeterReport.bounds.minY.toFixed(1)}..{perimeterReport.bounds.maxY.toFixed(1)}] ·
+                      Z [{perimeterReport.bounds.minZ.toFixed(1)}..{perimeterReport.bounds.maxZ.toFixed(1)}] m
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           <button

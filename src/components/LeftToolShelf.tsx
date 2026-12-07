@@ -51,6 +51,7 @@ interface LeftToolShelfProps {
   onFillMaterial: (ch: MaterialChannel) => void;
   onOpenNewCave: () => void;
   onOpenToolFlyout: (toolId: string) => void;
+  onFocusMaterialSection?: (section: 'texture-fill' | 'mixer') => void;
   onShowToolHelp: (descriptor: ToolDescriptor, mode: 'hover' | 'card') => void;
   onHideHoverHelp: () => void;
 }
@@ -86,6 +87,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   onFillMaterial,
   onOpenNewCave,
   onOpenToolFlyout,
+  onFocusMaterialSection,
   onShowToolHelp,
   onHideHoverHelp,
 }) => {
@@ -163,16 +165,16 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           onTouchCancel={() => clearTimers()}
           aria-pressed={active}
           title={`${label} (double-tap to open tool flyout)`}
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center px-0.5 cursor-pointer group"
+          className="tool-shelf-btn inline-flex items-center justify-center px-0.5 cursor-pointer group"
         >
           <span
-            className={`h-[28px] inline-flex items-center gap-1.5 px-2 text-[10.5px] font-medium whitespace-nowrap border rounded-[var(--radius-btn)] transition-colors ${
+            className={`tool-shelf-inner inline-flex items-center gap-1.5 font-medium whitespace-nowrap border rounded-[var(--radius-btn)] transition-colors ${
               active
                 ? `${activeVisualClass} border-[#33485e]`
                 : 'bg-[#14181c] text-[#c7cdd6] border-[#2a313b] group-hover:bg-[#1e242c]'
             }`}
           >
-            <Icon className="w-2.5 h-2.5 shrink-0" />
+            <Icon className="w-3 h-3 shrink-0" />
             <span>{label}</span>
           </span>
         </button>
@@ -182,7 +184,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             onClick={() => onShowToolHelp(desc, 'card')}
             aria-label={`Help for ${label}`}
             title={`Show ${label} guide`}
-            className="min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center cursor-pointer group"
+            className="min-h-[44px] min-w-[36px] -ml-1 inline-flex items-center justify-center cursor-pointer group"
           >
             <span className="h-[28px] w-[24px] inline-flex items-center justify-center rounded-[var(--radius-btn)] bg-[#14181c] border border-[#28303a] text-[#7e8794] group-hover:text-[#79d6f0] group-hover:bg-[#1e242c]">
               <Info className="w-2.5 h-2.5" />
@@ -204,10 +206,10 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
       key={key}
       type="button"
       onClick={onClick}
-      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center px-0.5 cursor-pointer group shrink-0"
+      className="tool-shelf-btn inline-flex items-center justify-center px-0.5 cursor-pointer group shrink-0"
     >
-      <span className="h-[28px] inline-flex items-center gap-1.5 px-2 text-[10.5px] font-medium whitespace-nowrap border border-[#2a313b] bg-[#14181c] text-[#c7cdd6] group-hover:bg-[#1e242c] rounded-[var(--radius-btn)]">
-        <Icon className={`w-2.5 h-2.5 shrink-0 ${iconColorClass}`} />
+      <span className="tool-shelf-inner inline-flex items-center gap-1.5 font-medium whitespace-nowrap border border-[#2a313b] bg-[#14181c] text-[#c7cdd6] group-hover:bg-[#1e242c] rounded-[var(--radius-btn)]">
+        <Icon className={`w-3 h-3 shrink-0 ${iconColorClass}`} />
         <span>{label}</span>
       </span>
     </button>
@@ -216,13 +218,13 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   return (
     <section
       aria-label="Contextual Tool Shelf"
-      className="w-full bg-[#16191d] border-b border-[#282e36] px-2 py-0.5 flex items-center gap-2 overflow-x-auto shrink-0 z-20"
+      className="w-full bg-[#16191d] border-b border-[#282e36] px-2 py-0.5 flex flex-nowrap items-center gap-2 overflow-x-auto shrink-0 z-20"
     >
       <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#7e8794] pr-2 border-r border-[#2d343e] shrink-0 whitespace-nowrap">
         {workspace}
       </div>
 
-      <div className="flex items-center gap-0.5 min-w-max">
+      <div className="flex flex-nowrap items-center gap-1 min-w-max">
         {workspace === 'terrain' &&
           TERRAIN_TOOLS.map((tool) =>
             renderToolButton(
@@ -236,7 +238,10 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           )}
 
         {workspace === 'materials' && (
-          <>
+          <div className="flex flex-nowrap items-center gap-1 bg-[#12161b] border border-[#28313b] rounded-[var(--radius-btn)] px-1.5 py-0.5">
+            <span className="text-[9.5px] font-semibold uppercase tracking-wider text-[#7e8794] pr-1.5 border-r border-[#27303a] whitespace-nowrap">
+              Material Fill &amp; Mixer
+            </span>
             {renderToolButton(
               'paint',
               'Paint Weight',
@@ -247,15 +252,18 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             )}
             {renderToolButton(
               'texture-fill',
-              'Texture Fill Bucket',
+              'Material Fill',
               PaintBucket,
               materialTool === 'texture-fill',
               'bg-[#192b36] text-[#38bdf8]',
-              () => onSelectMaterialTool('texture-fill')
+              () => {
+                onSelectMaterialTool('texture-fill');
+                onFocusMaterialSection?.('texture-fill');
+              }
             )}
             {renderActionPill(
               'auto-biome',
-              'Auto-Biome by Slope',
+              'Auto-Biome',
               Sparkles,
               'text-[#34d399]',
               onApplyAutoBiome
@@ -267,7 +275,15 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               'text-[#9aa3af]',
               () => onFillMaterial(materialChannel)
             )}
-          </>
+            <div className="h-6 w-px bg-[#28313b] mx-0.5 shrink-0" />
+            {renderActionPill(
+              'open-mixer',
+              'Material Mixer',
+              Palette,
+              'text-[#38bdf8]',
+              () => onFocusMaterialSection?.('mixer')
+            )}
+          </div>
         )}
 
         {workspace === 'volumetric' && (
@@ -399,8 +415,12 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
         )}
 
         {(workspace === 'environment' || workspace === 'export') && (
-          <span className="text-[11px] text-[#8d96a3] px-1">
-            Use the right inspector panel to adjust {workspace === 'environment' ? 'water, Animated Ocean, solar rig & quality tier' : 'GLB, 16-bit heightmap PNG, texture selection, and .earth.json exports'}.
+          <span className="text-[11px] text-[#8d96a3] px-1 whitespace-nowrap">
+            Use the right inspector panel to adjust{' '}
+            {workspace === 'environment'
+              ? 'Water Level, Ocean modifier, wave/texture animation, radius, solar rig & quality tier'
+              : 'GLB (Terrain, Water & Clay Perimeter Fill), 16-bit PNG, texture selection & .earth.json exports'}
+            .
           </span>
         )}
       </div>

@@ -38,6 +38,7 @@ execFileSync(
     'src/engine/CaveSystem.ts',
     'src/engine/SurfaceNets.ts',
     'src/engine/toolDescriptors.ts',
+    'src/engine/WaterAndExport.ts',
     'src/engine/TerrainDocument.ts',
     'src/engine/persistence.ts',
   ],
@@ -60,12 +61,23 @@ function patchEsmExtensions(dir) {
 patchEsmExtensions(outDir);
 
 const engineDir = path.join(outDir, 'engine');
-const { TerrainDocument, GRID_SIZE, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE } = await import(
+const { TerrainDocument, GRID_SIZE, HALF_WORLD, WORLD_SIZE, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE } = await import(
   pathToFileURL(path.join(engineDir, 'TerrainDocument.js')).href
 );
-const { DEFAULT_PREFERENCES } = await import(
+const { DEFAULT_PREFERENCES, sanitizePreferences } = await import(
   pathToFileURL(path.join(engineDir, 'preferences.js')).href
 );
+const {
+  MAX_WATER_RADIUS,
+  PURE_CLAY_RGB,
+  clampWaterRadius,
+  capOceanSubdivision,
+  evaluateOceanWaveHeight,
+  buildWaterPlaneExportMesh,
+  generatePureClayRgba,
+  buildFourSidedPerimeterFillMesh,
+  validatePerimeterFillMesh,
+} = await import(pathToFileURL(path.join(engineDir, 'WaterAndExport.js')).href);
 const { sharedBrushMaskSampler } = await import(
   pathToFileURL(path.join(engineDir, 'BrushMaskSampler.js')).href
 );
@@ -462,6 +474,172 @@ assert.equal(manifest.categories.textures.length, 8);
 assert.equal(manifest.categories['brush-masks'].length, 12);
 assert.equal(manifest.categories['brush-tiles'].length, 8);
 assert.equal(manifest.categories['height-maps'].length, 4);
+
+// 11. Workspace Sizing Preferences, Ocean Modifier, Bounded Water Clipping & Clay Perimeter Fill
+assert.equal('animatedOcean' in DEFAULT_PREFERENCES, false, 'animatedOcean removed from AppPreferences');
+assert.equal(DEFAULT_PREFERENCES.toolButtonMinSize, 60, 'Default tool button minimum size is 60px');
+assert.equal(DEFAULT_PREFERENCES.interfaceScale, 1.0, 'Default interface scale is 1.0');
+const clampedPrefs = sanitizePreferences({ toolButtonMinSize: 200, interfaceScale: 3.0 });
+assert.equal(clampedPrefs.toolButtonMinSize, 88, 'toolButtonMinSize clamps at 88');
+assert.equal(clampedPrefs.interfaceScale, 1.35, 'interfaceScale clamps at 1.35');
+const minPrefs = sanitizePreferences({ toolButtonMinSize: 12, interfaceScale: 0.2 });
+assert.equal(minPrefs.toolButtonMinSize, 44, 'toolButtonMinSize clamps at 44');
+assert.equal(minPrefs.interfaceScale, 0.8, 'interfaceScale clamps at 0.8');
+
+// Bounded water radius & edge clipping
+assert.equal(MAX_WATER_RADIUS, 64);
+const overClamp = clampWaterRadius(120, HALF_WORLD);
+assert.equal(overClamp.clamped, true);
+assert.equal(overClamp.effective, HALF_WORLD);
+
+// Plane mode: strictly 1x1 flat regardless of waveTime or subdivision
+const planeEnv = {
+  ...doc.environment,
+  waterEnabled: true,
+  waterLevel: 2.25,
+  waterSurfaceMode: 'plane',
+  waterWaveAnimation: false,
+  waterTextureAnimation: true,
+  waterRadius: 48,
+};
+const planeMeshT0 = buildWaterPlaneExportMesh(planeEnv, false, 0.0);
+const planeMeshT5 = buildWaterPlaneExportMesh(planeEnv, false, 5.0);
+assert.equal(planeMeshT0.isFlat, true);
+assert.equal(planeMeshT0.subdivisions, 1);
+assert.equal(planeMeshT0.triangleCount, 2);
+for (let i = 1; i < planeMeshT0.positions.length; i += 3) {
+  assert.ok(Math.abs(planeMeshT0.positions[i] - 2.25) < 1e-5, 'Plane vertex Y stays exact waterLevel');
+}
+assert.deepEqual(
+  Array.from(planeMeshT0.positions),
+  Array.from(planeMeshT5.positions),
+  'Texture animation mode does not deform Plane geometry'
+);
+assert.ok(
+  Math.abs(planeMeshT0.bounds.maxX - 48) < 1e-4 && Math.abs(planeMeshT0.bounds.maxZ - 48) < 1e-4,
+  'Bounded water plane fits exact waterRadius without terrain overhang'
+);
+
+// Ocean mode: capability-bounded subdivision & deterministic wave height
+const swSub = capOceanSubdivision(96, 'advanced', true);
+assert.equal(swSub.effective, 32, 'Software GL caps Ocean subdivision at 32');
+assert.equal(swSub.wasCapped, true);
+
+const oceanEnv = {
+  ...planeEnv,
+  waterSurfaceMode: 'ocean',
+  waterWaveAnimation: true,
+  waterRadius: 200, // deliberately oversize to verify clamping
+  oceanModifier: {
+    subdivision: 48,
+    waveScale: 1.2,
+    waveAmplitude: 0.6,
+    waveDirectionDeg: 35,
+    waveSpeed: 1.4,
+    waveDetail: 3,
+    seed: 9123,
+  },
+};
+const oceanMesh = buildWaterPlaneExportMesh(oceanEnv, false, 1.5);
+assert.equal(oceanMesh.isFlat, false);
+assert.equal(oceanMesh.subdivisions, 48);
+assert.equal(oceanMesh.effectiveRadius, HALF_WORLD);
+assert.ok(
+  oceanMesh.bounds.maxX <= HALF_WORLD + 1e-4 && oceanMesh.bounds.minX >= -HALF_WORLD - 1e-4,
+  'Oversize Ocean waterRadius clamps strictly within terrain bounds'
+);
+const waveRef = evaluateOceanWaveHeight(
+  oceanMesh.positions[0],
+  oceanMesh.positions[2],
+  1.5,
+  oceanEnv.oceanModifier
+);
+assert.ok(
+  Math.abs(oceanMesh.positions[1] - (oceanEnv.waterLevel + waveRef)) < 1e-4,
+  'Ocean mesh vertex Y matches deterministic CPU evaluateOceanWaveHeight'
+);
+
+// Water & export manifest roundtrip
+const waterDoc = new TerrainDocument('alpine');
+waterDoc.environment.waterSurfaceMode = 'ocean';
+waterDoc.environment.waterWaveAnimation = true;
+waterDoc.environment.waterTextureAnimation = true;
+waterDoc.environment.waterOpacity = 0.58;
+waterDoc.environment.waterRadius = 40;
+waterDoc.environment.oceanModifier.waveAmplitude = 0.72;
+waterDoc.exportOptions.includeWaterSurface = false;
+waterDoc.exportOptions.perimeterFill = {
+  enabled: true,
+  previewInViewport: true,
+  bottomLevel: -3.5,
+  downwardDepth: 6.0,
+  outwardExtension: 3.0,
+};
+const waterManifest = waterDoc.toManifest();
+const waterReloaded = new TerrainDocument('flat');
+waterReloaded.loadManifest(waterManifest);
+assert.equal(waterReloaded.environment.waterSurfaceMode, 'ocean');
+assert.equal(waterReloaded.environment.waterWaveAnimation, true);
+assert.equal(waterReloaded.environment.waterTextureAnimation, true);
+assert.ok(Math.abs(waterReloaded.environment.waterOpacity - 0.58) < 1e-4);
+assert.equal(waterReloaded.environment.waterRadius, 40);
+assert.ok(Math.abs(waterReloaded.environment.oceanModifier.waveAmplitude - 0.72) < 1e-4);
+assert.equal(waterReloaded.exportOptions.includeWaterSurface, false);
+assert.equal(waterReloaded.exportOptions.perimeterFill.enabled, true);
+assert.equal(waterReloaded.exportOptions.perimeterFill.outwardExtension, 3.0);
+
+// Four-sided perimeter fill closure + isolated Pure Clay substrate + non-destruction
+const clayRgba = generatePureClayRgba(32);
+assert.equal(clayRgba.length, 32 * 32 * 4);
+let avgR = 0;
+let avgG = 0;
+let avgB = 0;
+for (let p = 0; p < clayRgba.length; p += 4) {
+  avgR += clayRgba[p];
+  avgG += clayRgba[p + 1];
+  avgB += clayRgba[p + 2];
+}
+const pxCount = 32 * 32;
+avgR /= pxCount;
+avgG /= pxCount;
+avgB /= pxCount;
+assert.ok(
+  Math.abs(avgR - PURE_CLAY_RGB.r) < 6 &&
+    Math.abs(avgG - PURE_CLAY_RGB.g) < 6 &&
+    Math.abs(avgB - PURE_CLAY_RGB.b) < 6,
+  'Perimeter fill uses exact pure-clay RGB substrate'
+);
+
+const unevenHeightsBefore = new Float32Array(waterDoc.heights);
+const mixerBefore = JSON.stringify(waterDoc.textureMixerLayers);
+const fillMesh = buildFourSidedPerimeterFillMesh(
+  waterDoc.heights,
+  GRID_SIZE,
+  WORLD_SIZE,
+  waterDoc.exportOptions.perimeterFill
+);
+const fillReport = validatePerimeterFillMesh(fillMesh);
+assert.equal(fillReport.valid, true, 'Four-sided perimeter fill passes mesh validation');
+assert.equal(fillReport.hasNaN, false);
+assert.equal(fillReport.invertedWindingCount, 0);
+assert.equal(fillReport.sideCount, 4);
+assert.ok(fillReport.cornerGapMax < 1e-4, 'All 4 perimeter corners join seamlessly');
+assert.ok(Math.abs(fillMesh.bottomY - (-9.5)) < 1e-4, 'bottomY == bottomLevel - downwardDepth');
+assert.ok(
+  Math.abs(fillReport.bounds.maxX - (HALF_WORLD + 3.0)) < 1e-3 &&
+    Math.abs(fillReport.bounds.minX - (-HALF_WORLD - 3.0)) < 1e-3,
+  'Outward extension expands perimeter cleanly on all 4 sides'
+);
+assert.deepEqual(
+  Array.from(waterDoc.heights),
+  Array.from(unevenHeightsBefore),
+  'Perimeter fill is non-destructive to terrain heights'
+);
+assert.equal(
+  JSON.stringify(waterDoc.textureMixerLayers),
+  mixerBefore,
+  'Perimeter fill never mutates terrain surface Texture Mixer layers'
+);
 
 console.log('All JS engine & parity verification checks passed.');
 } finally {

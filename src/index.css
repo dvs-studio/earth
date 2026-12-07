@@ -6,6 +6,8 @@
     --radius-btn: 7px;
     --radius-panel: 10px;
     --radius-input: 6px;
+    --tool-btn-min: 60px;
+    --ui-scale: 1;
     --npanel-bg-alpha: 0.94;
     --npanel-bg: rgba(22, 25, 29, var(--npanel-bg-alpha, 0.94));
     --npanel-sub-bg: rgba(17, 19, 21, var(--npanel-bg-alpha, 0.94));
@@ -34,6 +36,28 @@
 
 .npanel-footersurface {
   background-color: var(--npanel-footer-bg);
+}
+
+.tool-shelf-btn {
+  min-width: var(--tool-btn-min, 60px);
+  min-height: var(--tool-btn-min, 60px);
+}
+
+.tool-shelf-inner {
+  min-height: calc(32px * var(--ui-scale, 1));
+  font-size: calc(11px * var(--ui-scale, 1));
+  padding-inline: calc(8px * var(--ui-scale, 1));
+  padding-block: calc(4px * var(--ui-scale, 1));
+}
+
+.landscaper-inspector {
+  width: clamp(256px, calc(304px * var(--ui-scale, 1)), 420px);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.landscaper-leftpanel {
+  width: clamp(216px, calc(240px * var(--ui-scale, 1)), 340px);
+  font-size: calc(12px * var(--ui-scale, 1));
 }
 
 button,
