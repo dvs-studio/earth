@@ -186,7 +186,7 @@ The repository has substantial new browser and native C++20 source, and the pari
 
 ## 2026-12-07 — additional owner UI and workflow requirements
 
-- Historical grass-card finding: earlier conversation explicitly requested a procedural grass-card texture generator, but recovered notes do not contain a complete parameter-level specification. It is now specified as an editable deterministic transparent blade/clump atlas generator with crossed-card preview, shape/density/lean/curvature/palette/alpha/seed/resolution controls, mip-safe padding, scatter integration and LOD. This is a specification proposal, not a claim of existing implementation.
+- Historical grass-card request is confirmed. The detailed blade/atlas notes are provisional only. Owner clarification: the main editor workflow and card-templating technology are missing; keep the editor/generator **DEFERRED / ON HOLD** until the owner supplies those decisions. No implementation is claimed.
 - Tool shelf: requested visual size 65% of current buttons/icons/fonts; keep 44px touch hit area.
 - Tool interaction: single tap selects; double tap opens the right tool-specific N-panel; long-press help remains available.
 - Left N-panel: upper 3D asset/brush preset selector; lower sample/example project preset browser.
@@ -216,5 +216,14 @@ The repository has substantial new browser and native C++20 source, and the pari
 - **Animated Ocean:** Not implemented/verified. Settings toggle, continuously animated seeded material/texture, flat plane preferred, optional richer device-capable motion, decorative only and no terrain interaction.
 - **Startup preloader:** Not implemented/verified. Must gate entry on essential renderer, preferences, manifest/assets, project/recovery and scene readiness; optional gallery assets may stream later.
 - **Rounded controls/N-panels:** Not verified. Apply shared rounded visual tokens to all buttons and N-panels; configurable subtle background opacity without reducing foreground readability.
-- **Grass-card generator:** The historical explicit request is confirmed, but the original parameter-level specification was not recovered in the prior search. A detailed accepted implementation specification is now in docs/AI_STUDIO_EXECUTION_COMMAND.md; no generator implementation is claimed.
+- **Grass-card main editor and templating technology:** DEFERRED / ON HOLD pending owner input. Earlier blade/atlas controls are provisional discussion notes, not an accepted editor or template-generation specification. Do not implement or prototype this task yet.
 
+
+
+---
+
+## 2026-12-07 — current queue clarification
+
+The procedural grass-card main editor and its templating technology are the sole newly deferred item in this update. They are awaiting owner decisions about the editor workflow and template-authoring/generation technology. Existing provisional blade, atlas and output notes must not be treated as an implementation contract.
+
+All other outstanding roadmap and execution-command items remain active and pending their own implementation/verification evidence. This includes the UI interaction tasks, texture fill and pixel selection, camera/touch controls, responsiveness, path work, Settings, cave creation/material/texturing/export, Cave Tunnel generation, Animated Ocean, startup preloader, rounded controls/N-panel opacity, asset work, browser/native parity and CI/device acceptance. This status entry changes priority only; it does not mark those tasks complete.
