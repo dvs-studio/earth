@@ -136,7 +136,7 @@
     - Do not invent replacements. When supplied, catalogue, preview, integrate into scatter/manual placement and package for native.
 
 21. **Vegetation distribution and layers — FUTURE PHASE / NOT CURRENT TASK**
-    - Keep the two distribution modes, GLB alternatives, configurable 10-second post-stroke grouping delay, Particle System windows, accordion layers and type-based export grouping documented in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
+    - Keep the two distribution modes, GLB alternatives (position/scale/rotation jitter only), configurable 10-second default post-stroke idle grouping delay, density-adjustable/hideable Particle System layers, accordion groups and export grouping by GLB source type or procedural vegetation type documented in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
     - Do not implement or include vegetation work in the current task execution. Reactivate only when the owner explicitly schedules this phase.
 
 ### E. Native Windows and release-quality parity
