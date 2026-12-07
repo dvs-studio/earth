@@ -116,3 +116,39 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 ### DBG-0014 — Path editor capability gap
 - Finding: road/river spline creation and global width/shoulder/depth settings exist. Bake button currently bakes paths into terrain height/material weights, despite its Bake to Mesh label. Per-point handles and independent mesh generation are not verified.
 - Status: Open.
+
+
+### DBG-0015 — Texture optimisation must be opt-in and non-destructive
+- Required: Settings checkbox, off by default; predefined maximum runtime texture widths when enabled.
+- Guardrails: preserve source assets, paint-layer dimensions, UVs, source project data and export resolution. Cache runtime derivatives by source revision and selected width.
+- Status: Open.
+
+### DBG-0016 — New Cave dialog and cave-owned Material Mixer
+- Required: preliminary cave settings in New Cave; mixer active by default; unique persistent per-cave seed; deterministic per-cave randomised initial material distribution.
+- Required target classes: floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior; direct viewport pick.
+- Status: Open.
+
+### DBG-0017 — Separate cave colour layers, displacement detail and Sand-to-Clay base
+- Required: colour Texturing Layers separate from cave surface Material Mixer; merge/delete paint layers with undo; transparent paint reveals Sand-to-Clay substrate.
+- Required substrate: cloud/noise blend, 0=pure sand, 1=pure clay, simple randomisation and stable seed.
+- Required displacement layer: scalar influence layer directly below colour stack, hidden by default, own eye toggle and additive/reductive painting.
+- Status: Open.
+
+### DBG-0018 — Cave-derived texture export maps
+- Required: live preview and slider for strongest SDF height influence plus displacement detail; bake normal from combined height; export merged RGB/albedo and derived roughness/specular/metallic maps from merged colour × painted influence.
+- Guardrail: imported secondary PBR maps are not required for current photorealistic appearance; generated outputs are derivatives.
+- Status: Open.
+
+### DBG-0019 — Spline-driven cave tunnel
+- Required: 3D editable centreline, variable cross-section, entrance/chamber controls, ghost preview, swept SDF subtraction and deterministic junction/seam behaviour.
+- Guardrail: separate Generate SDF Tunnel from Bake to Terrain and Generate Path Mesh.
+- Status: Open.
+
+### DBG-0020 — Animated Ocean setting
+- Required: toggle, stable random seed and continuous procedural material/texture animation; flat plane preferred; optional richer device-capable motion; no landscape interaction.
+- Status: Open.
+
+### DBG-0021 — Startup preloader and rounded panel styling
+- Required: readiness-gated animated preloader; reduced-motion/low-power fallback; rounded borders for all buttons and N-panels; configurable subtle panel-background opacity.
+- Status: Open.
+
