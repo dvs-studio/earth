@@ -93,3 +93,9 @@ For renderer or algorithm work, compare at least one deterministic test fixture 
 ## Current owner-directed execution command
 
 Before starting the next AI Studio implementation session, read and execute `docs/AI_STUDIO_EXECUTION_COMMAND.md`. It is the current consolidated command for the two-ZIP feature reconciliation, Google Nano Banana 2.1 gallery generation, responsive floating-control collision repair, browser verification and native Windows stages. The model requirement is specifically Google Nano Banana 2.1; do not substitute another generator.
+
+
+## Current deferred task
+
+- **DEFERRED / ON HOLD:** Procedural grass-card main editor and its template-authoring/generation technology. The historical request is confirmed, but the owner has not yet specified the editor workflow or templating approach. Do not implement, prototype, invent a template format, or let this item block other active roadmap work. Existing blade/atlas notes are provisional only.
+- All other outstanding tasks in `docs/FEATURE_ROADMAP.md` and `docs/AI_STUDIO_EXECUTION_COMMAND.md` remain active unless individually marked Deferred or Completed with evidence. Keep these documents, implementation status, debug log, handover and parity matrix synchronised.
