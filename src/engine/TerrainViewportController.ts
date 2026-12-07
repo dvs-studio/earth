@@ -1,8 +1,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildSurfaceNetsMesh } from './SurfaceNets';
 import { sharedBrushMaskSampler } from './BrushMaskSampler';
+import {
+  applyCaveColourPaintStamp,
+  applyCaveDisplacementStamp,
+  classifyCaveSurfacePoint,
+  deriveCaveExportMaps,
+} from './CaveSystem';
+import { buildResampledTunnelFrames } from './ChunkedSdfVolume';
+import { DEFAULT_PREFERENCES } from './preferences';
+import { buildSurfaceNetsMesh } from './SurfaceNets';
 import {
   CELL_SIZE,
   GRID_SIZE,
@@ -16,18 +24,33 @@ import {
   WORLD_SIZE,
 } from './TerrainDocument';
 import {
+  buildTextureCacheKey,
+  computeOptimizedTextureSize,
+  estimateTextureBytes,
+} from './textureOptimizer';
+import {
+  BufferedTouchSample,
+  TOUCH_BRUSH_GRACE_MS,
+  TouchNavigationStateMachine,
+} from './touchNavigationState';
+import {
+  AppPreferences,
   BrushSettings,
+  CaveDocumentData,
+  CaveSurfaceClass,
   DiagnosticsState,
   HeightDisplacementSettings,
   InteractionMode,
   MaterialChannel,
   MaterialTool,
+  NavigationCameraMode,
   PathTool,
   Point3,
   ScatterKind,
   ScatterTool,
   SplinePath,
   TerrainTool,
+  TextureFillOptions,
   TextureMixerLayer,
   ViewOverlay,
   VolumetricTool,
@@ -45,6 +68,7 @@ export interface ActiveToolContext {
   scatterTool: ScatterTool;
   scatterKind: ScatterKind;
   brush: BrushSettings;
+  textureFillOptions: TextureFillOptions;
   overlay: ViewOverlay;
   showChunkBounds: boolean;
 }
@@ -55,6 +79,11 @@ export interface ViewportCallbacks {
   onDiagnostics: (diag: DiagnosticsState) => void;
   onHoverPoint: (pt: Point3 | null, slopeDeg: number | null) => void;
   onActivePathUpdated: () => void;
+  onTouchOverrideChange?: (active: boolean) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onCaveSurfacePicked?: (surfaceClass: CaveSurfaceClass) => void;
+  onCaveEdited?: (label: string, nextCave: CaveDocumentData) => void;
+  onNavigationCameraModeChange?: (mode: NavigationCameraMode) => void;
 }
 
 const _vec3A = new THREE.Vector3();
@@ -64,20 +93,28 @@ const _scale = new THREE.Vector3();
 const _color = new THREE.Color();
 const _up = new THREE.Vector3(0, 1, 0);
 
-function detectSoftwareWebGL(): { isSoftware: boolean; rendererName: string; floatTex: boolean } {
+function detectSoftwareWebGL(): {
+  isSoftware: boolean;
+  rendererName: string;
+  floatTex: boolean;
+  maxTexSize: number;
+} {
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2');
-    if (!gl) return { isSoftware: true, rendererName: 'No WebGL 2', floatTex: false };
+    if (!gl) {
+      return { isSoftware: true, rendererName: 'No WebGL 2', floatTex: false, maxTexSize: 2048 };
+    }
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || 'WebGL 2 Device');
     const floatTex = Boolean(gl.getExtension('EXT_color_buffer_float'));
+    const maxTexSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     const isSoftware = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    return { isSoftware, rendererName: gpu, floatTex };
+    return { isSoftware, rendererName: gpu, floatTex, maxTexSize };
   } catch {
-    return { isSoftware: true, rendererName: 'Unknown WebGL', floatTex: false };
+    return { isSoftware: true, rendererName: 'Unknown WebGL', floatTex: false, maxTexSize: 2048 };
   }
 }
 
@@ -111,11 +148,14 @@ function createProceduralRockTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+const MAX_DERIVATIVE_CACHE_ENTRIES = 48;
+
 export class TerrainViewportController {
   private container: HTMLElement;
   private doc: TerrainDocument;
   private callbacks: ViewportCallbacks;
   private toolContext: ActiveToolContext;
+  private preferences: AppPreferences;
 
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -124,6 +164,7 @@ export class TerrainViewportController {
   private isSoftwareGl: boolean;
   private rendererName: string;
   private floatTextures: boolean;
+  private maxTextureSize: number;
 
   private exportRoot: THREE.Group;
   private terrainGroup: THREE.Group;
@@ -133,6 +174,8 @@ export class TerrainViewportController {
   private fallbackWhiteTex: THREE.DataTexture;
   private textureLoader = new THREE.TextureLoader();
   private loadedTextureCache = new Map<string, THREE.Texture>();
+  private derivativeTextureCache = new Map<string, { tex: THREE.Texture; bytes: number }>();
+
   private terrainShaderUniforms: {
     uOverlayMode: { value: number };
     uWorldSize: { value: number };
@@ -144,6 +187,12 @@ export class TerrainViewportController {
     uChannelScale: { value: THREE.Vector4 };
     uChannelSharpness: { value: THREE.Vector4 };
     uChannelOpacity: { value: THREE.Vector4 };
+    uChannelRand0: { value: THREE.Vector4 };
+    uChannelRand1: { value: THREE.Vector4 };
+    uChannelRand2: { value: THREE.Vector4 };
+    uChannelRand3: { value: THREE.Vector4 };
+    uChannelExtra: { value: THREE.Vector4 };
+    uChannelSeed: { value: THREE.Vector4 };
     uHeightTex: { value: THREE.Texture };
     uHeightTexEnabled: { value: number };
     uDispScale: { value: number };
@@ -153,15 +202,34 @@ export class TerrainViewportController {
   private volumetricGroup: THREE.Group;
   private volumetricMesh: THREE.Mesh | null = null;
   private volumetricMaterial: THREE.MeshStandardMaterial;
+  private caveAlbedoTex: THREE.DataTexture | null = null;
+  private caveBumpTex: THREE.DataTexture | null = null;
   private volumetricTriangles = 0;
 
   private waterMesh: THREE.Mesh;
+  private waterDepthTex: THREE.DataTexture;
+  private waterShaderUniforms: {
+    uWaterTime: { value: number };
+    uOceanSeed: { value: number };
+    uWaterTint: { value: THREE.Color };
+    uWaterDeepTint: { value: THREE.Color };
+    uWaterOpacity: { value: number };
+    uWaterReflectionStrength: { value: number };
+    uWaterWaveScale: { value: number };
+    uWaterWaveSpeed: { value: number };
+    uWaterShoreDepth: { value: number };
+    uWaterLevel: { value: number };
+    uWorldSize: { value: number };
+    uTerrainHeightTex: { value: THREE.DataTexture };
+  };
+
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
 
   private scatterGroup: THREE.Group;
   private pathsGroup: THREE.Group;
+  private pathMeshesGroup: THREE.Group;
   private brushRing: THREE.Line;
   private volumetricBrushSphere: THREE.Mesh;
 
@@ -173,12 +241,31 @@ export class TerrainViewportController {
   private activeHeightTouched = new Map<number, number>();
   private activeWeightTouched = new Map<number, number>();
   private activeSdfTouched = new Map<number, number>();
+  private caveStrokeBefore: CaveDocumentData | null = null;
+  private caveStrokeDirty = false;
   private activePathId: string | null = null;
+  private draggingPathPoint: { pathId: string; pointIndex: number } | null = null;
+
+  // Touch 800 ms grace + 2-finger hand override state
+  private touchNav = new TouchNavigationStateMachine();
+  private pendingTouchGraceTimer: number | null = null;
+  private pendingTouchPointerId: number | null = null;
+
+  // Navigation & FPV Walk Mode state
+  private navigationMode: NavigationCameraMode = 'orbit';
+  private savedOrbitPose: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private fpvYaw = 0;
+  private fpvPitch = 0;
+  private fpvKeys = new Set<string>();
+  private fpvStick = { dx: 0, dz: 0 };
+  private pointerLocked = false;
 
   private frameId = 0;
   private renderBusy = false;
   private renderDirty = false;
   private lastRenderMs = 0;
+  private avgRenderMs = 0;
+  private oceanTime = 0;
   private disposed = false;
 
   // Smooth camera transition state
@@ -190,17 +277,20 @@ export class TerrainViewportController {
     container: HTMLElement,
     doc: TerrainDocument,
     initialContext: ActiveToolContext,
-    callbacks: ViewportCallbacks
+    callbacks: ViewportCallbacks,
+    initialPreferences: AppPreferences = { ...DEFAULT_PREFERENCES }
   ) {
     this.container = container;
     this.doc = doc;
     this.toolContext = initialContext;
     this.callbacks = callbacks;
+    this.preferences = { ...initialPreferences };
 
     const probe = detectSoftwareWebGL();
     this.isSoftwareGl = probe.isSoftware;
     this.rendererName = probe.rendererName;
     this.floatTextures = probe.floatTex;
+    this.maxTextureSize = probe.maxTexSize;
 
     this.scene = new THREE.Scene();
     const skyColor = new THREE.Color('#1a222c');
@@ -209,7 +299,7 @@ export class TerrainViewportController {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.4, 900);
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.35, 900);
     this.camera.position.set(78, 56, 86);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -260,8 +350,10 @@ export class TerrainViewportController {
     this.controls.target.set(0, 6, 0);
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.08;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minDistance = 12;
+    // Unlocked vertical/polar orbit so users can tilt freely under arches and caves (DBG-0010)
+    this.controls.minPolarAngle = 0.04;
+    this.controls.maxPolarAngle = Math.PI - 0.04;
+    this.controls.minDistance = 8;
     this.controls.maxDistance = 240;
     this.controls.mouseButtons = {
       LEFT: THREE.MOUSE.ROTATE,
@@ -293,6 +385,10 @@ export class TerrainViewportController {
     this.scatterGroup.name = 'ScatterInstances';
     this.exportRoot.add(this.scatterGroup);
 
+    this.pathMeshesGroup = new THREE.Group();
+    this.pathMeshesGroup.name = 'PathMeshes';
+    this.exportRoot.add(this.pathMeshesGroup);
+
     this.pathsGroup = new THREE.Group();
     this.pathsGroup.name = 'SplinePaths';
     this.scene.add(this.pathsGroup);
@@ -316,6 +412,12 @@ export class TerrainViewportController {
       uChannelScale: { value: new THREE.Vector4(0.08, 0.07, 0.09, 0.075) },
       uChannelSharpness: { value: new THREE.Vector4(4, 5, 3.5, 4.5) },
       uChannelOpacity: { value: new THREE.Vector4(1, 1, 1, 1) },
+      uChannelRand0: { value: new THREE.Vector4(0, 0, 0, 0.12) },
+      uChannelRand1: { value: new THREE.Vector4(0, 0, 0, 0.14) },
+      uChannelRand2: { value: new THREE.Vector4(0, 0, 0, 0.1) },
+      uChannelRand3: { value: new THREE.Vector4(0, 0, 0, 0.1) },
+      uChannelExtra: { value: new THREE.Vector4(0.25, 0.3, 0.2, 0.22) },
+      uChannelSeed: { value: new THREE.Vector4(101, 202, 303, 404) },
       uHeightTex: { value: this.fallbackWhiteTex },
       uHeightTexEnabled: { value: 0 },
       uDispScale: { value: 0 },
@@ -335,26 +437,51 @@ export class TerrainViewportController {
     this.configureTerrainShader(this.terrainMaterial);
 
     this.volumetricMaterial = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#736b62'),
-      roughness: 0.88,
-      metalness: 0.06,
+      color: new THREE.Color('#ffffff'),
+      roughness: 0.84,
+      metalness: 0.05,
       map: microTex,
       side: THREE.DoubleSide,
-      envMapIntensity: 0.5,
+      envMapIntensity: 0.52,
     });
 
-    // Water plane
+    // Water elevation depth texture (129 x 129 RGBA storing normalized terrain elevation)
+    const depthData = new Uint8Array(GRID_SIZE * GRID_SIZE * 4);
+    this.waterDepthTex = new THREE.DataTexture(depthData, GRID_SIZE, GRID_SIZE, THREE.RGBAFormat);
+    this.waterDepthTex.magFilter = THREE.LinearFilter;
+    this.waterDepthTex.minFilter = THREE.LinearFilter;
+    this.waterDepthTex.wrapS = THREE.ClampToEdgeWrapping;
+    this.waterDepthTex.wrapT = THREE.ClampToEdgeWrapping;
+    this.waterDepthTex.needsUpdate = true;
+
+    this.waterShaderUniforms = {
+      uWaterTime: { value: 0 },
+      uOceanSeed: { value: doc.environment.oceanSeed ?? 701 },
+      uWaterTint: { value: new THREE.Color(doc.environment.waterTint ?? '#2c7e9c') },
+      uWaterDeepTint: { value: new THREE.Color(doc.environment.waterDeepTint ?? '#0e3550') },
+      uWaterOpacity: { value: doc.environment.waterOpacity ?? 0.72 },
+      uWaterReflectionStrength: { value: doc.environment.waterReflectionStrength ?? 0.75 },
+      uWaterWaveScale: { value: doc.environment.waterWaveScale ?? 1.0 },
+      uWaterWaveSpeed: { value: doc.environment.waterWaveSpeed ?? 1.0 },
+      uWaterShoreDepth: { value: doc.environment.waterShoreDepth ?? 2.4 },
+      uWaterLevel: { value: doc.environment.waterLevel },
+      uWorldSize: { value: WORLD_SIZE },
+      uTerrainHeightTex: { value: this.waterDepthTex },
+    };
+
     const waterGeo = new THREE.PlaneGeometry(WORLD_SIZE + 24, WORLD_SIZE + 24, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     const waterMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#1d5c7a'),
-      roughness: 0.14,
-      metalness: 0.1,
+      color: new THREE.Color('#2c7e9c'),
+      roughness: doc.environment.waterRoughness ?? 0.14,
+      metalness: 0.08,
       transparent: true,
-      opacity: 0.78,
+      opacity: doc.environment.waterOpacity ?? 0.72,
       clearcoat: this.isSoftwareGl ? 0 : 0.85,
-      clearcoatRoughness: 0.12,
+      clearcoatRoughness: 0.1,
+      depthWrite: false,
     });
+    this.configureWaterShader(waterMat);
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.name = 'WaterSurface';
     this.waterMesh.receiveShadow = !this.isSoftwareGl;
@@ -391,6 +518,7 @@ export class TerrainViewportController {
     this.initTileMeshes();
     this.rebuildAllTiles();
     this.rebuildVolumetricMesh();
+    this.syncCaveVisuals();
     this.rebuildScatterInstances();
     this.rebuildPathOverlays();
     this.syncEnvironment();
@@ -398,31 +526,132 @@ export class TerrainViewportController {
 
     this.syncMixerVisuals(this.doc.textureMixerLayers, this.doc.heightDisplacement);
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
-
     this.bindEvents();
     this.requestRender();
     this.emitDiagnostics();
   }
 
+  public getProbeInfo(): {
+    backend: 'WebGL 2';
+    rendererName: string;
+    isSoftwareGl: boolean;
+    maxTextureSize: number;
+  } {
+    return {
+      backend: 'WebGL 2',
+      rendererName: this.rendererName,
+      isSoftwareGl: this.isSoftwareGl,
+      maxTextureSize: this.maxTextureSize,
+    };
+  }
+
+  public compileShaders(): void {
+    if (!this.disposed && !this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+  }
+
+  public setPreferences(next: AppPreferences): void {
+    const texChanged =
+      next.textureOptimizationEnabled !== this.preferences.textureOptimizationEnabled ||
+      next.maxTextureWidth !== this.preferences.maxTextureWidth;
+    const oceanChanged = next.animatedOcean !== this.preferences.animatedOcean;
+    this.preferences = { ...next };
+    if (texChanged) {
+      this.recalculateTextureCache();
+    }
+    if (oceanChanged) {
+      this.requestRender();
+    }
+    this.emitDiagnostics();
+  }
+
+  public recalculateTextureCache(): void {
+    this.derivativeTextureCache.forEach(({ tex }) => tex.dispose());
+    this.derivativeTextureCache.clear();
+    this.syncMixerVisuals(this.doc.textureMixerLayers, this.doc.heightDisplacement);
+    this.emitDiagnostics();
+  }
+
+  private getOrCreateOptimizedDerivative(
+    url: string,
+    srgb: boolean,
+    sourceTex: THREE.Texture
+  ): THREE.Texture {
+    if (!this.preferences.textureOptimizationEnabled) {
+      return sourceTex;
+    }
+    const img = sourceTex.image as { width?: number; height?: number } | undefined;
+    const srcW = img?.width ?? 0;
+    const srcH = img?.height ?? 0;
+    if (srcW <= 0 || srcH <= 0 || srcW <= this.preferences.maxTextureWidth) {
+      return sourceTex;
+    }
+
+    const cacheKey = buildTextureCacheKey(
+      url,
+      srgb,
+      this.preferences.textureOptimizationEnabled,
+      this.preferences.maxTextureWidth
+    );
+    const existing = this.derivativeTextureCache.get(cacheKey);
+    if (existing) {
+      // Touch LRU ordering
+      this.derivativeTextureCache.delete(cacheKey);
+      this.derivativeTextureCache.set(cacheKey, existing);
+      return existing.tex;
+    }
+
+    const { width, height } = computeOptimizedTextureSize(
+      srcW,
+      srcH,
+      this.preferences.textureOptimizationEnabled,
+      this.preferences.maxTextureWidth
+    );
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return sourceTex;
+
+    ctx.drawImage(sourceTex.image as CanvasImageSource, 0, 0, width, height);
+    const derived = new THREE.CanvasTexture(canvas);
+    derived.wrapS = sourceTex.wrapS;
+    derived.wrapT = sourceTex.wrapT;
+    derived.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    derived.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    derived.needsUpdate = true;
+
+    const bytes = estimateTextureBytes(width, height, true);
+    if (this.derivativeTextureCache.size >= MAX_DERIVATIVE_CACHE_ENTRIES) {
+      const oldestKey = this.derivativeTextureCache.keys().next().value;
+      if (oldestKey) {
+        const oldest = this.derivativeTextureCache.get(oldestKey);
+        oldest?.tex.dispose();
+        this.derivativeTextureCache.delete(oldestKey);
+      }
+    }
+    this.derivativeTextureCache.set(cacheKey, { tex: derived, bytes });
+    return derived;
+  }
+
   private async getOrLoadTexture(url: string, srgb: boolean): Promise<THREE.Texture | null> {
     const key = `${srgb ? 'srgb' : 'lin'}:${url}`;
-    const cached = this.loadedTextureCache.get(key);
-    if (cached) return cached;
-    try {
-      const tex = await this.textureLoader.loadAsync(url);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-      tex.needsUpdate = true;
-      this.loadedTextureCache.set(key, tex);
-      return tex;
-    } catch {
-      return null;
+    let baseTex = this.loadedTextureCache.get(key);
+    if (!baseTex) {
+      try {
+        baseTex = await this.textureLoader.loadAsync(url);
+        baseTex.wrapS = THREE.RepeatWrapping;
+        baseTex.wrapT = THREE.RepeatWrapping;
+        baseTex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        baseTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+        baseTex.needsUpdate = true;
+        this.loadedTextureCache.set(key, baseTex);
+      } catch {
+        return null;
+      }
     }
+    return this.getOrCreateOptimizedDerivative(url, srgb, baseTex);
   }
 
   public syncMixerVisuals(
@@ -430,7 +659,12 @@ export class TerrainViewportController {
     displacement: HeightDisplacementSettings
   ): void {
     const anySolo = layers.some((l) => l.enabled && l.solo);
-    const channelLayer: Array<TextureMixerLayer | undefined> = [undefined, undefined, undefined, undefined];
+    const channelLayer: Array<TextureMixerLayer | undefined> = [
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ];
     for (const layer of layers) {
       if (!layer.enabled) continue;
       if (anySolo && !layer.solo) continue;
@@ -441,6 +675,14 @@ export class TerrainViewportController {
     const sharp = [4, 5, 3.5, 4.5];
     const op = [1, 1, 1, 1];
     const enabledArr = [0, 0, 0, 0];
+    const randArr = [0.25, 0.3, 0.2, 0.22];
+    const seedArr = [101, 202, 303, 404];
+    const randVecs = [
+      this.terrainShaderUniforms.uChannelRand0,
+      this.terrainShaderUniforms.uChannelRand1,
+      this.terrainShaderUniforms.uChannelRand2,
+      this.terrainShaderUniforms.uChannelRand3,
+    ];
 
     const texUniforms = [
       this.terrainShaderUniforms.uChannelTex0,
@@ -458,6 +700,15 @@ export class TerrainViewportController {
       scales[c] = layer.worldScale;
       sharp[c] = layer.triplanarSharpness;
       op[c] = layer.opacity;
+      randArr[c] = layer.randomAmount;
+      seedArr[c] = layer.seed;
+      randVecs[c].value.set(
+        layer.offsetX ?? 0,
+        layer.offsetY ?? 0,
+        THREE.MathUtils.degToRad(layer.rotationDeg ?? 0),
+        layer.colorVar ?? 0
+      );
+
       if (layer.materialId) {
         const url = `/assets/textures/${layer.materialId}/albedo.png`;
         this.getOrLoadTexture(url, true).then((tex) => {
@@ -466,12 +717,8 @@ export class TerrainViewportController {
           const vec = this.terrainShaderUniforms.uChannelTexEnabled.value;
           vec.setComponent(c, 1);
           this.requestRender();
+          this.emitDiagnostics();
         });
-        const cached = this.loadedTextureCache.get(`srgb:${url}`);
-        if (cached) {
-          texUniforms[c].value = cached;
-          enabledArr[c] = 1;
-        }
       }
     }
 
@@ -479,6 +726,8 @@ export class TerrainViewportController {
     this.terrainShaderUniforms.uChannelScale.value.fromArray(scales);
     this.terrainShaderUniforms.uChannelSharpness.value.fromArray(sharp);
     this.terrainShaderUniforms.uChannelOpacity.value.fromArray(op);
+    this.terrainShaderUniforms.uChannelExtra.value.fromArray(randArr);
+    this.terrainShaderUniforms.uChannelSeed.value.fromArray(seedArr);
 
     if (displacement.previewEnabled && displacement.assetUrl) {
       this.terrainShaderUniforms.uDispScale.value = displacement.displacementScale;
@@ -497,6 +746,63 @@ export class TerrainViewportController {
       this.terrainShaderUniforms.uBumpStrength.value = 0;
     }
     this.requestRender();
+  }
+
+  public syncCaveVisuals(): void {
+    const derived = deriveCaveExportMaps(this.doc.caveData, this.doc.sdf, SDF_DIMS);
+    const size = derived.size;
+
+    const nextAlbedo = new THREE.DataTexture(derived.albedoRgba, size, size, THREE.RGBAFormat);
+    nextAlbedo.colorSpace = THREE.SRGBColorSpace;
+    nextAlbedo.wrapS = THREE.ClampToEdgeWrapping;
+    nextAlbedo.wrapT = THREE.ClampToEdgeWrapping;
+    nextAlbedo.magFilter = THREE.LinearFilter;
+    nextAlbedo.minFilter = THREE.LinearFilter;
+    nextAlbedo.needsUpdate = true;
+
+    const prevAlbedo = this.caveAlbedoTex;
+    this.caveAlbedoTex = nextAlbedo;
+    this.volumetricMaterial.map = nextAlbedo;
+    prevAlbedo?.dispose();
+
+    const bumpBuf = new Uint8Array(size * size * 4);
+    for (let i = 0; i < size * size; i++) {
+      const v = derived.combinedHeightGray[i];
+      const p4 = i * 4;
+      bumpBuf[p4] = v;
+      bumpBuf[p4 + 1] = v;
+      bumpBuf[p4 + 2] = v;
+      bumpBuf[p4 + 3] = 255;
+    }
+    const nextBump = new THREE.DataTexture(bumpBuf, size, size, THREE.RGBAFormat);
+    nextBump.wrapS = THREE.ClampToEdgeWrapping;
+    nextBump.wrapT = THREE.ClampToEdgeWrapping;
+    nextBump.magFilter = THREE.LinearFilter;
+    nextBump.minFilter = THREE.LinearFilter;
+    nextBump.needsUpdate = true;
+
+    const prevBump = this.caveBumpTex;
+    this.caveBumpTex = nextBump;
+    if (this.doc.caveData.displacementDetail.visible) {
+      this.volumetricMaterial.bumpMap = nextBump;
+      this.volumetricMaterial.bumpScale = 0.65 * this.doc.caveData.displacementDetail.detailContribution;
+    } else {
+      this.volumetricMaterial.bumpMap = null;
+      this.volumetricMaterial.bumpScale = 0;
+    }
+    prevBump?.dispose();
+
+    this.volumetricMaterial.needsUpdate = true;
+    this.requestRender();
+    this.emitDiagnostics();
+  }
+
+  private worldToCaveUv(pt: Point3): { u: number; v: number } {
+    const spanX = (SDF_DIMS[0] - 1) * SDF_VOXEL_SIZE;
+    const spanZ = (SDF_DIMS[2] - 1) * SDF_VOXEL_SIZE;
+    const u = Math.max(0, Math.min(1, (pt.x - SDF_ORIGIN[0]) / spanX));
+    const v = Math.max(0, Math.min(1, (pt.z - SDF_ORIGIN[2]) / spanZ));
+    return { u, v };
   }
 
   public async bakeCurrentHeightDisplacement(): Promise<number[]> {
@@ -555,6 +861,12 @@ export class TerrainViewportController {
       shader.uniforms.uChannelScale = this.terrainShaderUniforms.uChannelScale;
       shader.uniforms.uChannelSharpness = this.terrainShaderUniforms.uChannelSharpness;
       shader.uniforms.uChannelOpacity = this.terrainShaderUniforms.uChannelOpacity;
+      shader.uniforms.uChannelRand0 = this.terrainShaderUniforms.uChannelRand0;
+      shader.uniforms.uChannelRand1 = this.terrainShaderUniforms.uChannelRand1;
+      shader.uniforms.uChannelRand2 = this.terrainShaderUniforms.uChannelRand2;
+      shader.uniforms.uChannelRand3 = this.terrainShaderUniforms.uChannelRand3;
+      shader.uniforms.uChannelExtra = this.terrainShaderUniforms.uChannelExtra;
+      shader.uniforms.uChannelSeed = this.terrainShaderUniforms.uChannelSeed;
       shader.uniforms.uHeightTex = this.terrainShaderUniforms.uHeightTex;
       shader.uniforms.uHeightTexEnabled = this.terrainShaderUniforms.uHeightTexEnabled;
       shader.uniforms.uDispScale = this.terrainShaderUniforms.uDispScale;
@@ -602,6 +914,12 @@ export class TerrainViewportController {
           uniform vec4 uChannelScale;
           uniform vec4 uChannelSharpness;
           uniform vec4 uChannelOpacity;
+          uniform vec4 uChannelRand0;
+          uniform vec4 uChannelRand1;
+          uniform vec4 uChannelRand2;
+          uniform vec4 uChannelRand3;
+          uniform vec4 uChannelExtra;
+          uniform vec4 uChannelSeed;
           uniform sampler2D uHeightTex;
           uniform float uHeightTexEnabled;
           uniform float uBumpStrength;
@@ -622,13 +940,28 @@ export class TerrainViewportController {
               f.y
             );
           }
-          vec3 sampleTriplanarTex(sampler2D tex, vec3 wPos, vec3 wNorm, float scale, float sharp) {
+          vec2 transformPlaneUv(vec2 uv, vec4 randParams, float randAmt, float seedVal) {
+            vec2 p = uv + randParams.xy;
+            float c = cos(randParams.z);
+            float s = sin(randParams.z);
+            p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+            if (randAmt > 0.01) {
+              vec2 cell = floor(p * 0.5);
+              float jx = hashTri(cell + vec2(seedVal * 0.013, 3.1)) - 0.5;
+              float jy = hashTri(cell + vec2(7.7, seedVal * 0.019)) - 0.5;
+              p += vec2(jx, jy) * randAmt * 0.35;
+            }
+            return p;
+          }
+          vec3 sampleTriplanarRand(sampler2D tex, vec3 wPos, vec3 wNorm, float scale, float sharp, vec4 randP, float randAmt, float seedVal) {
             vec3 bw = pow(abs(normalize(wNorm)), vec3(max(1.0, sharp)));
             bw /= max(dot(bw, vec3(1.0)), 0.0001);
-            vec3 cx = texture2D(tex, wPos.zy * scale).rgb;
-            vec3 cy = texture2D(tex, wPos.xz * scale).rgb;
-            vec3 cz = texture2D(tex, wPos.xy * scale).rgb;
-            return cx * bw.x + cy * bw.y + cz * bw.z;
+            vec3 cx = texture2D(tex, transformPlaneUv(wPos.zy * scale, randP, randAmt, seedVal)).rgb;
+            vec3 cy = texture2D(tex, transformPlaneUv(wPos.xz * scale, randP, randAmt, seedVal)).rgb;
+            vec3 cz = texture2D(tex, transformPlaneUv(wPos.xy * scale, randP, randAmt, seedVal)).rgb;
+            vec3 col = cx * bw.x + cy * bw.y + cz * bw.z;
+            float cVar = (hashTri(floor(wPos.xz * 0.15) + vec2(seedVal * 0.01)) - 0.5) * randP.w;
+            return clamp(col * (1.0 + cVar), vec3(0.0), vec3(1.0));
           }`
         )
         .replace(
@@ -638,7 +971,6 @@ export class TerrainViewportController {
           blendW = pow(blendW, vec3(4.0));
           blendW /= max(dot(blendW, vec3(1.0)), 0.0001);
 
-          // Procedural triplanar micro-variation (fallback + subtle macro break-up)
           float nXY = noiseTri(vWorldPos.xy * 0.45);
           float nYZ = noiseTri(vWorldPos.yz * 0.45);
           float nXZ = noiseTri(vWorldPos.xz * 0.45);
@@ -651,16 +983,16 @@ export class TerrainViewportController {
           vec3 snowCol = mix(vec3(0.84, 0.89, 0.94), vec3(0.96, 0.98, 1.00), triDetail);
 
           if (uChannelTexEnabled.x > 0.5) {
-            grassCol = mix(grassCol, sampleTriplanarTex(uChannelTex0, vWorldPos, vWorldNormal, uChannelScale.x, uChannelSharpness.x), uChannelOpacity.x);
+            grassCol = mix(grassCol, sampleTriplanarRand(uChannelTex0, vWorldPos, vWorldNormal, uChannelScale.x, uChannelSharpness.x, uChannelRand0, uChannelExtra.x, uChannelSeed.x), uChannelOpacity.x);
           }
           if (uChannelTexEnabled.y > 0.5) {
-            rockCol = mix(rockCol, sampleTriplanarTex(uChannelTex1, vWorldPos, vWorldNormal, uChannelScale.y, uChannelSharpness.y), uChannelOpacity.y);
+            rockCol = mix(rockCol, sampleTriplanarRand(uChannelTex1, vWorldPos, vWorldNormal, uChannelScale.y, uChannelSharpness.y, uChannelRand1, uChannelExtra.y, uChannelSeed.y), uChannelOpacity.y);
           }
           if (uChannelTexEnabled.z > 0.5) {
-            sandCol = mix(sandCol, sampleTriplanarTex(uChannelTex2, vWorldPos, vWorldNormal, uChannelScale.z, uChannelSharpness.z), uChannelOpacity.z);
+            sandCol = mix(sandCol, sampleTriplanarRand(uChannelTex2, vWorldPos, vWorldNormal, uChannelScale.z, uChannelSharpness.z, uChannelRand2, uChannelExtra.z, uChannelSeed.z), uChannelOpacity.z);
           }
           if (uChannelTexEnabled.w > 0.5) {
-            snowCol = mix(snowCol, sampleTriplanarTex(uChannelTex3, vWorldPos, vWorldNormal, uChannelScale.w, uChannelSharpness.w), uChannelOpacity.w);
+            snowCol = mix(snowCol, sampleTriplanarRand(uChannelTex3, vWorldPos, vWorldNormal, uChannelScale.w, uChannelSharpness.w, uChannelRand3, uChannelExtra.w, uChannelSeed.w), uChannelOpacity.w);
           }
 
           vec4 w = max(vWeights * uChannelOpacity, vec4(0.0));
@@ -669,7 +1001,6 @@ export class TerrainViewportController {
           vec3 litAlbedo = grassCol * w.x + rockCol * w.y + sandCol * w.z + snowCol * w.w;
 
           if (uOverlayMode == 1) {
-            // Elevation hypsometric ramp
             float t = clamp((vWorldPos.y + 4.0) / 26.0, 0.0, 1.0);
             vec3 lowC = vec3(0.11, 0.32, 0.48);
             vec3 midC = vec3(0.24, 0.58, 0.36);
@@ -679,12 +1010,10 @@ export class TerrainViewportController {
               ? mix(lowC, midC, t / 0.33)
               : (t < 0.72 ? mix(midC, highC, (t - 0.33) / 0.39) : mix(highC, peakC, (t - 0.72) / 0.28));
           } else if (uOverlayMode == 2) {
-            // Slope gradient overlay
             float slope = 1.0 - clamp(normalize(vWorldNormal).y, 0.0, 1.0);
             float sNorm = clamp(slope * 2.4, 0.0, 1.0);
             litAlbedo = mix(vec3(0.18, 0.55, 0.38), vec3(0.88, 0.26, 0.22), sNorm);
           } else if (uOverlayMode == 3) {
-            // Topographic contour isolines every 1.0m and 5.0m
             float major = abs(fract(vWorldPos.y * 0.2 - 0.5) - 0.5) / max(fwidth(vWorldPos.y * 0.2), 0.001);
             float minor = abs(fract(vWorldPos.y - 0.5) - 0.5) / max(fwidth(vWorldPos.y), 0.001);
             float lineMajor = 1.0 - smoothstep(0.0, 1.6, major);
@@ -710,6 +1039,95 @@ export class TerrainViewportController {
           }`
         );
     };
+  }
+
+  private configureWaterShader(mat: THREE.MeshPhysicalMaterial): void {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWaterTime = this.waterShaderUniforms.uWaterTime;
+      shader.uniforms.uOceanSeed = this.waterShaderUniforms.uOceanSeed;
+      shader.uniforms.uWaterTint = this.waterShaderUniforms.uWaterTint;
+      shader.uniforms.uWaterDeepTint = this.waterShaderUniforms.uWaterDeepTint;
+      shader.uniforms.uWaterOpacity = this.waterShaderUniforms.uWaterOpacity;
+      shader.uniforms.uWaterReflectionStrength = this.waterShaderUniforms.uWaterReflectionStrength;
+      shader.uniforms.uWaterWaveScale = this.waterShaderUniforms.uWaterWaveScale;
+      shader.uniforms.uWaterWaveSpeed = this.waterShaderUniforms.uWaterWaveSpeed;
+      shader.uniforms.uWaterShoreDepth = this.waterShaderUniforms.uWaterShoreDepth;
+      shader.uniforms.uWaterLevel = this.waterShaderUniforms.uWaterLevel;
+      shader.uniforms.uWorldSize = this.waterShaderUniforms.uWorldSize;
+      shader.uniforms.uTerrainHeightTex = this.waterShaderUniforms.uTerrainHeightTex;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vWaterWorldPos;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uWaterTime;
+          uniform float uOceanSeed;
+          uniform vec3 uWaterTint;
+          uniform vec3 uWaterDeepTint;
+          uniform float uWaterOpacity;
+          uniform float uWaterReflectionStrength;
+          uniform float uWaterWaveScale;
+          uniform float uWaterWaveSpeed;
+          uniform float uWaterShoreDepth;
+          uniform float uWaterLevel;
+          uniform float uWorldSize;
+          uniform sampler2D uTerrainHeightTex;
+          varying vec3 vWaterWorldPos;
+
+          float waterWave(vec2 p, float t, float seedVal) {
+            float s1 = sin(p.x * 0.42 + t * 1.4 + seedVal * 0.03) * cos(p.y * 0.36 - t * 1.1);
+            float s2 = sin((p.x + p.y) * 0.78 - t * 1.9 + seedVal * 0.07) * 0.5;
+            return (s1 + s2) * 0.5 + 0.5;
+          }`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 tUv = clamp((vWaterWorldPos.xz / uWorldSize) + 0.5, 0.0, 1.0);
+          float hEncoded = texture2D(uTerrainHeightTex, tUv).r;
+          float bedY = hEncoded * 85.0 - 25.0;
+          float waterDepth = max(0.0, uWaterLevel - bedY);
+          float depthT = clamp(waterDepth / max(0.2, uWaterShoreDepth), 0.0, 1.0);
+
+          float tAnim = uWaterTime * uWaterWaveSpeed;
+          float rip = waterWave(vWaterWorldPos.xz * uWaterWaveScale, tAnim, uOceanSeed);
+          float shoreLine = 1.0 - smoothstep(0.0, 0.45, waterDepth);
+
+          vec3 baseWater = mix(uWaterTint, uWaterDeepTint, smoothstep(0.0, 1.0, depthT));
+          baseWater += vec3(0.09, 0.14, 0.17) * (rip - 0.5) * uWaterReflectionStrength;
+          baseWater = mix(baseWater, vec3(0.84, 0.94, 0.98), shoreLine * 0.36);
+
+          diffuseColor.rgb = baseWater;
+          diffuseColor.a = clamp(mix(uWaterOpacity * 0.55, uWaterOpacity, depthT) + shoreLine * 0.12, 0.18, 0.96);`
+        );
+    };
+  }
+
+  private syncWaterTerrainTex(): void {
+    const data = this.waterDepthTex.image.data as Uint8Array;
+    for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+      const h = this.doc.heights[i];
+      const norm = Math.max(0, Math.min(1, (h + 25) / 85));
+      const byte = Math.round(norm * 255);
+      const p4 = i * 4;
+      data[p4] = byte;
+      data[p4 + 1] = byte;
+      data[p4 + 2] = byte;
+      data[p4 + 3] = 255;
+    }
+    this.waterDepthTex.needsUpdate = true;
   }
 
   private initTileMeshes(): void {
@@ -752,9 +1170,10 @@ export class TerrainViewportController {
         this.terrainGroup.add(mesh);
         this.tileMeshes.push(mesh);
 
-        // Chunk boundary wireframe helper
         const boxHelper = new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(TILE_CELLS * CELL_SIZE, 28, TILE_CELLS * CELL_SIZE)),
+          new THREE.EdgesGeometry(
+            new THREE.BoxGeometry(TILE_CELLS * CELL_SIZE, 28, TILE_CELLS * CELL_SIZE)
+          ),
           new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.4 })
         );
         const cx = (tx * TILE_CELLS + TILE_CELLS * 0.5) * CELL_SIZE - HALF_WORLD;
@@ -813,6 +1232,7 @@ export class TerrainViewportController {
       chunk.dirty = false;
     }
 
+    this.syncWaterTerrainTex();
     this.requestRender();
     this.emitDiagnostics();
   }
@@ -835,6 +1255,17 @@ export class TerrainViewportController {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(result.positions, 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(result.normals, 3));
+
+      // Compute normalized cave planar UVs aligned 1:1 with worldToCaveUv()
+      const vertCount = result.positions.length / 3;
+      const uvs = new Float32Array(vertCount * 2);
+      const spanX = (SDF_DIMS[0] - 1) * SDF_VOXEL_SIZE;
+      const spanZ = (SDF_DIMS[2] - 1) * SDF_VOXEL_SIZE;
+      for (let i = 0; i < vertCount; i++) {
+        uvs[i * 2] = Math.max(0, Math.min(1, (result.positions[i * 3] - SDF_ORIGIN[0]) / spanX));
+        uvs[i * 2 + 1] = Math.max(0, Math.min(1, (result.positions[i * 3 + 2] - SDF_ORIGIN[2]) / spanZ));
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(new THREE.BufferAttribute(result.indices, 1));
       geo.computeBoundingBox();
       geo.computeBoundingSphere();
@@ -846,12 +1277,12 @@ export class TerrainViewportController {
       this.volumetricGroup.add(this.volumetricMesh);
     }
 
+    this.syncCaveVisuals();
     this.requestRender();
     this.emitDiagnostics();
   }
 
   public rebuildScatterInstances(): void {
-    // Dispose previous instanced meshes
     while (this.scatterGroup.children.length > 0) {
       const child = this.scatterGroup.children[0] as THREE.Mesh;
       this.scatterGroup.remove(child);
@@ -865,7 +1296,6 @@ export class TerrainViewportController {
     const rocks = this.doc.scatter.filter((s) => s.kind === 'rock');
     const shrubs = this.doc.scatter.filter((s) => s.kind === 'shrub');
 
-    // Composite Pine Trees: Trunk + 3 Foliage Tiers (4-part InstancedMesh hierarchy)
     if (pines.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.12, 0.22, 1.5, 6);
       trunkGeo.translate(0, 0.75, 0);
@@ -914,7 +1344,6 @@ export class TerrainViewportController {
       });
     }
 
-    // Composite Broadleaf Oak Trees: Trunk + 3 organic canopy clusters
     if (oaks.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 1.7, 7);
       trunkGeo.translate(0, 0.85, 0);
@@ -955,7 +1384,6 @@ export class TerrainViewportController {
       });
     }
 
-    // Faceted Rock Outcrops: Main boulder + secondary anchor stone
     if (rocks.length > 0) {
       const rockGeo = new THREE.DodecahedronGeometry(0.95, 0);
       rockGeo.scale(1.15, 0.72, 0.95);
@@ -997,7 +1425,6 @@ export class TerrainViewportController {
       });
     }
 
-    // Meadow Shrubs: Composite woody base + 3 clustered foliage puffs
     if (shrubs.length > 0) {
       const puff1Geo = new THREE.DodecahedronGeometry(0.55, 1);
       puff1Geo.scale(1.15, 0.78, 1.05);
@@ -1062,28 +1489,175 @@ export class TerrainViewportController {
     }
 
     const nodeGeo = new THREE.SphereGeometry(0.55, 12, 8);
+    const portalGeo = new THREE.TorusGeometry(0.9, 0.14, 8, 18);
+
     for (const path of this.doc.paths) {
-      const color = path.kind === 'river' ? 0x38bdf8 : 0xf59e0b;
+      const color =
+        path.kind === 'river'
+          ? 0x38bdf8
+          : path.kind === 'cave-tunnel'
+            ? 0xf43f5e
+            : path.kind === 'bridge'
+              ? 0xa78bfa
+              : path.kind === 'footpath'
+                ? 0x34d399
+                : 0xf59e0b;
+
       const pts = path.points.map((p) => new THREE.Vector3(p.x, p.y + 0.35, p.z));
       if (pts.length >= 2) {
         const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
         const lineMat = new THREE.LineBasicMaterial({ color });
         this.pathsGroup.add(new THREE.Line(lineGeo, lineMat));
       }
+
       const nodeMat = new THREE.MeshBasicMaterial({ color });
-      for (const pt of pts) {
+      path.points.forEach((rawPt, idx) => {
         const marker = new THREE.Mesh(nodeGeo, nodeMat);
-        marker.position.copy(pt);
+        marker.position.set(rawPt.x, rawPt.y + 0.35, rawPt.z);
+        marker.userData = { pathId: path.id, pointIndex: idx };
         this.pathsGroup.add(marker);
+      });
+
+      // Cave Tunnel ghost cross-section wireframes + terrain entry markers
+      if (path.kind === 'cave-tunnel' && path.points.length >= 2) {
+        const frames = buildResampledTunnelFrames(path, 1.6);
+        const wireMat = new THREE.LineBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.45,
+        });
+        for (let i = 0; i < frames.length; i += 2) {
+          const fr = frames[i];
+          const ringPts: THREE.Vector3[] = [];
+          const segs = 12;
+          for (let k = 0; k <= segs; k++) {
+            const ang = (k / segs) * Math.PI * 2;
+            const lx = Math.cos(ang) * fr.halfWidth;
+            const ly = Math.sin(ang) * fr.halfHeight;
+            ringPts.push(
+              new THREE.Vector3(
+                fr.position.x + fr.right.x * lx + fr.up.x * ly,
+                fr.position.y + fr.right.y * lx + fr.up.y * ly,
+                fr.position.z + fr.right.z * lx + fr.up.z * ly
+              )
+            );
+          }
+          this.pathsGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), wireMat));
+        }
+
+        // Intersection / portal indicators where tunnel meets ground height
+        const pMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+        for (const endPt of [path.points[0], path.points[path.points.length - 1]]) {
+          const ring = new THREE.Mesh(portalGeo, pMat);
+          ring.position.set(endPt.x, endPt.y + 0.35, endPt.z);
+          ring.rotation.x = Math.PI / 2;
+          this.pathsGroup.add(ring);
+        }
       }
     }
     this.requestRender();
+  }
+
+  public generateStandalonePathMesh(pathId: string): boolean {
+    const path = this.doc.paths.find((p) => p.id === pathId);
+    if (!path || path.points.length < 2) return false;
+
+    const meshName = `PathMesh_${path.id}`;
+    const prev = this.pathMeshesGroup.getObjectByName(meshName) as THREE.Mesh | undefined;
+    if (prev) {
+      this.pathMeshesGroup.remove(prev);
+      prev.geometry.dispose();
+      (prev.material as THREE.Material).dispose();
+    }
+
+    const frames = buildResampledTunnelFrames(path, 0.75);
+    if (frames.length < 2) return false;
+
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const thickness = path.kind === 'bridge' ? 0.65 : 0.25;
+
+    for (let i = 0; i < frames.length; i++) {
+      const fr = frames[i];
+      const halfW = fr.halfWidth;
+      const yLift = path.depthOffset + 0.12;
+      const leftTop = new THREE.Vector3(
+        fr.position.x - fr.right.x * halfW,
+        fr.position.y + yLift + thickness,
+        fr.position.z - fr.right.z * halfW
+      );
+      const rightTop = new THREE.Vector3(
+        fr.position.x + fr.right.x * halfW,
+        fr.position.y + yLift + thickness,
+        fr.position.z + fr.right.z * halfW
+      );
+      positions.push(leftTop.x, leftTop.y, leftTop.z, rightTop.x, rightTop.y, rightTop.z);
+      normals.push(0, 1, 0, 0, 1, 0);
+      const vCoord = fr.arcDist * 0.25;
+      uvs.push(0, vCoord, 1, vCoord);
+
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        const b = a + 1;
+        const c = i * 2;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+
+    const color =
+      path.kind === 'river'
+        ? '#2d82a3'
+        : path.kind === 'bridge'
+          ? '#735b44'
+          : path.kind === 'footpath'
+            ? '#7c6b54'
+            : '#5d636c';
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      roughness: path.kind === 'river' ? 0.2 : 0.85,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = meshName;
+    mesh.castShadow = !this.isSoftwareGl;
+    mesh.receiveShadow = !this.isSoftwareGl;
+    this.pathMeshesGroup.add(mesh);
+    this.requestRender();
+    this.emitDiagnostics();
+    return true;
   }
 
   public syncEnvironment(): void {
     const env = this.doc.environment;
     this.waterMesh.visible = env.waterEnabled;
     this.waterMesh.position.y = env.waterLevel;
+
+    const waterMat = this.waterMesh.material as THREE.MeshPhysicalMaterial;
+    waterMat.roughness = env.waterRoughness ?? 0.14;
+    waterMat.opacity = env.waterOpacity ?? 0.72;
+
+    this.waterShaderUniforms.uWaterLevel.value = env.waterLevel;
+    this.waterShaderUniforms.uOceanSeed.value = env.oceanSeed ?? 701;
+    this.waterShaderUniforms.uWaterTint.value.set(env.waterTint ?? '#2c7e9c');
+    this.waterShaderUniforms.uWaterDeepTint.value.set(env.waterDeepTint ?? '#0e3550');
+    this.waterShaderUniforms.uWaterOpacity.value = env.waterOpacity ?? 0.72;
+    this.waterShaderUniforms.uWaterReflectionStrength.value = env.waterReflectionStrength ?? 0.75;
+    this.waterShaderUniforms.uWaterWaveScale.value = env.waterWaveScale ?? 1.0;
+    this.waterShaderUniforms.uWaterWaveSpeed.value = env.waterWaveSpeed ?? 1.0;
+    this.waterShaderUniforms.uWaterShoreDepth.value = env.waterShoreDepth ?? 2.4;
 
     const az = THREE.MathUtils.degToRad(env.sunAzimuth);
     const el = THREE.MathUtils.degToRad(env.sunElevation);
@@ -1126,7 +1700,135 @@ export class TerrainViewportController {
     this.terrainShaderUniforms.uOverlayMode.value = modeInt;
   }
 
+  public setNavigationCameraMode(mode: NavigationCameraMode): void {
+    if (mode === this.navigationMode) return;
+    if (mode === 'fpv') {
+      this.savedOrbitPose = {
+        pos: this.camera.position.clone(),
+        target: this.controls.target.clone(),
+      };
+      this.controls.enabled = false;
+      this.cameraTargetPos = null;
+      this.cameraTargetLook = null;
+      this.navigationMode = 'fpv';
+
+      // Extract yaw/pitch from current look direction
+      const dir = new THREE.Vector3();
+      this.camera.getWorldDirection(dir);
+      this.fpvYaw = Math.atan2(-dir.x, -dir.z);
+      this.fpvPitch = Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-0.98, Math.min(0.98, dir.y)))));
+
+      const startX = Math.max(-HALF_WORLD + 4, Math.min(HALF_WORLD - 4, this.camera.position.x * 0.4));
+      const startZ = Math.max(-HALF_WORLD + 4, Math.min(HALF_WORLD - 4, this.camera.position.z * 0.4));
+      const groundY = this.doc.sampleHeightBilinear(startX, startZ);
+      this.camera.position.set(startX, groundY + 1.75, startZ);
+      this.applyFpvOrientation();
+      this.brushRing.visible = false;
+      this.volumetricBrushSphere.visible = false;
+    } else {
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock();
+      }
+      this.fpvKeys.clear();
+      this.fpvStick = { dx: 0, dz: 0 };
+      this.navigationMode = 'orbit';
+      this.camera.rotation.set(0, 0, 0);
+      if (this.savedOrbitPose) {
+        this.camera.position.copy(this.savedOrbitPose.pos);
+        this.controls.target.copy(this.savedOrbitPose.target);
+      }
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+    this.callbacks.onNavigationCameraModeChange?.(this.navigationMode);
+    this.requestRender();
+  }
+
+  private applyFpvOrientation(): void {
+    const euler = new THREE.Euler(this.fpvPitch, this.fpvYaw, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(euler);
+  }
+
+  public requestFpvPointerLock(): void {
+    if (this.navigationMode !== 'fpv') return;
+    try {
+      this.renderer.domElement.requestPointerLock();
+    } catch {
+      // Ignore browser gesture rejections
+    }
+  }
+
+  public applyFpvMoveStick(dx: number, dz: number): void {
+    this.fpvStick = { dx, dz };
+    if (Math.abs(dx) > 0.02 || Math.abs(dz) > 0.02) {
+      this.requestRender();
+    }
+  }
+
+  public applyFpvLookDelta(yawDeltaPx: number, pitchDeltaPx: number): void {
+    if (this.navigationMode !== 'fpv') return;
+    const sens = 0.0028 * this.preferences.fpvLookSensitivity;
+    this.fpvYaw -= yawDeltaPx * sens;
+    this.fpvPitch = Math.max(-1.42, Math.min(1.42, this.fpvPitch - pitchDeltaPx * sens));
+    this.applyFpvOrientation();
+    this.requestRender();
+  }
+
+  private stepFpvMovement(dt: number): boolean {
+    if (this.navigationMode !== 'fpv') return false;
+    let forwardInput = -this.fpvStick.dz;
+    let rightInput = this.fpvStick.dx;
+
+    if (this.fpvKeys.has('KeyW') || this.fpvKeys.has('ArrowUp')) forwardInput += 1;
+    if (this.fpvKeys.has('KeyS') || this.fpvKeys.has('ArrowDown')) forwardInput -= 1;
+    if (this.fpvKeys.has('KeyD') || this.fpvKeys.has('ArrowRight')) rightInput += 1;
+    if (this.fpvKeys.has('KeyA') || this.fpvKeys.has('ArrowLeft')) rightInput -= 1;
+
+    const len = Math.hypot(forwardInput, rightInput);
+    if (len < 1e-3) return false;
+
+    const runMult = this.fpvKeys.has('ShiftLeft') || this.fpvKeys.has('ShiftRight') ? 1.85 : 1.0;
+    const speed = this.preferences.fpvMoveSpeed * runMult;
+    const normF = forwardInput / Math.max(1, len);
+    const normR = rightInput / Math.max(1, len);
+
+    const sinY = Math.sin(this.fpvYaw);
+    const cosY = Math.cos(this.fpvYaw);
+    const moveX = (-sinY * normF + cosY * normR) * speed * dt;
+    const moveZ = (-cosY * normF - sinY * normR) * speed * dt;
+
+    const currX = this.camera.position.x;
+    const currZ = this.camera.position.z;
+    const currGround = this.doc.sampleHeightBilinear(currX, currZ);
+
+    const candX = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, currX + moveX));
+    const candZ = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, currZ + moveZ));
+    const nextGround = this.doc.sampleHeightBilinear(candX, candZ);
+    const horizDist = Math.hypot(candX - currX, candZ - currZ);
+
+    // Block ultra-steep upward cliffs (> ~58 deg) & solid SDF rock walls
+    let finalX = candX;
+    let finalZ = candZ;
+    let finalY = nextGround + 1.75;
+
+    const slopeTan = horizDist > 1e-4 ? (nextGround - currGround) / horizDist : 0;
+    const sdfVal = this.doc.sampleSdfWorld(candX, nextGround + 0.9, candZ);
+    if (slopeTan > 1.6 || sdfVal < -0.15) {
+      // Slide / reject blocked step cleanly
+      finalX = currX;
+      finalZ = currZ;
+      finalY = currGround + 1.75;
+    }
+
+    this.camera.position.set(finalX, finalY, finalZ);
+    this.applyFpvOrientation();
+    return true;
+  }
+
   public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon' | 'iso'): void {
+    if (this.navigationMode === 'fpv') {
+      this.setNavigationCameraMode('orbit');
+    }
     if (preset === 'perspective') {
       this.cameraTargetPos = new THREE.Vector3(78, 56, 86);
       this.cameraTargetLook = new THREE.Vector3(0, 6, 0);
@@ -1156,7 +1858,11 @@ export class TerrainViewportController {
   }
 
   private updateBrushPreview(hitPoint: Point3 | null): void {
-    if (!hitPoint || this.toolContext.interactionMode === 'orbit') {
+    if (
+      this.navigationMode === 'fpv' ||
+      !hitPoint ||
+      this.toolContext.interactionMode === 'orbit'
+    ) {
       this.brushRing.visible = false;
       this.volumetricBrushSphere.visible = false;
       return;
@@ -1167,7 +1873,9 @@ export class TerrainViewportController {
       this.brushRing.visible = false;
       this.volumetricBrushSphere.visible = true;
       this.volumetricBrushSphere.position.set(hitPoint.x, hitPoint.y, hitPoint.z);
-      this.volumetricBrushSphere.scale.setScalar(Math.max(1.2, this.toolContext.brush.radius * 0.65));
+      this.volumetricBrushSphere.scale.setScalar(
+        Math.max(1.2, this.toolContext.brush.radius * 0.65)
+      );
       const mat = this.volumetricBrushSphere.material as THREE.MeshBasicMaterial;
       mat.color.setHex(
         this.toolContext.volumetricTool === 'carve-void'
@@ -1206,7 +1914,10 @@ export class TerrainViewportController {
     else ringMat.color.setHex(0x38bdf8);
   }
 
-  private raycastTerrainOrVolume(clientX: number, clientY: number): Point3 | null {
+  private raycastTerrainOrVolume(
+    clientX: number,
+    clientY: number
+  ): { point: Point3; normal: Point3 | null; isVolumetric: boolean } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -1218,13 +1929,41 @@ export class TerrainViewportController {
     }
     const hits = this.raycaster.intersectObjects(targets, false);
     if (hits.length === 0) return null;
-    const p = hits[0].point;
-    return { x: p.x, y: p.y, z: p.z };
+    const h0 = hits[0];
+    const p = h0.point;
+    const n = h0.face ? { x: h0.face.normal.x, y: h0.face.normal.y, z: h0.face.normal.z } : null;
+    return {
+      point: { x: p.x, y: p.y, z: p.z },
+      normal: n,
+      isVolumetric: h0.object === this.volumetricMesh,
+    };
   }
 
-  private handleSculptPoint(pt: Point3, isFirst: boolean, shiftKey: boolean): void {
+  private raycastPathNodeHandle(
+    clientX: number,
+    clientY: number
+  ): { pathId: string; pointIndex: number } | null {
+    if (this.toolContext.workspace !== 'paths') return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const handles = this.pathsGroup.children.filter((c) => c.userData?.pathId);
+    const hits = this.raycaster.intersectObjects(handles, false);
+    if (hits.length === 0) return null;
+    const ud = hits[0].object.userData;
+    return { pathId: ud.pathId, pointIndex: ud.pointIndex };
+  }
+
+  private handleSculptPoint(
+    pt: Point3,
+    normal: Point3 | null,
+    isFirst: boolean,
+    shiftKey: boolean
+  ): void {
     const ctx = this.toolContext;
     const origin = this.strokeOriginPos ?? pt;
+
     if (ctx.workspace === 'terrain') {
       if (ctx.terrainTool === 'sample') {
         this.callbacks.onHeightSampled(Number(pt.y.toFixed(2)));
@@ -1260,6 +1999,20 @@ export class TerrainViewportController {
       }
       this.lastBrushPos = pt;
     } else if (ctx.workspace === 'materials') {
+      if (ctx.materialTool === 'texture-fill' && isFirst) {
+        const dirty = this.doc.applyTextureFillBucket(
+          pt.x,
+          pt.z,
+          ctx.materialChannel,
+          ctx.textureFillOptions,
+          ctx.brush
+        );
+        if (dirty.length > 0) {
+          this.rebuildTiles(dirty);
+          this.callbacks.onDocumentMutated();
+        }
+        return;
+      }
       const prev = this.lastBrushPos ?? pt;
       const dirtyTiles = this.doc.applyMaterialBrushSegment(
         ctx.materialChannel,
@@ -1277,6 +2030,58 @@ export class TerrainViewportController {
       }
       this.lastBrushPos = pt;
     } else if (ctx.workspace === 'volumetric') {
+      if (ctx.volumetricTool === 'pick-cave-surface' && isFirst) {
+        const tunnels = this.doc.paths.filter((p) => p.kind === 'cave-tunnel');
+        const surfaceClass = classifyCaveSurfacePoint(
+          pt,
+          normal ?? { x: 0, y: 1, z: 0 },
+          (wx, wy, wz) => this.doc.sampleSdfWorld(wx, wy, wz),
+          tunnels
+        );
+        this.callbacks.onCaveSurfacePicked?.(surfaceClass);
+        return;
+      }
+
+      if (ctx.volumetricTool === 'paint-cave-colour') {
+        if (isFirst && !this.caveStrokeBefore) {
+          this.caveStrokeBefore = structuredClone(this.doc.caveData);
+        }
+        const { u, v } = this.worldToCaveUv(pt);
+        const radiusNorm = Math.max(0.03, (ctx.brush.radius / 48) * 0.5);
+        this.doc.caveData = applyCaveColourPaintStamp(
+          this.doc.caveData,
+          u,
+          v,
+          radiusNorm,
+          ctx.brush.strength,
+          shiftKey
+        );
+        this.caveStrokeDirty = true;
+        this.syncCaveVisuals();
+        this.lastBrushPos = pt;
+        return;
+      }
+
+      if (ctx.volumetricTool === 'paint-cave-displacement') {
+        if (isFirst && !this.caveStrokeBefore) {
+          this.caveStrokeBefore = structuredClone(this.doc.caveData);
+        }
+        const { u, v } = this.worldToCaveUv(pt);
+        const radiusNorm = Math.max(0.03, (ctx.brush.radius / 48) * 0.5);
+        this.doc.caveData = applyCaveDisplacementStamp(
+          this.doc.caveData,
+          u,
+          v,
+          radiusNorm,
+          ctx.brush.strength,
+          shiftKey
+        );
+        this.caveStrokeDirty = true;
+        this.syncCaveVisuals();
+        this.lastBrushPos = pt;
+        return;
+      }
+
       const r = Math.max(1.2, ctx.brush.radius * 0.65);
       const changed = this.doc.applyVolumetricBrush(
         ctx.volumetricTool,
@@ -1293,21 +2098,36 @@ export class TerrainViewportController {
       }
       this.lastBrushPos = pt;
     } else if (ctx.workspace === 'paths' && isFirst) {
+      const kindMap: Record<PathTool, SplinePath['kind']> = {
+        'draw-road': 'road',
+        'draw-river': 'river',
+        'draw-footpath': 'footpath',
+        'draw-shoreline': 'shoreline',
+        'draw-bridge': 'bridge',
+        'draw-cave-tunnel': 'cave-tunnel',
+      };
+      const kind = kindMap[ctx.pathTool] ?? 'road';
       let path: SplinePath | undefined = this.doc.paths.find((p) => p.id === this.activePathId);
       if (!path) {
         path = {
           id: `path-${Date.now()}`,
-          name: `${ctx.pathTool === 'draw-river' ? 'River' : 'Road'} ${this.doc.paths.length + 1}`,
-          kind: ctx.pathTool === 'draw-river' ? 'river' : 'road',
-          width: ctx.pathTool === 'draw-river' ? 5.5 : 4.2,
-          shoulderWidth: 3.5,
-          depthOffset: ctx.pathTool === 'draw-river' ? -0.9 : 0.05,
+          name: `${kind.replace('-', ' ')} ${this.doc.paths.length + 1}`,
+          kind,
+          width: kind === 'river' ? 5.5 : kind === 'footpath' ? 2.4 : 4.2,
+          height: kind === 'cave-tunnel' ? 3.8 : undefined,
+          shoulderWidth: kind === 'cave-tunnel' ? 2.0 : 3.5,
+          depthOffset: kind === 'river' ? -0.9 : kind === 'bridge' ? 1.8 : 0.05,
+          tension: 0.5,
+          profileShape: kind === 'cave-tunnel' ? 'arched' : undefined,
+          roofCurvature: kind === 'cave-tunnel' ? 0.65 : undefined,
+          floorFlatness: kind === 'cave-tunnel' ? 0.75 : undefined,
+          portalRadius: kind === 'cave-tunnel' ? 1.2 : undefined,
           points: [],
         };
         this.doc.paths.push(path);
         this.activePathId = path.id;
       }
-      path.points.push({ x: pt.x, y: pt.y, z: pt.z });
+      path.points.push({ x: pt.x, y: pt.y, z: pt.z, chamberScale: 1.0 });
       this.rebuildPathOverlays();
       this.callbacks.onActivePathUpdated();
     } else if (ctx.workspace === 'scatter') {
@@ -1344,10 +2164,179 @@ export class TerrainViewportController {
     }
   }
 
+  private clearPendingTouchGrace(): void {
+    if (this.pendingTouchGraceTimer !== null) {
+      window.clearTimeout(this.pendingTouchGraceTimer);
+      this.pendingTouchGraceTimer = null;
+    }
+    this.pendingTouchPointerId = null;
+  }
+
+  private cancelPendingOrActiveStroke(): void {
+    this.clearPendingTouchGrace();
+    if (this.isSculpting) {
+      this.isSculpting = false;
+      this.lastBrushPos = null;
+      this.strokeOriginPos = null;
+      this.activeHeightTouched.clear();
+      this.activeWeightTouched.clear();
+      this.activeSdfTouched.clear();
+      if (this.caveStrokeBefore) {
+        this.doc.caveData = this.caveStrokeBefore;
+        this.caveStrokeBefore = null;
+        this.caveStrokeDirty = false;
+        this.syncCaveVisuals();
+      }
+    }
+  }
+
+  private commitCompletedStroke(): void {
+    if (this.activeHeightTouched.size > 0) {
+      this.doc.commitHeightStroke(`Brush: ${this.toolContext.terrainTool}`, this.activeHeightTouched);
+      this.activeHeightTouched.clear();
+      this.callbacks.onDocumentMutated();
+    }
+    if (this.activeWeightTouched.size > 0) {
+      this.doc.commitWeightStroke(
+        `Paint Material ${this.toolContext.materialChannel + 1}`,
+        this.activeWeightTouched
+      );
+      this.activeWeightTouched.clear();
+      this.callbacks.onDocumentMutated();
+    }
+    if (this.activeSdfTouched.size > 0) {
+      this.doc.commitSdfStroke(
+        `Volumetric: ${this.toolContext.volumetricTool}`,
+        this.activeSdfTouched
+      );
+      this.activeSdfTouched.clear();
+      this.callbacks.onDocumentMutated();
+    }
+    if (this.caveStrokeDirty && this.caveStrokeBefore) {
+      const nextCave = structuredClone(this.doc.caveData);
+      this.doc.caveData = this.caveStrokeBefore;
+      this.caveStrokeBefore = null;
+      this.caveStrokeDirty = false;
+      this.callbacks.onCaveEdited?.(`Paint Cave (${this.toolContext.volumetricTool})`, nextCave);
+    }
+  }
+
   private bindEvents(): void {
     const dom = this.renderer.domElement;
 
+    const beginSculpt = (
+      pointerId: number,
+      hit: Point3,
+      normal: Point3 | null,
+      shiftKey: boolean
+    ) => {
+      this.controls.enabled = false;
+      this.isSculpting = true;
+      this.lastBrushPos = hit;
+      this.strokeOriginPos = hit;
+      this.activeHeightTouched.clear();
+      this.activeWeightTouched.clear();
+      this.activeSdfTouched.clear();
+      try {
+        dom.setPointerCapture(pointerId);
+      } catch {
+        // Ignore capture failure on cancelled pointer
+      }
+      this.handleSculptPoint(hit, normal, true, shiftKey);
+      this.updateBrushPreview(hit);
+      this.requestRender();
+    };
+
+    const replayBufferedTouchSamples = (pointerId: number, samples: BufferedTouchSample[]) => {
+      for (const s of samples) {
+        const hitInfo = this.raycastTerrainOrVolume(s.clientX, s.clientY);
+        if (!hitInfo) continue;
+        if (!this.isSculpting) {
+          beginSculpt(pointerId, hitInfo.point, hitInfo.normal, s.shiftKey);
+        } else {
+          this.handleSculptPoint(hitInfo.point, hitInfo.normal, false, s.shiftKey);
+          this.updateBrushPreview(hitInfo.point);
+        }
+      }
+      this.requestRender();
+    };
+
     const onPointerDown = (e: PointerEvent) => {
+      if (this.navigationMode === 'fpv') {
+        if (this.preferences.navigationInputMode !== 'touch') {
+          this.requestFpvPointerLock();
+        }
+        return;
+      }
+
+      if (e.pointerType === 'touch') {
+        const canSculpt =
+          this.toolContext.interactionMode === 'tool' &&
+          this.toolContext.workspace !== 'environment' &&
+          this.toolContext.workspace !== 'export';
+
+        const res = this.touchNav.onPointerDown(
+          e.pointerId,
+          e.pointerType,
+          e.clientX,
+          e.clientY,
+          e.shiftKey,
+          canSculpt ? 'tool' : 'orbit',
+          performance.now()
+        );
+
+        if (res.cancelledGraceBrush) {
+          this.cancelPendingOrActiveStroke();
+        }
+        if (res.enteredHandOverride || this.touchNav.phase === 'hand-override') {
+          this.controls.enabled = true;
+          this.callbacks.onTouchOverrideChange?.(true);
+          return;
+        }
+
+        if (!canSculpt || this.touchNav.phase !== 'grace') {
+          this.controls.enabled = true;
+          return;
+        }
+
+        const hitInfo = this.raycastTerrainOrVolume(e.clientX, e.clientY);
+        if (!hitInfo) {
+          this.controls.enabled = true;
+          return;
+        }
+
+        // Start 800 ms touch-only grace window before committing brush stroke (DBG-0012)
+        this.controls.enabled = false;
+        this.pendingTouchPointerId = e.pointerId;
+        this.pendingTouchGraceTimer = window.setTimeout(() => {
+          this.pendingTouchGraceTimer = null;
+          const pid = this.pendingTouchPointerId;
+          this.pendingTouchPointerId = null;
+          const replay = this.touchNav.pollGraceExpiration(performance.now());
+          if (replay && replay.length > 0 && pid !== null) {
+            replayBufferedTouchSamples(pid, replay);
+          }
+        }, TOUCH_BRUSH_GRACE_MS);
+        return;
+      }
+
+      // Reset touch tracking if a non-touch pointer begins
+      if (this.touchNav.activePointers.size === 0 && this.touchNav.phase !== 'idle') {
+        this.touchNav.reset();
+        this.callbacks.onTouchOverrideChange?.(false);
+      }
+
+      // Path node dragging takes priority if hovering a node marker in Paths workspace
+      if (e.button === 0 && this.toolContext.workspace === 'paths' && this.toolContext.interactionMode === 'tool') {
+        const handle = this.raycastPathNodeHandle(e.clientX, e.clientY);
+        if (handle) {
+          this.draggingPathPoint = handle;
+          this.controls.enabled = false;
+          dom.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+
       const canSculpt =
         this.toolContext.interactionMode === 'tool' &&
         e.button === 0 &&
@@ -1360,44 +2349,162 @@ export class TerrainViewportController {
         return;
       }
 
-      const hit = this.raycastTerrainOrVolume(e.clientX, e.clientY);
-      if (!hit) {
+      const hitInfo = this.raycastTerrainOrVolume(e.clientX, e.clientY);
+      if (!hitInfo) {
         this.controls.enabled = true;
         return;
       }
-
-      this.controls.enabled = false;
-      this.isSculpting = true;
-      this.lastBrushPos = hit;
-      this.strokeOriginPos = hit;
-      this.activeHeightTouched.clear();
-      this.activeWeightTouched.clear();
-      this.activeSdfTouched.clear();
-      dom.setPointerCapture(e.pointerId);
-      this.handleSculptPoint(hit, true, e.shiftKey);
-      this.updateBrushPreview(hit);
-      this.requestRender();
+      beginSculpt(e.pointerId, hitInfo.point, hitInfo.normal, e.shiftKey);
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      const hit = this.raycastTerrainOrVolume(e.clientX, e.clientY);
-      if (hit) {
-        const gx = Math.round(this.doc.worldToGridX(hit.x));
-        const gz = Math.round(this.doc.worldToGridZ(hit.z));
+      if (this.navigationMode === 'fpv') {
+        if (this.pointerLocked) {
+          this.applyFpvLookDelta(e.movementX, e.movementY);
+        }
+        return;
+      }
+
+      if (this.draggingPathPoint) {
+        const hitInfo = this.raycastTerrainOrVolume(e.clientX, e.clientY);
+        if (hitInfo) {
+          const p = this.doc.paths.find((x) => x.id === this.draggingPathPoint?.pathId);
+          const ptObj = p?.points[this.draggingPathPoint.pointIndex];
+          if (ptObj) {
+            ptObj.x = hitInfo.point.x;
+            ptObj.y = hitInfo.point.y;
+            ptObj.z = hitInfo.point.z;
+            this.rebuildPathOverlays();
+          }
+        }
+        return;
+      }
+
+      if (e.pointerType === 'touch') {
+        const moveRes = this.touchNav.onPointerMove(
+          e.pointerId,
+          e.clientX,
+          e.clientY,
+          e.shiftKey,
+          performance.now()
+        );
+        if (this.touchNav.phase === 'hand-override') {
+          this.controls.enabled = true;
+          return;
+        }
+        if (moveRes.promotedFromGrace) {
+          this.clearPendingTouchGrace();
+          replayBufferedTouchSamples(e.pointerId, moveRes.promotedFromGrace);
+          return;
+        }
+        if (moveRes.paintSample) {
+          const hitInfo = this.raycastTerrainOrVolume(
+            moveRes.paintSample.clientX,
+            moveRes.paintSample.clientY
+          );
+          if (hitInfo) {
+            const gx = Math.round(this.doc.worldToGridX(hitInfo.point.x));
+            const gz = Math.round(this.doc.worldToGridZ(hitInfo.point.z));
+            const slopeDeg = (Math.atan(this.doc.sampleSlope(gx, gz)) * 180) / Math.PI;
+            this.callbacks.onHoverPoint(hitInfo.point, slopeDeg);
+            this.updateBrushPreview(hitInfo.point);
+            if (!this.isSculpting) {
+              beginSculpt(
+                e.pointerId,
+                hitInfo.point,
+                hitInfo.normal,
+                moveRes.paintSample.shiftKey
+              );
+            } else {
+              this.handleSculptPoint(
+                hitInfo.point,
+                hitInfo.normal,
+                false,
+                moveRes.paintSample.shiftKey
+              );
+            }
+          }
+          this.requestRender();
+        }
+        return;
+      }
+
+      const hitInfo = this.raycastTerrainOrVolume(e.clientX, e.clientY);
+      if (hitInfo) {
+        const gx = Math.round(this.doc.worldToGridX(hitInfo.point.x));
+        const gz = Math.round(this.doc.worldToGridZ(hitInfo.point.z));
         const slopeDeg = (Math.atan(this.doc.sampleSlope(gx, gz)) * 180) / Math.PI;
-        this.callbacks.onHoverPoint(hit, slopeDeg);
+        this.callbacks.onHoverPoint(hitInfo.point, slopeDeg);
       } else {
         this.callbacks.onHoverPoint(null, null);
       }
-      this.updateBrushPreview(hit);
+      this.updateBrushPreview(hitInfo?.point ?? null);
 
-      if (this.isSculpting && hit) {
-        this.handleSculptPoint(hit, false, e.shiftKey);
+      if (this.isSculpting && hitInfo) {
+        this.handleSculptPoint(hitInfo.point, hitInfo.normal, false, e.shiftKey);
       }
       this.requestRender();
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (
+        e.type === 'lostpointercapture' &&
+        !this.touchNav.activePointers.has(e.pointerId) &&
+        !this.isSculpting &&
+        !this.draggingPathPoint
+      ) {
+        return;
+      }
+
+      if (this.draggingPathPoint) {
+        this.draggingPathPoint = null;
+        if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
+        this.controls.enabled = true;
+        this.callbacks.onActivePathUpdated();
+        return;
+      }
+
+      if (e.pointerType === 'touch') {
+        if (!this.touchNav.activePointers.has(e.pointerId)) {
+          return;
+        }
+        this.clearPendingTouchGrace();
+        const isCancel = e.type === 'pointercancel' || e.type === 'lostpointercapture';
+        const res = this.touchNav.onPointerEnd(e.pointerId, isCancel);
+
+        if (res.singleTapBuffered && res.singleTapBuffered.length > 0 && !isCancel) {
+          replayBufferedTouchSamples(e.pointerId, res.singleTapBuffered);
+        }
+
+        if (this.isSculpting) {
+          this.isSculpting = false;
+          this.lastBrushPos = null;
+          this.strokeOriginPos = null;
+          if (isCancel) {
+            this.activeHeightTouched.clear();
+            this.activeWeightTouched.clear();
+            this.activeSdfTouched.clear();
+            if (this.caveStrokeBefore) {
+              this.doc.caveData = this.caveStrokeBefore;
+              this.caveStrokeBefore = null;
+              this.caveStrokeDirty = false;
+              this.syncCaveVisuals();
+            }
+          } else {
+            this.commitCompletedStroke();
+          }
+        }
+
+        if (res.restoredToolMode !== null || this.touchNav.activePointers.size === 0) {
+          this.callbacks.onTouchOverrideChange?.(false);
+          this.controls.enabled = true;
+        }
+        if (dom.hasPointerCapture(e.pointerId)) {
+          dom.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
+
       if (this.isSculpting) {
         this.isSculpting = false;
         this.lastBrushPos = null;
@@ -1405,26 +2512,48 @@ export class TerrainViewportController {
         if (dom.hasPointerCapture(e.pointerId)) {
           dom.releasePointerCapture(e.pointerId);
         }
-        if (this.activeHeightTouched.size > 0) {
-          this.doc.commitHeightStroke(`Brush: ${this.toolContext.terrainTool}`, this.activeHeightTouched);
-          this.activeHeightTouched.clear();
-          this.callbacks.onDocumentMutated();
-        }
-        if (this.activeWeightTouched.size > 0) {
-          this.doc.commitWeightStroke(
-            `Paint Material ${this.toolContext.materialChannel + 1}`,
-            this.activeWeightTouched
-          );
-          this.activeWeightTouched.clear();
-          this.callbacks.onDocumentMutated();
-        }
-        if (this.activeSdfTouched.size > 0) {
-          this.doc.commitSdfStroke(`Volumetric: ${this.toolContext.volumetricTool}`, this.activeSdfTouched);
-          this.activeSdfTouched.clear();
-          this.callbacks.onDocumentMutated();
-        }
+        this.commitCompletedStroke();
       }
       this.controls.enabled = true;
+    };
+
+    const onPointerLockChange = () => {
+      this.pointerLocked = document.pointerLockElement === dom;
+      this.callbacks.onPointerLockChange?.(this.pointerLocked);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (this.navigationMode === 'fpv') {
+        this.fpvKeys.add(e.code);
+        if (e.code === 'Escape' && this.pointerLocked) {
+          document.exitPointerLock();
+        }
+        this.requestRender();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      this.fpvKeys.delete(e.code);
+    };
+
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+      this.cancelPendingOrActiveStroke();
+    };
+
+    const onContextRestored = () => {
+      this.rebuildAllTiles();
+      this.rebuildVolumetricMesh();
+      this.rebuildScatterInstances();
+      this.syncCaveVisuals();
+      this.requestRender();
     };
 
     const onResize = () => this.resize();
@@ -1433,7 +2562,13 @@ export class TerrainViewportController {
     dom.addEventListener('pointermove', onPointerMove);
     dom.addEventListener('pointerup', onPointerUp);
     dom.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('lostpointercapture', onPointerUp);
     dom.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    dom.addEventListener('webglcontextlost', onContextLost);
+    dom.addEventListener('webglcontextrestored', onContextRestored);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
 
     this.cleanupListeners = () => {
@@ -1441,6 +2576,12 @@ export class TerrainViewportController {
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('lostpointercapture', onPointerUp);
+      dom.removeEventListener('webglcontextlost', onContextLost);
+      dom.removeEventListener('webglcontextrestored', onContextRestored);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
     };
   }
@@ -1493,26 +2634,70 @@ export class TerrainViewportController {
       this.lastAnimTime = now;
 
       let keepAnimating = false;
-      if (this.cameraTargetPos && this.cameraTargetLook) {
-        const lambda = 7.5;
-        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.cameraTargetPos.x, lambda, dt);
-        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.cameraTargetPos.y, lambda, dt);
-        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.cameraTargetPos.z, lambda, dt);
-        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.cameraTargetLook.x, lambda, dt);
-        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.cameraTargetLook.y, lambda, dt);
-        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.cameraTargetLook.z, lambda, dt);
-        if (this.camera.position.distanceTo(this.cameraTargetPos) < 0.25) {
-          this.cameraTargetPos = null;
-          this.cameraTargetLook = null;
-        } else {
-          keepAnimating = true;
-        }
+      if (this.preferences.animatedOcean && this.doc.environment.waterEnabled) {
+        this.oceanTime += dt;
+        this.waterShaderUniforms.uWaterTime.value = this.oceanTime;
+        keepAnimating = true;
       }
 
-      this.controls.update();
+      if (this.navigationMode === 'fpv') {
+        if (this.stepFpvMovement(dt)) {
+          keepAnimating = true;
+        }
+      } else {
+        if (this.cameraTargetPos && this.cameraTargetLook) {
+          const lambda = 7.5;
+          this.camera.position.x = THREE.MathUtils.damp(
+            this.camera.position.x,
+            this.cameraTargetPos.x,
+            lambda,
+            dt
+          );
+          this.camera.position.y = THREE.MathUtils.damp(
+            this.camera.position.y,
+            this.cameraTargetPos.y,
+            lambda,
+            dt
+          );
+          this.camera.position.z = THREE.MathUtils.damp(
+            this.camera.position.z,
+            this.cameraTargetPos.z,
+            lambda,
+            dt
+          );
+          this.controls.target.x = THREE.MathUtils.damp(
+            this.controls.target.x,
+            this.cameraTargetLook.x,
+            lambda,
+            dt
+          );
+          this.controls.target.y = THREE.MathUtils.damp(
+            this.controls.target.y,
+            this.cameraTargetLook.y,
+            lambda,
+            dt
+          );
+          this.controls.target.z = THREE.MathUtils.damp(
+            this.controls.target.z,
+            this.cameraTargetLook.z,
+            lambda,
+            dt
+          );
+          if (this.camera.position.distanceTo(this.cameraTargetPos) < 0.25) {
+            this.cameraTargetPos = null;
+            this.cameraTargetLook = null;
+          } else {
+            keepAnimating = true;
+          }
+        }
+        this.controls.update();
+      }
+
       const t0 = performance.now();
       this.renderer.render(this.scene, this.camera);
       this.lastRenderMs = Math.max(0.1, performance.now() - t0);
+      this.avgRenderMs =
+        this.avgRenderMs === 0 ? this.lastRenderMs : this.avgRenderMs * 0.85 + this.lastRenderMs * 0.15;
 
       const done = () => {
         this.renderBusy = false;
@@ -1531,18 +2716,42 @@ export class TerrainViewportController {
 
   public emitDiagnostics(): void {
     const dirtyCount = this.doc.chunks.filter((c) => c.dirty).length;
+    const sdfResidentChunks = this.doc.chunkedSdf.chunks.size;
+    const sdfDirtyChunks = this.doc.chunkedSdf.dirtyCount();
+
+    let texBytes = GRID_SIZE * GRID_SIZE * 4 + this.doc.caveData.textureSize ** 2 * 8;
+    this.loadedTextureCache.forEach((t) => {
+      const img = t.image as { width?: number; height?: number } | undefined;
+      if (img?.width && img?.height) {
+        texBytes += estimateTextureBytes(img.width, img.height, true);
+      }
+    });
+    this.derivativeTextureCache.forEach((entry) => {
+      texBytes += entry.bytes;
+    });
+
     this.callbacks.onDiagnostics({
       backend: 'WebGL 2',
       rendererName: this.rendererName,
       isSoftwareGl: this.isSoftwareGl,
       floatTextures: this.floatTextures,
       maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+      maxTextureSize: this.maxTextureSize,
       residentChunks: this.doc.chunks.length,
       dirtyChunks: dirtyCount,
+      sdfResidentChunks,
+      sdfDirtyChunks,
       vertexCount: GRID_SIZE * GRID_SIZE,
       volumetricTriangles: this.volumetricTriangles,
       scatterCount: this.doc.scatter.length,
       frameTimeMs: Number(this.lastRenderMs.toFixed(1)),
+      avgFrameTimeMs: Number(this.avgRenderMs.toFixed(1)),
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometryCount: this.renderer.info.memory.geometries,
+      textureCount: this.renderer.info.memory.textures,
+      cachedDerivativeTextures: this.derivativeTextureCache.size,
+      estimatedTextureMemoryMB: Number((texBytes / (1024 * 1024)).toFixed(2)),
       gridSize: GRID_SIZE,
       worldSize: WORLD_SIZE,
     });
@@ -1550,6 +2759,7 @@ export class TerrainViewportController {
 
   public dispose(): void {
     this.disposed = true;
+    this.clearPendingTouchGrace();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.cleanupListeners();
@@ -1557,9 +2767,14 @@ export class TerrainViewportController {
     this.tileMeshes.forEach((m) => m.geometry.dispose());
     this.terrainMaterial.dispose();
     this.volumetricMaterial.dispose();
+    this.caveAlbedoTex?.dispose();
+    this.caveBumpTex?.dispose();
+    this.waterDepthTex.dispose();
     this.fallbackWhiteTex.dispose();
     this.loadedTextureCache.forEach((t) => t.dispose());
     this.loadedTextureCache.clear();
+    this.derivativeTextureCache.forEach(({ tex }) => tex.dispose());
+    this.derivativeTextureCache.clear();
     this.waterMesh.geometry.dispose();
     (this.waterMesh.material as THREE.Material).dispose();
     this.brushRing.geometry.dispose();

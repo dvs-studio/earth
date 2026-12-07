@@ -10,6 +10,7 @@ import {
   Redo2,
   Route,
   Save,
+  Settings,
   Sun,
   Trees,
   Undo2,
@@ -31,6 +32,7 @@ interface TopBarProps {
   onRedo: () => void;
   onSaveProject: () => void;
   onOpenProjectClick: () => void;
+  onOpenSettings: () => void;
   onToggleDiagnostics: () => void;
 }
 
@@ -63,6 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRedo,
   onSaveProject,
   onOpenProjectClick,
+  onOpenSettings,
   onToggleDiagnostics,
 }) => {
   return (
@@ -81,7 +84,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           value={projectName}
           onChange={(e) => onRenameProject(e.target.value)}
           aria-label="Project Name"
-          className="bg-[#111315] border border-[#282e36] focus:border-[#38bdf8] rounded px-2 py-1 text-xs font-medium text-[#e6e8eb] w-28 sm:w-36 outline-none truncate"
+          className="bg-[#111315] border border-[#282e36] focus:border-[#38bdf8] rounded-[var(--radius-input)] px-2 py-1 text-xs font-medium text-[#e6e8eb] w-24 sm:w-36 outline-none truncate"
         />
 
         <span
@@ -96,7 +99,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onOpenProjectClick}
             title="Open .earth.json project file"
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[#c7cdd6] hover:bg-[#232830] hover:text-white transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] text-xs text-[#c7cdd6] hover:bg-[#232830] hover:text-white transition-colors cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Open</span>
@@ -105,7 +108,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             onClick={onSaveProject}
             title="Save .earth.json project file"
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[#c7cdd6] hover:bg-[#232830] hover:text-white transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] text-xs text-[#c7cdd6] hover:bg-[#232830] hover:text-white transition-colors cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Save</span>
@@ -116,7 +119,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Center: Workspace Switcher */}
       <nav
         aria-label="Authoring Workspaces"
-        className="flex items-center gap-0.5 bg-[#111315] p-0.5 rounded border border-[#282e36] overflow-x-auto"
+        className="flex items-center gap-0.5 bg-[#111315] p-0.5 rounded-[var(--radius-btn)] border border-[#282e36] overflow-x-auto"
       >
         {WORKSPACES.map((ws) => {
           const Icon = ws.icon;
@@ -127,7 +130,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={() => onSelectWorkspace(ws.id)}
               aria-pressed={active}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-btn)] text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 active
                   ? 'bg-[#222933] text-[#38bdf8] border border-[#324256]'
                   : 'text-[#9aa3af] hover:text-[#e6e8eb] hover:bg-[#1b1f25] border border-transparent'
@@ -140,7 +143,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         })}
       </nav>
 
-      {/* Right: Undo/Redo + Diagnostics */}
+      {/* Right: Undo/Redo + Settings + Diagnostics */}
       <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
@@ -148,7 +151,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           disabled={!canUndo}
           title={undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
           aria-label="Undo"
-          className="p-1.5 rounded text-[#c7cdd6] hover:bg-[#232830] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="p-1.5 rounded-[var(--radius-btn)] text-[#c7cdd6] hover:bg-[#232830] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -158,7 +161,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           disabled={!canRedo}
           title={redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)'}
           aria-label="Redo"
-          className="p-1.5 rounded text-[#c7cdd6] hover:bg-[#232830] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="p-1.5 rounded-[var(--radius-btn)] text-[#c7cdd6] hover:bg-[#232830] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           <Redo2 className="w-4 h-4" />
         </button>
@@ -167,9 +170,21 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
+          onClick={onOpenSettings}
+          title="Workspace & Runtime Settings"
+          aria-label="Open Settings"
+          className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] text-xs text-[#9aa3af] hover:bg-[#232830] hover:text-[#e6e8eb] transition-colors cursor-pointer"
+        >
+          <Settings className="w-3.5 h-3.5 text-[#38bdf8]" />
+          <span className="hidden xl:inline">Settings</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleDiagnostics}
           title="Renderer & Engine Diagnostics"
-          className="flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#9aa3af] hover:bg-[#232830] hover:text-[#e6e8eb] transition-colors cursor-pointer"
+          aria-label="Open Diagnostics"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--radius-btn)] text-xs text-[#9aa3af] hover:bg-[#232830] hover:text-[#e6e8eb] transition-colors cursor-pointer"
         >
           <Activity className="w-3.5 h-3.5 text-[#34d399]" />
           <span className="hidden sm:inline">Diagnostics</span>

@@ -2,19 +2,135 @@
 #include "core/Noise.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace landscaper::materials {
 
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+
+float cellHash2Unit(int32_t ix, int32_t iz, uint32_t seed) {
+  uint32_t h = static_cast<uint32_t>(ix) * 374761393u ^
+               static_cast<uint32_t>(iz) * 668265263u ^
+               seed * 1442695041u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  h ^= (h >> 16);
+  return static_cast<float>(h) / 4294967296.0f;
+}
+
+}  // namespace
+
 std::vector<TextureMixerLayer> createDefaultMixerLayers() {
+  std::vector<TextureMixerLayer> out;
+  {
+    TextureMixerLayer l;
+    l.id = "mix-grass";
+    l.name = "Alpine Meadow";
+    l.materialId = "moss-lichen";
+    l.worldScale = 0.08f;
+    l.triplanarSharpness = 4.0f;
+    l.weightChannel = 0;
+    l.blendMode = MixerBlendMode::Normal;
+    l.heightInfluence = 0.35f;
+    l.randomAmount = 0.25f;
+    l.scaleVar = 0.15f;
+    l.colorVar = 0.12f;
+    l.seed = 101;
+    out.push_back(l);
+  }
+  {
+    TextureMixerLayer l;
+    l.id = "mix-rock";
+    l.name = "Alpine Limestone";
+    l.materialId = "alpine-rock";
+    l.worldScale = 0.07f;
+    l.triplanarSharpness = 5.0f;
+    l.weightChannel = 1;
+    l.blendMode = MixerBlendMode::HeightBiased;
+    l.heightInfluence = 0.6f;
+    l.randomAmount = 0.30f;
+    l.scaleVar = 0.18f;
+    l.colorVar = 0.14f;
+    l.seed = 202;
+    out.push_back(l);
+  }
+  {
+    TextureMixerLayer l;
+    l.id = "mix-sand";
+    l.name = "Sandstone Sediment";
+    l.materialId = "sandstone";
+    l.worldScale = 0.09f;
+    l.triplanarSharpness = 3.5f;
+    l.weightChannel = 2;
+    l.blendMode = MixerBlendMode::Normal;
+    l.heightInfluence = 0.25f;
+    l.randomAmount = 0.20f;
+    l.scaleVar = 0.12f;
+    l.colorVar = 0.10f;
+    l.seed = 303;
+    out.push_back(l);
+  }
+  {
+    TextureMixerLayer l;
+    l.id = "mix-snow";
+    l.name = "Feldspar Granite / Snow";
+    l.materialId = "granite";
+    l.worldScale = 0.075f;
+    l.triplanarSharpness = 4.5f;
+    l.weightChannel = 3;
+    l.blendMode = MixerBlendMode::HeightBiased;
+    l.heightInfluence = 0.45f;
+    l.randomAmount = 0.22f;
+    l.scaleVar = 0.14f;
+    l.colorVar = 0.10f;
+    l.seed = 404;
+    out.push_back(l);
+  }
+  return out;
+}
+
+RandomizedSampleCoords computeRandomizedSampleCoords(
+    float wx, float wz, const TextureMixerLayer& layer) {
+  const float scale = std::max(0.005f, layer.worldScale);
+  const float rotRad = layer.rotationDeg * kPi / 180.0f;
+  const float sx = (wx + layer.offsetX) * scale;
+  const float sz = (wz + layer.offsetY) * scale;
+  const float c = std::cos(rotRad);
+  const float s = std::sin(rotRad);
+  const float rx = sx * c - sz * s;
+  const float rz = sx * s + sz * c;
+
+  const float amt = std::clamp(layer.randomAmount, 0.0f, 1.0f);
+  if (amt <= 1e-4f) {
+    return {rx, rz, 1.0f};
+  }
+
+  const int32_t cellX = static_cast<int32_t>(std::floor(rx));
+  const int32_t cellZ = static_cast<int32_t>(std::floor(rz));
+  const float h0 = cellHash2Unit(cellX, cellZ, layer.seed);
+  const float h1 = cellHash2Unit(cellX + 1, cellZ, layer.seed + 17u);
+  const float h2 = cellHash2Unit(cellX, cellZ + 1, layer.seed + 31u);
+  const float h3 = cellHash2Unit(cellX + 1, cellZ + 1, layer.seed + 53u);
+
+  const float fx = rx - static_cast<float>(cellX);
+  const float fz = rz - static_cast<float>(cellZ);
+  const float ux = fx * fx * (3.0f - 2.0f * fx);
+  const float uz = fz * fz * (3.0f - 2.0f * fz);
+  const float cellRand = (h0 * (1.0f - ux) + h1 * ux) * (1.0f - uz) +
+                         (h2 * (1.0f - ux) + h3 * ux) * uz;
+
+  const float sv = layer.scaleVar * amt;
+  const float cv = layer.colorVar * amt;
+  const float localScale = 1.0f + (cellRand - 0.5f) * 2.0f * sv;
+  const float macroNoise =
+      landscaper::noise::fbm2D(wx * scale * 0.75f, wz * scale * 0.75f, layer.seed, 2);
+  const float colorTint = std::clamp(1.0f + macroNoise * (0.25f * amt + cv), 0.65f, 1.35f);
+
   return {
-      {"mix-grass", "Alpine Meadow", true, false, "moss-lichen", 0.08f, 4.0f, 1.0f,
-       MixerMaskSource::WeightChannel, 0, MixerBlendMode::Normal, 0.35f, 0.25f, 101, false},
-      {"mix-rock", "Alpine Limestone", true, false, "alpine-rock", 0.07f, 5.0f, 1.0f,
-       MixerMaskSource::WeightChannel, 1, MixerBlendMode::HeightBiased, 0.6f, 0.30f, 202, false},
-      {"mix-sand", "Sandstone Sediment", true, false, "sandstone", 0.09f, 3.5f, 1.0f,
-       MixerMaskSource::WeightChannel, 2, MixerBlendMode::Normal, 0.25f, 0.20f, 303, false},
-      {"mix-snow", "Feldspar Granite / Snow", true, false, "granite", 0.075f, 4.5f, 1.0f,
-       MixerMaskSource::WeightChannel, 3, MixerBlendMode::HeightBiased, 0.45f, 0.22f, 404, false},
+      rx * localScale + (h0 - 0.5f) * amt * 0.35f,
+      rz * localScale + (h1 - 0.5f) * amt * 0.35f,
+      colorTint,
   };
 }
 
@@ -52,21 +168,20 @@ RgbColor evaluateCpuTextureMixer(
         maskVal = std::clamp((input.wy + 2.0f) / 22.0f, 0.0f, 1.0f);
         break;
       case MixerMaskSource::Noise:
-        maskVal = landscaper::noise::fbm2D(input.wx * 0.05f, input.wz * 0.05f, layer.seed, 3) * 0.5f + 0.5f;
+        maskVal =
+            landscaper::noise::fbm2D(input.wx * 0.05f, input.wz * 0.05f, layer.seed, 3) * 0.5f +
+            0.5f;
         break;
     }
 
-    const float jitter =
-        layer.randomAmount > 0.0f
-            ? 1.0f + (landscaper::noise::fbm2D(input.wx * layer.worldScale, input.wz * layer.worldScale, layer.seed, 2) *
-                      0.35f * layer.randomAmount)
-            : 1.0f;
+    const auto randCoords = computeRandomizedSampleCoords(input.wx, input.wz, layer);
 
     auto it = materialColors.find(layer.materialId);
-    const RgbColor base = (it != materialColors.end()) ? it->second : RgbColor{0.45f, 0.45f, 0.45f};
-    const float sr = std::clamp(base.r * jitter, 0.0f, 1.0f);
-    const float sg = std::clamp(base.g * jitter, 0.0f, 1.0f);
-    const float sb = std::clamp(base.b * jitter, 0.0f, 1.0f);
+    const RgbColor base =
+        (it != materialColors.end()) ? it->second : RgbColor{0.45f, 0.45f, 0.45f};
+    const float sr = std::clamp(base.r * randCoords.colorTint, 0.0f, 1.0f);
+    const float sg = std::clamp(base.g * randCoords.colorTint, 0.0f, 1.0f);
+    const float sb = std::clamp(base.b * randCoords.colorTint, 0.0f, 1.0f);
 
     const float effectiveW = std::max(0.0f, maskVal * layer.opacity);
     if (layer.blendMode == MixerBlendMode::Multiply && totalW > 0.0f) {
@@ -79,8 +194,9 @@ RgbColor evaluateCpuTextureMixer(
       accB = std::min(1.0f, accB + sb * effectiveW);
       totalW = std::max(totalW, 1.0f);
     } else {
-      const float bias =
-          layer.blendMode == MixerBlendMode::HeightBiased ? (1.0f + layer.heightInfluence * 0.45f) : 1.0f;
+      const float bias = layer.blendMode == MixerBlendMode::HeightBiased
+                             ? (1.0f + layer.heightInfluence * 0.45f)
+                             : 1.0f;
       const float w = effectiveW * bias;
       accR += sr * w;
       accG += sg * w;
@@ -97,6 +213,85 @@ RgbColor evaluateCpuTextureMixer(
       std::clamp(accG / totalW, 0.0f, 1.0f),
       std::clamp(accB / totalW, 0.0f, 1.0f),
   };
+}
+
+CompositeBakeResult bakeCompositeMixerMaps(
+    const std::vector<TextureMixerLayer>& layers,
+    const std::function<MixerEvalInput(float u, float v)>& sampleTerrainAt,
+    int resolution,
+    const std::unordered_map<std::string, RgbColor>& materialColors) {
+  const int res = std::clamp(resolution, 32, 1024);
+  const size_t pixelCount = static_cast<size_t>(res) * static_cast<size_t>(res);
+
+  CompositeBakeResult out;
+  out.resolution = res;
+  out.albedoRgba.resize(pixelCount * 4, 255);
+  out.roughnessGray.resize(pixelCount, 180);
+  out.normalRgba.resize(pixelCount * 4, 255);
+  out.aoGray.resize(pixelCount, 240);
+  out.heightFloat.resize(pixelCount, 0.0f);
+  out.preservesSourceLayers = true;
+
+  float minY = 1e9f;
+  float maxY = -1e9f;
+
+  for (int py = 0; py < res; ++py) {
+    const float v = static_cast<float>(py) / static_cast<float>(std::max(1, res - 1));
+    for (int px = 0; px < res; ++px) {
+      const float u = static_cast<float>(px) / static_cast<float>(std::max(1, res - 1));
+      const MixerEvalInput sample = sampleTerrainAt(u, v);
+      const RgbColor rgb = evaluateCpuTextureMixer(layers, sample, materialColors);
+      const size_t idx = static_cast<size_t>(py) * res + static_cast<size_t>(px);
+      const size_t p4 = idx * 4;
+
+      out.albedoRgba[p4] = static_cast<uint8_t>(std::round(rgb.r * 255.0f));
+      out.albedoRgba[p4 + 1] = static_cast<uint8_t>(std::round(rgb.g * 255.0f));
+      out.albedoRgba[p4 + 2] = static_cast<uint8_t>(std::round(rgb.b * 255.0f));
+      out.albedoRgba[p4 + 3] = 255;
+
+      const float lum = 0.299f * rgb.r + 0.587f * rgb.g + 0.114f * rgb.b;
+      const float rough = std::clamp(0.92f - lum * 0.34f + sample.slopeNorm * 0.12f, 0.15f, 0.96f);
+      out.roughnessGray[idx] = static_cast<uint8_t>(std::round(rough * 255.0f));
+
+      const float ao = std::clamp(0.96f - sample.slopeNorm * 0.28f, 0.35f, 1.0f);
+      out.aoGray[idx] = static_cast<uint8_t>(std::round(ao * 255.0f));
+
+      out.heightFloat[idx] = sample.wy;
+      minY = std::min(minY, sample.wy);
+      maxY = std::max(maxY, sample.wy);
+    }
+  }
+
+  const float hRange = std::max(1e-4f, maxY - minY);
+  for (size_t i = 0; i < pixelCount; ++i) {
+    out.heightFloat[i] = (out.heightFloat[i] - minY) / hRange;
+  }
+
+  for (int py = 0; py < res; ++py) {
+    const int ym = std::max(0, py - 1);
+    const int yp = std::min(res - 1, py + 1);
+    for (int px = 0; px < res; ++px) {
+      const int xm = std::max(0, px - 1);
+      const int xp = std::min(res - 1, px + 1);
+      const float hL = out.heightFloat[static_cast<size_t>(py) * res + xm];
+      const float hR = out.heightFloat[static_cast<size_t>(py) * res + xp];
+      const float hD = out.heightFloat[static_cast<size_t>(ym) * res + px];
+      const float hU = out.heightFloat[static_cast<size_t>(yp) * res + px];
+      const float dx = (hR - hL) * 4.0f;
+      const float dy = (hU - hD) * 4.0f;
+      const float nx = -dx;
+      const float ny = -dy;
+      const float nz = 1.0f;
+      const float len = std::max(1e-5f, std::sqrt(nx * nx + ny * ny + nz * nz));
+      const size_t p4 = (static_cast<size_t>(py) * res + px) * 4;
+      out.normalRgba[p4] = static_cast<uint8_t>(std::round(((nx / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 1] = static_cast<uint8_t>(std::round(((ny / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 2] = static_cast<uint8_t>(std::round(((nz / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 3] = 255;
+    }
+  }
+
+  return out;
 }
 
 }  // namespace landscaper::materials

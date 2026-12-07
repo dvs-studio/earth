@@ -16,15 +16,53 @@ export type TerrainTool =
   | 'noise'
   | 'sample';
 
-export type MaterialTool = 'paint' | 'auto-biome' | 'fill' | 'smooth-weights';
+export type MaterialTool =
+  | 'paint'
+  | 'texture-fill'
+  | 'auto-biome'
+  | 'fill'
+  | 'smooth-weights';
 
-export type VolumetricTool = 'add-solid' | 'carve-void' | 'smooth-sdf';
+export type VolumetricTool =
+  | 'add-solid'
+  | 'carve-void'
+  | 'smooth-sdf'
+  | 'pick-cave-surface'
+  | 'paint-cave-colour'
+  | 'paint-cave-displacement';
 
-export type PathTool = 'draw-road' | 'draw-river';
+export type PathKind =
+  | 'road'
+  | 'river'
+  | 'footpath'
+  | 'shoreline'
+  | 'bridge'
+  | 'cave-tunnel';
+
+export type PathTool =
+  | 'draw-road'
+  | 'draw-river'
+  | 'draw-footpath'
+  | 'draw-shoreline'
+  | 'draw-bridge'
+  | 'draw-cave-tunnel';
 
 export type ScatterTool = 'paint-scatter' | 'erase-scatter';
 
 export type InteractionMode = 'tool' | 'orbit';
+export type NavigationCameraMode = 'orbit' | 'fpv';
+export type FpvInputMode = 'auto' | 'mouse' | 'touch';
+export type MaxTextureWidthOption = 2048 | 1024 | 512 | 256;
+
+export interface AppPreferences {
+  textureOptimizationEnabled: boolean;
+  maxTextureWidth: MaxTextureWidthOption;
+  animatedOcean: boolean;
+  nPanelBgOpacity: number; // 0.78 .. 0.98
+  navigationInputMode: FpvInputMode;
+  fpvMoveSpeed: number;
+  fpvLookSensitivity: number;
+}
 
 export type MaterialChannel = 0 | 1 | 2 | 3; // 0: Grass, 1: Rock, 2: Sand, 3: Snow
 
@@ -80,6 +118,7 @@ export interface TextureMixerLayer {
   name: string;
   enabled: boolean;
   solo: boolean;
+  locked?: boolean;
   materialId: string;
   worldScale: number;
   triplanarSharpness: number;
@@ -89,8 +128,22 @@ export interface TextureMixerLayer {
   blendMode: MixerBlendMode;
   heightInfluence: number;
   randomAmount: number;
+  offsetX?: number;
+  offsetY?: number;
+  rotationDeg?: number;
+  scaleVar?: number;
+  colorVar?: number;
   seed: number;
   seedLocked: boolean;
+}
+
+export interface TextureFillOptions {
+  mode: 'contiguous' | 'global';
+  tolerance: number;
+  opacity: number;
+  blendMode: 'replace' | 'merge';
+  respectConstraints: boolean;
+  respectMask: boolean;
 }
 
 export interface HeightDisplacementSettings {
@@ -102,19 +155,32 @@ export interface HeightDisplacementSettings {
   bumpStrength: number;
 }
 
+export type TunnelProfileShape = 'circular' | 'elliptical' | 'arched' | 'rounded-box';
+
 export interface Point3 {
   x: number;
   y: number;
   z: number;
+  width?: number;
+  height?: number;
+  chamberScale?: number;
 }
 
 export interface SplinePath {
   id: string;
   name: string;
-  kind: 'road' | 'river';
+  kind: PathKind;
   width: number;
+  height?: number;
   shoulderWidth: number;
   depthOffset: number;
+  tension?: number;
+  profileShape?: TunnelProfileShape;
+  roofCurvature?: number;
+  floorFlatness?: number;
+  rollDeg?: number;
+  portalRadius?: number;
+  enabled?: boolean;
   points: Point3[];
 }
 
@@ -150,6 +216,15 @@ export interface EnvironmentSettings {
   fogDensity: number;
   exposure: number;
   qualityTier: QualityTier;
+  oceanSeed?: number;
+  waterTint?: string;
+  waterDeepTint?: string;
+  waterOpacity?: number;
+  waterRoughness?: number;
+  waterReflectionStrength?: number;
+  waterWaveScale?: number;
+  waterWaveSpeed?: number;
+  waterShoreDepth?: number;
 }
 
 export interface ErosionSettings {
@@ -169,18 +244,102 @@ export interface ChunkMetadata {
   maxY: number;
 }
 
+export type CaveTemplateKind =
+  | 'natural-chamber'
+  | 'tunnel'
+  | 'chamber-tunnel'
+  | 'stone-arch'
+  | 'empty';
+
+export type CaveVoxelPreset = 'draft' | 'standard' | 'fine';
+
+export type CaveSurfaceClass =
+  | 'floor'
+  | 'side-wall'
+  | 'ceiling'
+  | 'overhang-underside'
+  | 'entrance-rim'
+  | 'tunnel-interior'
+  | 'exterior';
+
+export interface CaveSurfaceAssignment {
+  surfaceClass: CaveSurfaceClass;
+  label: string;
+  enabled: boolean;
+  materialId: string;
+  secondaryMaterialId?: string;
+  secondaryBlend: number;
+  worldScale: number;
+  randomAmount: number;
+}
+
+export interface CaveColourLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  opacity: number;
+  blendMode: 'normal' | 'multiply';
+  rgbaBase64: string; // width x height x 4 Uint8Array
+}
+
+export interface CaveSandToClaySettings {
+  mixAmount: number; // 0 = pure sand, 1 = pure clay
+  randomAmount: number;
+  seed: number;
+  seedLocked: boolean;
+  scale: number;
+}
+
+export interface CaveDisplacementDetailSettings {
+  visible: boolean; // hidden by default
+  strength: number;
+  sdfHeightContribution: number;
+  detailContribution: number;
+  dataBase64: string; // float32 or uint8 scalar array encoded in float32 base64
+}
+
+export interface CaveDocumentData {
+  id: string;
+  name: string;
+  template: CaveTemplateKind;
+  voxelPreset: CaveVoxelPreset;
+  boundsRadius: number;
+  entranceCount: number;
+  seed: number;
+  seedLocked: boolean;
+  mixerEnabled: boolean;
+  textureSize: number; // e.g., 128x128 cave UV paint canvas
+  surfaceAssignments: CaveSurfaceAssignment[];
+  sandToClay: CaveSandToClaySettings;
+  colourLayers: CaveColourLayer[];
+  activeColourLayerId: string;
+  displacementDetail: CaveDisplacementDetailSettings;
+  activePaintColor: string;
+  pickedSurfaceOverride: CaveSurfaceClass | null;
+}
+
 export interface DiagnosticsState {
   backend: 'WebGL 2' | 'WebGPU';
   rendererName: string;
   isSoftwareGl: boolean;
   floatTextures: boolean;
   maxAnisotropy: number;
+  maxTextureSize?: number;
   residentChunks: number;
   dirtyChunks: number;
+  sdfResidentChunks?: number;
+  sdfDirtyChunks?: number;
   vertexCount: number;
   volumetricTriangles: number;
   scatterCount: number;
   frameTimeMs: number;
+  avgFrameTimeMs?: number;
+  drawCalls?: number;
+  triangles?: number;
+  geometryCount?: number;
+  textureCount?: number;
+  cachedDerivativeTextures?: number;
+  estimatedTextureMemoryMB?: number;
   gridSize: number;
   worldSize: number;
 }
@@ -202,6 +361,10 @@ export interface HistoryDelta {
   afterPaths?: SplinePath[];
   beforeScatter?: ScatterInstance[];
   afterScatter?: ScatterInstance[];
+  beforeMixerLayers?: TextureMixerLayer[];
+  afterMixerLayers?: TextureMixerLayer[];
+  beforeCave?: CaveDocumentData;
+  afterCave?: CaveDocumentData;
 }
 
 export interface AssetManifestItem {
@@ -253,4 +416,5 @@ export interface ProjectManifestV1 {
   scatter: ScatterInstance[];
   mixerLayers?: TextureMixerLayer[];
   heightDisplacement?: HeightDisplacementSettings;
+  caveData?: CaveDocumentData;
 }

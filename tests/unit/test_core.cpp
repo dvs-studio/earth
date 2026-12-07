@@ -12,6 +12,7 @@
 #include "core/TerrainDocument.hpp"
 #include "core/TextureMixer.hpp"
 #include "ui/ToolDescriptors.hpp"
+#include "volume/CaveAndTunnel.hpp"
 #include "volume/SurfaceNets.hpp"
 
 using namespace landscaper;
@@ -65,7 +66,6 @@ void testTerrainDocumentAndUndoRedo() {
 }
 
 void testBrushMaskSamplerAndConstraints() {
-  // 4x4 radial bullseye mask: high center, zero border
   core::MaskImageBuffer maskBuf;
   maskBuf.width = 4;
   maskBuf.height = 4;
@@ -90,7 +90,6 @@ void testBrushMaskSamplerAndConstraints() {
   const float invertedCenter = core::sampleBrushMask(&maskBuf, settings, 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 0.0f, 0.0f);
   check(invertedCenter < 0.1f, "Inverted mask flips center alpha");
 
-  // Tile repeat continuity across distant stroke coordinate
   settings.invert = false;
   settings.mode = core::MaskPatternMode::Tile;
   settings.repeat = 2.0f;
@@ -98,13 +97,12 @@ void testBrushMaskSamplerAndConstraints() {
   const float tileB = core::sampleBrushMask(&maskBuf, settings, 4.0f, 4.0f, 0.0f, 0.0f, 4.0f, 0.0f, 0.0f);
   check(std::abs(tileA - tileB) < 1e-4f, "Repeating tile mask wraps cleanly across tile period");
 
-  // Slope/Height constraint filter check
   core::TerrainDocument doc(core::TerrainPreset::Flat);
   core::BrushSettings constrained;
   constrained.radius = 6.0f;
   constrained.strength = 0.8f;
   constrained.constraints.enabled = true;
-  constrained.constraints.minHeight = 10.0f;  // Flat terrain sits at y = 2.0
+  constrained.constraints.minHeight = 10.0f;
   constrained.constraints.maxHeight = 20.0f;
   const auto constrainedTiles = doc.applyHeightBrushSegment(
       core::TerrainTool::Raise, 0.0f, 0.0f, 0.0f, 0.0f, constrained);
@@ -112,7 +110,7 @@ void testBrushMaskSamplerAndConstraints() {
 }
 
 void testTextureMixerParity() {
-  const auto layers = materials::createDefaultMixerLayers();
+  auto layers = materials::createDefaultMixerLayers();
   check(layers.size() == 4, "Default TextureMixer initializes 4 biome layers");
 
   std::unordered_map<std::string, materials::RgbColor> palette{
@@ -131,9 +129,38 @@ void testTextureMixerParity() {
   check(outGrass.g > outGrass.r && outGrass.g > outGrass.b, "Dominant grass weight outputs green-dominant albedo");
 
   auto soloLayers = layers;
-  soloLayers[2].solo = true;  // sandstone
+  soloLayers[2].solo = true;
   const auto outSolo = materials::evaluateCpuTextureMixer(soloLayers, grassIn, palette);
   check(outSolo.r > outSolo.b && outSolo.r > outSolo.g, "Solo mixer layer overrides non-solo weights cleanly");
+
+  // Deterministic spatial randomisation + composite material bake parity
+  const auto r1 = materials::computeRandomizedSampleCoords(12.5f, -7.25f, layers[0]);
+  const auto r2 = materials::computeRandomizedSampleCoords(12.5f, -7.25f, layers[0]);
+  check(std::abs(r1.u - r2.u) < 1e-6f && std::abs(r1.colorTint - r2.colorTint) < 1e-6f,
+        "Randomized coords are deterministic for same seed");
+
+  layers[0].offsetX = 15.0f;
+  layers[0].rotationDeg = 45.0f;
+  layers[0].seed = 777;
+  const auto r3 = materials::computeRandomizedSampleCoords(12.5f, -7.25f, layers[0]);
+  check(std::abs(r3.u - r1.u) > 1e-3f, "Modifying offset/rotation/seed changes randomized UV");
+
+  const auto baked = materials::bakeCompositeMixerMaps(
+      layers,
+      [](float u, float v) {
+        materials::MixerEvalInput s;
+        s.wx = (u - 0.5f) * 64.0f;
+        s.wz = (v - 0.5f) * 64.0f;
+        s.wy = 4.0f + std::sin(u * 6.28f) * 2.0f;
+        s.slopeNorm = 0.2f;
+        s.weights = {0.7f, 0.2f, 0.1f, 0.0f};
+        return s;
+      },
+      32,
+      palette);
+  check(baked.resolution == 32 && baked.preservesSourceLayers, "Composite bake preserves source layers");
+  check(baked.albedoRgba.size() == 32 * 32 * 4 && baked.normalRgba.size() == 32 * 32 * 4,
+        "Composite bake populates RGBA albedo and normal maps");
 }
 
 void testSurfaceNetsAndPng16() {
@@ -150,7 +177,6 @@ void testSurfaceNetsAndPng16() {
     check(std::isfinite(p), "SurfaceNets vertex position is finite");
   }
 
-  // Test 16-bit grayscale PNG encoding & height array baking
   std::vector<float> relief(16 * 16, 1.0f);
   doc.bakeHeightArray(relief, 16, 16, 2.0f);
   const float raisedFlat = doc.sampleHeightBilinear(0.0f, 0.0f);
@@ -160,10 +186,78 @@ void testSurfaceNetsAndPng16() {
   check(png.bytes.size() > 1000, "16-bit PNG encoder produces populated byte stream");
   const uint8_t sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
   check(std::memcmp(png.bytes.data(), sig, 8) == 0, "PNG starts with valid 8-byte signature");
-  // IHDR starts at byte 8 (len 4) + 4 ("IHDR") -> payload at byte 16
   check(png.bytes[12] == 'I' && png.bytes[13] == 'H' && png.bytes[14] == 'D' && png.bytes[15] == 'R',
         "First PNG chunk is IHDR");
   check(png.bytes[24] == 16 && png.bytes[25] == 0, "PNG IHDR specifies bitDepth=16 grayscale colorType=0");
+}
+
+void testChunkedSdfCaveAndTunnelParity() {
+  // 1. ChunkedSdfVolume sync/export/ghost border
+  core::TerrainDocument doc(core::TerrainPreset::Flat);
+  core::BrushSettings b;
+  doc.applyVolumetricBrush(core::VolumetricTool::AddSolid, {0.0f, 5.0f, 0.0f}, 7.0f, 1.0f, b);
+
+  volume::ChunkedSdfVolume chunked(core::kSdfVoxelSize);
+  chunked.syncFromDenseArray(doc.sdf(), core::kSdfDims, core::kSdfOrigin, core::kSdfVoxelSize);
+  check(chunked.chunkCount() >= 1 && chunked.dirtyCount() >= 1,
+        "ChunkedSdfVolume allocates non-empty SDF blocks");
+  const auto ghost = chunked.sampleChunkWithGhostBorder(0, 0, 0);
+  check(ghost.size() == 18 * 18 * 18, "Ghost-border chunk extraction returns 18x18x18 halo");
+
+  std::vector<float> denseOut;
+  chunked.exportToDenseArray(denseOut, core::kSdfDims, core::kSdfOrigin, core::kSdfVoxelSize);
+  check(denseOut.size() == doc.sdf().size(), "ChunkedSdfVolume exports back to dense canonical size");
+
+  // 2. Swept-SDF Cave Tunnel carving
+  std::vector<float> solidBlock = doc.sdf();
+  volume::TunnelPathSpec tp;
+  tp.id = "tunnel-1";
+  tp.width = 4.2f;
+  tp.height = 3.4f;
+  tp.profileShape = volume::TunnelProfileShape::Arched;
+  tp.points = {{-8.0f, 4.0f, 0.0f}, {0.0f, 4.0f, 0.0f}, {8.0f, 4.0f, 0.0f}};
+  const auto report = volume::applyCaveTunnelToDenseSdf(
+      solidBlock, core::kSdfDims, core::kSdfOrigin, core::kSdfVoxelSize, tp);
+  check(report.modifiedVoxels > 10 && report.resampledPoints >= 4,
+        "Swept-SDF tunnel modifies interior solid voxels");
+
+  // 3. 7-class surface classification (overhang underside vs floor vs exterior)
+  auto mockSdfSample = [](float, float wy, float) -> float {
+    // Solid slab between y=5..9, void below y=5
+    if (wy >= 5.0f && wy <= 9.0f) return -1.5f;
+    return 2.0f;
+  };
+  const auto clsOverhang = volume::classifyCaveSurfacePoint(
+      {0.0f, 4.9f, 0.0f}, {0.0f, -0.9f, 0.1f}, mockSdfSample);
+  check(clsOverhang == volume::CaveSurfaceClass::Ceiling ||
+            clsOverhang == volume::CaveSurfaceClass::OverhangUnderside,
+        "Downward-facing normal under solid classifies as ceiling/overhang");
+
+  const auto clsFloor = volume::classifyCaveSurfacePoint(
+      {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, mockSdfSample);
+  check(clsFloor == volume::CaveSurfaceClass::Floor,
+        "Upward-facing surface underneath solid roof classifies as floor");
+
+  const auto clsExt = volume::classifyCaveSurfacePoint(
+      {0.0f, 12.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, mockSdfSample);
+  check(clsExt == volume::CaveSurfaceClass::Exterior,
+        "Upward-facing surface with open sky classifies as exterior");
+
+  // 4. Sand-to-Clay exact endpoints & Cave derived export maps
+  const auto pureSand = volume::evaluateSandToClaySubstrate(0.25f, 0.5f, {0.0f, 0.6f, 42, 4.5f});
+  check(pureSand.r == 214 && pureSand.g == 192 && pureSand.b == 148,
+        "Sand-to-Clay 0.0 yields exact pure sand RGB");
+  const auto pureClay = volume::evaluateSandToClaySubstrate(0.25f, 0.5f, {1.0f, 0.6f, 42, 4.5f});
+  check(pureClay.r == 158 && pureClay.g == 92 && pureClay.b == 62,
+        "Sand-to-Clay 1.0 yields exact pure clay RGB");
+
+  std::vector<volume::CaveColourLayerCpu> cLayers(1);
+  cLayers[0].rgba.assign(16 * 16 * 4, 0);
+  std::vector<float> disp(16 * 16, 0.3f);
+  const auto derived = volume::deriveCaveExportMaps(
+      16, {0.5f, 0.4f, 42, 4.5f}, cLayers, disp, 0.65f, 0.45f, solidBlock, core::kSdfDims);
+  check(derived.albedoRgba.size() == 16 * 16 * 4 && derived.packedOrmRgba.size() == 16 * 16 * 4,
+        "deriveCaveExportMaps produces complete 16x16 albedo and ORM maps");
 }
 
 void testToolDescriptorsAndManifest(const std::string& assetsDir) {
@@ -198,6 +292,7 @@ int main(int argc, char** argv) {
   testBrushMaskSamplerAndConstraints();
   testTextureMixerParity();
   testSurfaceNetsAndPng16();
+  testChunkedSdfCaveAndTunnelParity();
   testToolDescriptorsAndManifest(assetsDir);
 
   if (gFailures > 0) {

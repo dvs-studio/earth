@@ -10,6 +10,7 @@ interface AssetGalleryModalProps {
   selectedAssetId?: string | null;
   actionLabel?: string;
   onSelectAsset: (item: AssetManifestItem) => void;
+  onAddAsNewLayer?: (item: AssetManifestItem) => void;
   onClose: () => void;
 }
 
@@ -24,8 +25,9 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
   open,
   initialCategory = 'brush-masks',
   selectedAssetId = null,
-  actionLabel = 'Apply Selected Asset',
+  actionLabel = 'Assign to Layer',
   onSelectAsset,
+  onAddAsNewLayer,
   onClose,
 }) => {
   const [category, setCategory] = useState<AssetCategory>(initialCategory);
@@ -205,7 +207,7 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
               <span>Click an asset to preview or double-click to apply immediately.</span>
             )}
           </div>
-          <div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -213,6 +215,21 @@ export const AssetGalleryModal: React.FC<AssetGalleryModalProps> = ({
             >
               Cancel
             </button>
+            {category === 'textures' && onAddAsNewLayer && (
+              <button
+                type="button"
+                disabled={!activeItem}
+                onClick={() => {
+                  if (activeItem) {
+                    onAddAsNewLayer(activeItem);
+                    onClose();
+                  }
+                }}
+                className="asset-gallery-secondary cursor-pointer hover:bg-[#232b34] text-[#34d399]"
+              >
+                Add as New Layer
+              </button>
+            )}
             <button
               type="button"
               disabled={!activeItem}

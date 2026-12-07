@@ -171,3 +171,13 @@ The historical request for procedural grass cards is confirmed, but the owner ha
 ## Status vocabulary
 
 Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **Implemented (verified)**. Any transition to Implemented requires source and test evidence recorded in the implementation status and debug log.
+
+## Progress Snapshot — 2026-12-07
+- **Implemented (verified in TypeScript / Node `verify-engine.mjs` / Linux `g++` C++20 `landscaper_tests`):**
+  - Items `1–5` & `7–18`: compact 65% `LeftToolShelf` (`>= 44px` hit targets), double-tap right flyouts, split `LeftScenePanel` + `SampleConfirmModal`, `TouchNavigationStateMachine` (`800ms` grace + 2-finger override), unlocked polar orbit, rounded panel tokens + opacity setting, `SettingsModal` (default-OFF texture optimisation, `Animated Ocean`), readiness-gated `StartupPreloader`, `FpvTouchControls` + desktop FPV walk/follow, `TextureMixer` CRUD/spatial randomisation/composite bake + `TextureFillBucket` + `TextureSelectionModal`, shallow-to-deep Water shader + Animated Ocean, `ChunkedSdfVolume`, `NewCaveModal`, 7-class Cave Surface Mixer + picking, separate Cave Colour Stack + `Sand-to-Clay` (`0..1`), hidden-by-default `displacementDetail`, `CaveExportModal`, and swept-SDF `CaveTunnel` carving & `Generate Path Mesh`.
+- **Remaining Active / External / Deferred:**
+  - Item `6` & `24`: live headless Chromium/Playwright responsive screenshot sweep (`320..ultrawide`) and physical touch-device latency measurement.
+  - Item `19`: Nano Banana 2.1 model asset generation (existing 6 Gemini + derived/procedural library remains indexed cleanly in `generation-log.json`).
+  - Item `20`: Owner-provided GLB asset integration (**Blocked on external input**).
+  - Item `22–23`: Windows MSVC x64 CI (`windows-2022`) D3D11 host & Dear ImGui docking stage UI.
+  - **Deferred / On Hold:** Procedural grass-card main editor & templating technology (`DBG-0009`).

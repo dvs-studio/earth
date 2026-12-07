@@ -1,22 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Footprints,
   Grid,
   Hand,
   Images,
   MousePointer,
+  Orbit,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
 import { AssetCategory, AssetGalleryModal } from './components/AssetGalleryModal';
+import { CaveExportModal } from './components/CaveExportModal';
 import { DiagnosticsModal } from './components/DiagnosticsModal';
-import { LeftScenePanel } from './components/LeftScenePanel';
+import { FpvTouchControls } from './components/FpvTouchControls';
+import { BrushPresetOption, LeftScenePanel, SAMPLE_PROJECTS } from './components/LeftScenePanel';
 import { LeftToolShelf } from './components/LeftToolShelf';
+import { NewCaveModal } from './components/NewCaveModal';
 import { RightInspector } from './components/RightInspector';
+import { SampleConfirmModal } from './components/SampleConfirmModal';
+import { SettingsModal } from './components/SettingsModal';
+import { PreloaderPhase, StartupPreloader } from './components/StartupPreloader';
+import { TextureSelectionModal, TextureSelectionSource } from './components/TextureSelectionModal';
 import { ToolHelpCard } from './components/ToolHelpCard';
 import { TopBar } from './components/TopBar';
+import { deriveCaveExportMaps, NewCaveOptions } from './engine/CaveSystem';
 import {
   exportHeightmapPng,
   exportProjectEarthFile,
@@ -24,13 +34,23 @@ import {
   importHeightmapImage,
   loadAutosave,
   saveAutosave,
+  triggerDownload,
 } from './engine/persistence';
-import { GRID_SIZE, TerrainDocument, WORLD_SIZE } from './engine/TerrainDocument';
-import { ActiveToolContext, TerrainViewportController } from './engine/TerrainViewportController';
-import { ToolDescriptor } from './engine/toolDescriptors';
 import {
+  applyVisualPreferencesToRoot,
+  DEFAULT_PREFERENCES,
+  loadPreferences,
+  savePreferences,
+} from './engine/preferences';
+import { GRID_SIZE, SDF_DIMS, TerrainDocument, WORLD_SIZE } from './engine/TerrainDocument';
+import { ActiveToolContext, TerrainViewportController } from './engine/TerrainViewportController';
+import { bakeCompositeMixerMaps } from './engine/TextureMixer';
+import { TOOL_DESCRIPTORS, ToolDescriptor } from './engine/toolDescriptors';
+import {
+  AppPreferences,
   AssetManifestItem,
   BrushSettings,
+  CaveDocumentData,
   DiagnosticsState,
   EnvironmentSettings,
   ErosionSettings,
@@ -38,6 +58,7 @@ import {
   InteractionMode,
   MaterialChannel,
   MaterialTool,
+  NavigationCameraMode,
   PathTool,
   Point3,
   ScatterKind,
@@ -46,6 +67,7 @@ import {
   SplinePath,
   TerrainPreset,
   TerrainTool,
+  TextureFillOptions,
   TextureMixerLayer,
   ViewOverlay,
   VolumetricTool,
@@ -53,6 +75,34 @@ import {
 } from './engine/types';
 
 type GalleryTarget = 'mask' | 'tile' | 'height' | { mixerLayerId: string };
+
+const INITIAL_PHASES: PreloaderPhase[] = [
+  { id: 'webgl', label: 'Probing WebGL 2 renderer & texture limits', status: 'active' },
+  { id: 'prefs', label: 'Restoring saved workspace preferences', status: 'pending' },
+  { id: 'manifest', label: 'Validating asset manifest index', status: 'pending' },
+  { id: 'essential', label: 'Preloading starter terrain materials & brush mask', status: 'pending' },
+  { id: 'shaders', label: 'Compiling terrain shaders & checking autosave', status: 'pending' },
+];
+
+async function rgbaToPngBlob(rgba: Uint8ClampedArray, size: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (!ctx) {
+      reject(new Error('2D context unavailable'));
+      return;
+    }
+    const img = ctx.createImageData(size, size);
+    img.data.set(rgba);
+    ctx.putImageData(img, 0, 0);
+    c.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('PNG encode failed'));
+    }, 'image/png');
+  });
+}
 
 export function App() {
   const docRef = useRef<TerrainDocument | null>(null);
@@ -66,11 +116,21 @@ export function App() {
   const projectInputRef = useRef<HTMLInputElement | null>(null);
   const heightmapInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
+  const [preloaderVisible, setPreloaderVisible] = useState(true);
+  const [preloaderPhases, setPreloaderPhases] = useState<PreloaderPhase[]>(INITIAL_PHASES);
+  const [preloaderProgress, setPreloaderProgress] = useState(10);
+  const [preloaderError, setPreloaderError] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+
   const [projectName, setProjectName] = useState(doc.projectName);
   const [isDirtySave, setIsDirtySave] = useState(false);
   const [lastSavedLabel, setLastSavedLabel] = useState('Autosaved');
   const [workspace, setWorkspace] = useState<WorkspaceMode>('terrain');
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('tool');
+  const [navMode, setNavMode] = useState<NavigationCameraMode>('orbit');
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [touchOverrideActive, setTouchOverrideActive] = useState(false);
 
   const [terrainTool, setTerrainTool] = useState<TerrainTool>('raise');
   const [materialTool, setMaterialTool] = useState<MaterialTool>('paint');
@@ -88,9 +148,20 @@ export function App() {
   const [rightOpen, setRightOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
+  const [rightPinned, setRightPinned] = useState(true);
+  const [rightFlyoutActive, setRightFlyoutActive] = useState(false);
+  const [focusedInspectorSection, setFocusedInspectorSection] = useState<string | null>(null);
+
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newCaveOpen, setNewCaveOpen] = useState(false);
+  const [caveExportOpen, setCaveExportOpen] = useState(false);
+  const [pendingPreset, setPendingPreset] = useState<TerrainPreset | null>(null);
+  const [pixelSelectionSource, setPixelSelectionSource] = useState<TextureSelectionSource | null>(null);
+
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [tunnelWarning, setTunnelWarning] = useState<string | null>(null);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryCategory, setGalleryCategory] = useState<AssetCategory>('brush-masks');
@@ -131,12 +202,22 @@ export function App() {
     },
   });
 
+  const [textureFillOptions, setTextureFillOptions] = useState<TextureFillOptions>({
+    mode: 'contiguous',
+    tolerance: 0.28,
+    opacity: 1.0,
+    blendMode: 'replace',
+    respectConstraints: true,
+    respectMask: false,
+  });
+
   const [mixerLayers, setMixerLayers] = useState<TextureMixerLayer[]>(() =>
     structuredClone(doc.textureMixerLayers)
   );
   const [heightDisplacement, setHeightDisplacement] = useState<HeightDisplacementSettings>(() =>
     structuredClone(doc.heightDisplacement)
   );
+  const [caveData, setCaveData] = useState<CaveDocumentData>(() => structuredClone(doc.caveData));
 
   const [erosion, setErosion] = useState<ErosionSettings>({
     mode: 'hydraulic',
@@ -181,6 +262,19 @@ export function App() {
     worldSize: WORLD_SIZE,
   });
 
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    (('ontouchstart' in window) || navigator.maxTouchPoints > 0);
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  useEffect(() => {
+    applyVisualPreferencesToRoot(preferences);
+    savePreferences(preferences);
+    controllerRef.current?.setPreferences(preferences);
+  }, [preferences]);
+
   const buildToolContext = useCallback(
     (): ActiveToolContext => ({
       workspace,
@@ -193,6 +287,7 @@ export function App() {
       scatterTool,
       scatterKind,
       brush,
+      textureFillOptions,
       overlay,
       showChunkBounds,
     }),
@@ -207,6 +302,7 @@ export function App() {
       scatterTool,
       scatterKind,
       brush,
+      textureFillOptions,
       overlay,
       showChunkBounds,
     ]
@@ -220,53 +316,67 @@ export function App() {
     setProjectName(doc.projectName);
     setMixerLayers(structuredClone(doc.textureMixerLayers));
     setHeightDisplacement(structuredClone(doc.heightDisplacement));
+    setCaveData(structuredClone(doc.caveData));
   }, [doc]);
 
   useEffect(() => {
     const mount = viewportMountRef.current;
     if (!mount) return;
 
-    const ctrl = new TerrainViewportController(mount, doc, buildToolContext(), {
-      onHeightSampled: (height) => {
-        setBrush((prev) => ({ ...prev, targetHeight: height }));
-        setStatusBanner(`Sampled elevation: ${height.toFixed(2)} m`);
-      },
-      onDocumentMutated: () => {
-        syncAfterDocChange();
-      },
-      onDiagnostics: (diag) => {
-        setDiagnostics(diag);
-      },
-      onHoverPoint: (pt, slope) => {
-        setHoverPoint(pt);
-        setHoverSlopeDeg(slope);
-      },
-      onActivePathUpdated: () => {
-        setPathsList([...doc.paths]);
-        const latest = doc.paths[doc.paths.length - 1];
-        if (latest) setSelectedPathId(latest.id);
-        setIsDirtySave(true);
-      },
-    });
-    controllerRef.current = ctrl;
-
-    loadAutosave().then((saved) => {
-      if (saved) {
-        try {
-          doc.loadManifest(saved);
-          ctrl.rebuildAllTiles();
-          ctrl.rebuildVolumetricMesh();
-          ctrl.rebuildScatterInstances();
-          ctrl.rebuildPathOverlays();
-          ctrl.syncEnvironment();
-          ctrl.syncMixerVisuals(doc.textureMixerLayers, doc.heightDisplacement);
+    const ctrl = new TerrainViewportController(
+      mount,
+      doc,
+      buildToolContext(),
+      {
+        onHeightSampled: (height) => {
+          setBrush((prev) => ({ ...prev, targetHeight: height }));
+          setStatusBanner(`Sampled elevation: ${height.toFixed(2)} m`);
+        },
+        onDocumentMutated: () => {
           syncAfterDocChange();
-          setLastSavedLabel('Restored autosave');
-        } catch {
-          // Ignore incompatible stale autosave
-        }
-      }
-    });
+        },
+        onDiagnostics: (diag) => {
+          setDiagnostics(diag);
+        },
+        onHoverPoint: (pt, slope) => {
+          setHoverPoint(pt);
+          setHoverSlopeDeg(slope);
+        },
+        onActivePathUpdated: () => {
+          setPathsList([...doc.paths]);
+          const latest = doc.paths[doc.paths.length - 1];
+          if (latest) setSelectedPathId(latest.id);
+          setIsDirtySave(true);
+        },
+        onTouchOverrideChange: (active) => {
+          setTouchOverrideActive(active);
+        },
+        onPointerLockChange: (locked) => {
+          setPointerLocked(locked);
+        },
+        onCaveSurfacePicked: (surfaceClass) => {
+          const nextCave: CaveDocumentData = {
+            ...structuredClone(doc.caveData),
+            pickedSurfaceOverride: surfaceClass,
+          };
+          doc.commitCaveDataChange(`Pick Cave Surface (${surfaceClass})`, nextCave);
+          setCaveData(nextCave);
+          setStatusBanner(`Picked cave surface class: ${surfaceClass.replace('-', ' ')}`);
+          setFocusedInspectorSection('cave-mixer');
+          setRightOpen(true);
+        },
+        onCaveEdited: (label, nextCave) => {
+          doc.commitCaveDataChange(label, nextCave);
+          ctrl.syncCaveVisuals();
+          syncAfterDocChange();
+        },
+        onNavigationCameraModeChange: (mode) => {
+          setNavMode(mode);
+        },
+      },
+      preferences
+    );
+    controllerRef.current = ctrl;
 
     return () => {
       ctrl.dispose();
@@ -274,6 +384,101 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Readiness-gated startup preloader phases (DBG-0015)
+  useEffect(() => {
+    let cancelled = false;
+    const setPhase = (id: string, status: PreloaderPhase['status'], detail?: string) => {
+      setPreloaderPhases((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, status, detail } : p))
+      );
+    };
+
+    const runStartup = async () => {
+      setPreloaderError(null);
+      setPreloaderPhases(INITIAL_PHASES);
+      setPreloaderProgress(12);
+
+      try {
+        // Phase 1: WebGL probe
+        const probe = controllerRef.current?.getProbeInfo();
+        setPhase('webgl', 'done', probe ? `${probe.backend} · max ${probe.maxTextureSize}px` : 'Ready');
+        setPreloaderProgress(28);
+
+        // Phase 2: Preferences
+        setPhase('prefs', 'active');
+        const restoredPrefs = loadPreferences();
+        if (cancelled) return;
+        applyVisualPreferencesToRoot(restoredPrefs);
+        setPhase('prefs', 'done');
+        setPreloaderProgress(44);
+
+        // Phase 3: Asset manifest validation
+        setPhase('manifest', 'active');
+        try {
+          const res = await fetch('/assets/asset-manifest.json', { cache: 'no-store' });
+          if (res.ok) {
+            setPhase('manifest', 'done');
+          } else {
+            setPhase('manifest', 'done', 'Using bundled fallback');
+          }
+        } catch {
+          setPhase('manifest', 'done', 'Offline manifest fallback');
+        }
+        if (cancelled) return;
+        setPreloaderProgress(64);
+
+        // Phase 4: Preload essential starter brush mask
+        setPhase('essential', 'active');
+        await new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve();
+          img.onerror = () => resolve();
+          img.src = '/assets/brush-masks/rock-cluster.png';
+          window.setTimeout(resolve, 1200);
+        });
+        if (cancelled) return;
+        setPhase('essential', 'done');
+        setPreloaderProgress(82);
+
+        // Phase 5: Compile shaders + restore IndexedDB autosave
+        setPhase('shaders', 'active');
+        controllerRef.current?.compileShaders();
+        const saved = await loadAutosave();
+        if (cancelled) return;
+        if (saved && controllerRef.current) {
+          try {
+            doc.loadManifest(saved);
+            controllerRef.current.rebuildAllTiles();
+            controllerRef.current.rebuildVolumetricMesh();
+            controllerRef.current.rebuildScatterInstances();
+            controllerRef.current.rebuildPathOverlays();
+            controllerRef.current.syncEnvironment();
+            controllerRef.current.syncMixerVisuals(doc.textureMixerLayers, doc.heightDisplacement);
+            syncAfterDocChange();
+            setLastSavedLabel('Restored autosave');
+          } catch {
+            // Ignore incompatible autosave
+          }
+        }
+        setPhase('shaders', 'done');
+        setPreloaderProgress(100);
+
+        window.setTimeout(() => {
+          if (!cancelled) setPreloaderVisible(false);
+        }, reducedMotion ? 20 : 140);
+      } catch (err) {
+        if (!cancelled) {
+          setPreloaderError(err instanceof Error ? err.message : 'Initialization failed');
+        }
+      }
+    };
+
+    runStartup();
+    return () => {
+      cancelled = true;
+    };
+  }, [bootAttempt, doc, reducedMotion, syncAfterDocChange]);
 
   useEffect(() => {
     controllerRef.current?.updateToolContext(buildToolContext());
@@ -328,7 +533,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
         return;
       }
 
@@ -343,20 +551,20 @@ export function App() {
         setBrush((prev) => ({ ...prev, radius: Math.max(1, prev.radius - 1) }));
       } else if (e.key === ']') {
         setBrush((prev) => ({ ...prev, radius: Math.min(28, prev.radius + 1) }));
-      } else if (e.key.toLowerCase() === 'h') {
+      } else if (e.key.toLowerCase() === 'h' && navMode !== 'fpv') {
         setLeftOpen((prev) => {
           const next = !prev;
           setRightOpen(next);
           return next;
         });
-      } else if (e.key === ' ') {
+      } else if (e.key === ' ' && navMode !== 'fpv') {
         e.preventDefault();
         setInteractionMode((m) => (m === 'tool' ? 'orbit' : 'tool'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, navMode]);
 
   const handleToggleLeft = () => {
     setLeftOpen((prev) => {
@@ -374,11 +582,19 @@ export function App() {
       if (next && typeof window !== 'undefined' && window.innerWidth < 768) {
         setLeftOpen(false);
       }
+      if (!next) setRightFlyoutActive(false);
       return next;
     });
   };
 
-  const handleApplyPreset = (preset: TerrainPreset) => {
+  const handleOpenToolFlyout = (toolId: string) => {
+    const desc = TOOL_DESCRIPTORS[toolId];
+    setFocusedInspectorSection(desc?.inspectorSection ?? 'brush');
+    setRightFlyoutActive(true);
+    setRightOpen(true);
+  };
+
+  const executeLoadPreset = (preset: TerrainPreset) => {
     const dirty = doc.applyPreset(preset);
     controllerRef.current?.rebuildTiles(dirty);
     controllerRef.current?.rebuildVolumetricMesh();
@@ -386,7 +602,15 @@ export function App() {
     controllerRef.current?.rebuildPathOverlays();
     controllerRef.current?.syncEnvironment();
     syncAfterDocChange();
-    setStatusBanner(`Loaded ${preset} terrain preset`);
+    setStatusBanner(`Loaded ${preset} terrain sample`);
+  };
+
+  const handleRequestLoadPreset = (preset: TerrainPreset) => {
+    if (doc.undoStack.length > 0 || isDirtySave) {
+      setPendingPreset(preset);
+    } else {
+      executeLoadPreset(preset);
+    }
   };
 
   const handleRunErosion = () => {
@@ -426,6 +650,15 @@ export function App() {
     syncAfterDocChange();
   };
 
+  const handleCreateNewCave = (opts: NewCaveOptions) => {
+    doc.createNewCaveSetup(opts);
+    controllerRef.current?.rebuildVolumetricMesh();
+    syncAfterDocChange();
+    setNewCaveOpen(false);
+    setWorkspace('volumetric');
+    setStatusBanner(`Created new cave setup: ${opts.name}`);
+  };
+
   const handleBakePaths = () => {
     const dirty = doc.bakePathsToTerrain();
     if (dirty.length > 0) {
@@ -433,14 +666,35 @@ export function App() {
       controllerRef.current?.rebuildPathOverlays();
       controllerRef.current?.rebuildScatterInstances();
       syncAfterDocChange();
-      setStatusBanner('Baked spline paths into heightfield & material weights');
+      setStatusBanner('Baked surface paths into terrain heightfield & material weights');
     }
   };
 
-  const handleUpdatePath = (
-    id: string,
-    patch: Partial<Pick<SplinePath, 'width' | 'shoulderWidth' | 'depthOffset'>>
-  ) => {
+  const handleGeneratePathMesh = (id: string) => {
+    if (controllerRef.current?.generateStandalonePathMesh(id)) {
+      setStatusBanner('Generated standalone path mesh (exportable in GLB)');
+    }
+  };
+
+  const handleGenerateTunnelSdf = (id?: string) => {
+    const rep = doc.generateCaveTunnelSdf(id);
+    if (rep.modifiedVoxels > 0) {
+      controllerRef.current?.rebuildVolumetricMesh();
+      syncAfterDocChange();
+      if (rep.selfIntersectionCount > 0) {
+        setTunnelWarning(
+          `Warning: ${rep.selfIntersectionCount} overlapping tunnel bend segment(s) detected; SDF carved using unioned clearance.`
+        );
+      } else {
+        setTunnelWarning(null);
+      }
+      setStatusBanner(
+        `Carved SDF cave tunnel (${rep.modifiedVoxels.toLocaleString()} voxels across ${rep.touchedChunkKeys.length} chunks)`
+      );
+    }
+  };
+
+  const handleUpdatePath = (id: string, patch: Partial<Omit<SplinePath, 'id'>>) => {
     if (doc.updateSplinePath(id, patch, true)) {
       controllerRef.current?.rebuildPathOverlays();
       syncAfterDocChange();
@@ -491,33 +745,161 @@ export function App() {
   };
 
   const handleChangeMixerLayer = (id: string, patch: Partial<TextureMixerLayer>) => {
-    setMixerLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
-    doc.isDirtySave = true;
+    const next = mixerLayers.map((l) => (l.id === id ? { ...l, ...patch } : l));
+    doc.commitMixerLayersChange('Edit Texture Mixer Layer', next);
+    setMixerLayers(next);
     setIsDirtySave(true);
   };
 
   const handleMoveMixerLayer = (id: string, dir: -1 | 1) => {
-    setMixerLayers((prev) => {
-      const idx = prev.findIndex((l) => l.id === id);
-      const nextIdx = idx + dir;
-      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
-      const copy = [...prev];
-      const [removed] = copy.splice(idx, 1);
-      copy.splice(nextIdx, 0, removed);
-      return copy;
-    });
-    doc.isDirtySave = true;
+    const idx = mixerLayers.findIndex((l) => l.id === id);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= mixerLayers.length) return;
+    const copy = structuredClone(mixerLayers);
+    const [removed] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, removed);
+    doc.commitMixerLayersChange('Reorder Texture Mixer Layers', copy);
+    setMixerLayers(copy);
     setIsDirtySave(true);
   };
 
   const handleRandomizeMixerSeed = (id: string) => {
-    setMixerLayers((prev) =>
-      prev.map((l) =>
-        l.id === id && !l.seedLocked ? { ...l, seed: Math.floor(Math.random() * 99999) + 1 } : l
-      )
+    const next = mixerLayers.map((l) =>
+      l.id === id && !l.seedLocked ? { ...l, seed: Math.floor(Math.random() * 99999) + 1 } : l
     );
-    doc.isDirtySave = true;
+    doc.commitMixerLayersChange('Randomise Texture Mixer Seed', next);
+    setMixerLayers(next);
     setIsDirtySave(true);
+  };
+
+  const handleAddMixerLayer = () => {
+    const newLayer: TextureMixerLayer = {
+      id: `mix-${Date.now()}`,
+      name: `Custom Layer ${mixerLayers.length + 1}`,
+      enabled: true,
+      solo: false,
+      locked: false,
+      materialId: 'alpine-rock',
+      worldScale: 0.08,
+      triplanarSharpness: 4.0,
+      opacity: 0.85,
+      maskSource: 'weight-channel',
+      weightChannel: (mixerLayers.length % 4) as MaterialChannel,
+      blendMode: 'normal',
+      heightInfluence: 0.4,
+      randomAmount: 0.25,
+      offsetX: 0,
+      offsetY: 0,
+      rotationDeg: 0,
+      scaleVar: 0.15,
+      colorVar: 0.1,
+      seed: Math.floor(Math.random() * 9000) + 100,
+      seedLocked: false,
+    };
+    const next = [...mixerLayers, newLayer];
+    doc.commitMixerLayersChange('Add Texture Mixer Layer', next);
+    setMixerLayers(next);
+    setIsDirtySave(true);
+  };
+
+  const handleDuplicateMixerLayer = (id: string) => {
+    const src = mixerLayers.find((l) => l.id === id);
+    if (!src) return;
+    const dup: TextureMixerLayer = {
+      ...structuredClone(src),
+      id: `mix-${Date.now()}`,
+      name: `${src.name} Copy`,
+      locked: false,
+    };
+    const next = [...mixerLayers, dup];
+    doc.commitMixerLayersChange('Duplicate Texture Mixer Layer', next);
+    setMixerLayers(next);
+    setIsDirtySave(true);
+  };
+
+  const handleDeleteMixerLayer = (id: string) => {
+    const target = mixerLayers.find((l) => l.id === id);
+    if (!target || target.locked || mixerLayers.length <= 1) return;
+    const next = mixerLayers.filter((l) => l.id !== id);
+    doc.commitMixerLayersChange(`Delete Layer (${target.name})`, next);
+    setMixerLayers(next);
+    setIsDirtySave(true);
+  };
+
+  const sampleTerrainForBake = useCallback(
+    (u: number, v: number) => {
+      const wx = (u - 0.5) * WORLD_SIZE;
+      const wz = (v - 0.5) * WORLD_SIZE;
+      const wy = doc.sampleHeightBilinear(wx, wz);
+      const gx = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(doc.worldToGridX(wx))));
+      const gz = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(doc.worldToGridZ(wz))));
+      const slopeNorm = Math.min(1, doc.sampleSlope(gx, gz) / 1.5);
+      const b = (gz * GRID_SIZE + gx) * 4;
+      const weights: [number, number, number, number] = [
+        doc.weights[b],
+        doc.weights[b + 1],
+        doc.weights[b + 2],
+        doc.weights[b + 3],
+      ];
+      return { wx, wy, wz, slopeNorm, weights };
+    },
+    [doc]
+  );
+
+  const handleBakeCompositeMixer = async () => {
+    try {
+      const res = bakeCompositeMixerMaps(mixerLayers, sampleTerrainForBake, 256);
+      const slug = doc.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'terrain';
+      const albedoBlob = await rgbaToPngBlob(res.albedoRgba, res.resolution);
+      const normalBlob = await rgbaToPngBlob(res.normalRgba, res.resolution);
+      triggerDownload(albedoBlob, `${slug}-composite-albedo-${res.resolution}.png`);
+      triggerDownload(normalBlob, `${slug}-composite-normal-${res.resolution}.png`);
+      triggerDownload(
+        new Blob([JSON.stringify(res.metadata, null, 2)], { type: 'application/json' }),
+        `${slug}-composite-meta.json`
+      );
+      setExportStatus(
+        `Baked ${res.resolution}×${res.resolution} Composite Albedo & Normal PNGs (editable stack preserved).`
+      );
+      setStatusBanner('Baked composite material maps (non-destructive)');
+    } catch (err) {
+      setStatusBanner(`Composite bake failed: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  };
+
+  const handleFlattenMixerStack = () => {
+    const base = structuredClone(mixerLayers[0]);
+    if (!base) return;
+    base.name = 'Flattened Composite Base';
+    base.enabled = true;
+    base.solo = false;
+    base.locked = false;
+    const next = [base];
+    doc.commitMixerLayersChange('Flatten Texture Mixer Stack', next);
+    setMixerLayers(next);
+    setStatusBanner('Flattened Texture Mixer stack (Ctrl+Z to undo)');
+  };
+
+  const handleOpenPixelSelection = (source: 'terrain' | 'cave') => {
+    if (source === 'terrain') {
+      const res = bakeCompositeMixerMaps(mixerLayers, sampleTerrainForBake, 128);
+      setPixelSelectionSource({
+        title: `${doc.projectName} · Terrain Composite Albedo`,
+        slug: `${doc.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'terrain'}-albedo`,
+        width: res.resolution,
+        height: res.resolution,
+        rgba: res.albedoRgba,
+      });
+    } else {
+      const derived = deriveCaveExportMaps(doc.caveData, doc.sdf, SDF_DIMS);
+      setPixelSelectionSource({
+        title: `${doc.caveData.name} · Merged Cave Albedo`,
+        slug: `${doc.caveData.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'cave'}-albedo`,
+        width: derived.size,
+        height: derived.size,
+        rgba: derived.albedoRgba,
+      });
+    }
   };
 
   const handleBakeHeightDisplacement = async () => {
@@ -559,7 +941,7 @@ export function App() {
           enabled: true,
         });
       }
-      setStatusBanner(`Assigned ${item.name} PBR pack to Texture Mixer`);
+      setStatusBanner(`Assigned ${item.name} PBR pack to Texture Mixer layer`);
     } else if (item.category === 'height-maps') {
       setHeightDisplacement((prev) => ({
         ...prev,
@@ -570,6 +952,38 @@ export function App() {
       }));
       setStatusBanner(`Loaded height relief preview: ${item.name}`);
     }
+  };
+
+  const handleAddGalleryAssetAsNewLayer = (item: AssetManifestItem) => {
+    if (item.category !== 'textures') return;
+    const materialSlug = item.id.replace(/^textures\//, '');
+    const newLayer: TextureMixerLayer = {
+      id: `mix-${Date.now()}`,
+      name: item.name.replace(/\b\w/g, (c) => c.toUpperCase()),
+      enabled: true,
+      solo: false,
+      locked: false,
+      materialId: materialSlug,
+      worldScale: 0.08,
+      triplanarSharpness: 4.0,
+      opacity: 0.9,
+      maskSource: 'weight-channel',
+      weightChannel: materialChannel,
+      blendMode: 'normal',
+      heightInfluence: 0.4,
+      randomAmount: 0.25,
+      offsetX: 0,
+      offsetY: 0,
+      rotationDeg: 0,
+      scaleVar: 0.15,
+      colorVar: 0.1,
+      seed: Math.floor(Math.random() * 9000) + 100,
+      seedLocked: false,
+    };
+    const next = [...mixerLayers, newLayer];
+    doc.commitMixerLayersChange(`Add ${newLayer.name} Layer`, next);
+    setMixerLayers(next);
+    setStatusBanner(`Added ${item.name} as a new Texture Mixer layer`);
   };
 
   const handleExportGlb = async (binary: boolean) => {
@@ -587,7 +1001,9 @@ export function App() {
   const handleExportHeightmap = () => {
     try {
       const { minY, maxY } = exportHeightmapPng(doc);
-      setExportStatus(`Exported ${GRID_SIZE}×${GRID_SIZE} 16-bit PNG (${minY.toFixed(1)}m..${maxY.toFixed(1)}m) + metadata.`);
+      setExportStatus(
+        `Exported ${GRID_SIZE}×${GRID_SIZE} 16-bit PNG (${minY.toFixed(1)}m..${maxY.toFixed(1)}m) + metadata.`
+      );
     } catch (err) {
       setExportStatus(`Heightmap export failed: ${err instanceof Error ? err.message : 'Error'}`);
     }
@@ -631,9 +1047,24 @@ export function App() {
 
   const undoLabel = doc.undoStack[doc.undoStack.length - 1]?.label;
   const redoLabel = doc.redoStack[doc.redoStack.length - 1]?.label;
+  const pendingPresetLabel =
+    SAMPLE_PROJECTS.find((s) => s.id === pendingPreset)?.label ?? (pendingPreset ?? '');
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col bg-[#111315] text-[#e6e8eb] overflow-hidden">
+      <StartupPreloader
+        visible={preloaderVisible}
+        phases={preloaderPhases}
+        progressPct={preloaderProgress}
+        reducedMotion={reducedMotion}
+        errorMessage={preloaderError}
+        onRetry={() => setBootAttempt((n) => n + 1)}
+        onContinueSafe={() => {
+          setPreferences({ ...DEFAULT_PREFERENCES });
+          setPreloaderVisible(false);
+        }}
+      />
+
       <input
         ref={projectInputRef}
         type="file"
@@ -674,10 +1105,11 @@ export function App() {
           setLastSavedLabel('Saved .earth.json');
         }}
         onOpenProjectClick={() => projectInputRef.current?.click()}
+        onOpenSettings={() => setSettingsOpen(true)}
         onToggleDiagnostics={() => setDiagnosticsOpen((o) => !o)}
       />
 
-      {/* Horizontal Contextual Tool Shelf immediately below TopBar */}
+      {/* Horizontal Contextual Tool Shelf (65% compact visual scale inside >=44px hit areas) */}
       <LeftToolShelf
         workspace={workspace}
         terrainTool={terrainTool}
@@ -693,36 +1125,38 @@ export function App() {
         onSelectScatterTool={setScatterTool}
         onApplyAutoBiome={handleApplyAutoBiome}
         onFillMaterial={handleFillMaterial}
+        onOpenNewCave={() => setNewCaveOpen(true)}
+        onOpenToolFlyout={handleOpenToolFlyout}
         onShowToolHelp={(descriptor, mode) => setHelpState({ descriptor, mode })}
         onHideHoverHelp={() =>
           setHelpState((prev) => (prev.mode === 'hover' ? { descriptor: null, mode: null } : prev))
         }
       />
 
-      {/* Non-overlapping Docked Viewport Control Strip (DBG-0002 structural fix) */}
+      {/* Non-overlapping Docked Viewport Control Strip */}
       <div
         aria-label="Viewport Controls Bar"
         className="bg-[#13161a] border-b border-[#242a32] px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-25"
       >
-        {/* Left Zone: Scene panel trigger + Tool/Orbit switch */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleToggleLeft}
             title="Toggle Scene & Presets Panel (H)"
             aria-label="Toggle Left Scene Panel"
-            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
+            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded-[var(--radius-btn)] bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
           >
             {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
           </button>
 
-          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5">
+          {/* Sculpt Tool vs Hand Orbit switch */}
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5">
             <button
               type="button"
               onClick={() => setInteractionMode('tool')}
               title="Active Tool Mode (Space)"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded text-xs cursor-pointer ${
-                interactionMode === 'tool'
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+                interactionMode === 'tool' && !touchOverrideActive
                   ? 'bg-[#222b36] text-[#38bdf8] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
               }`}
@@ -734,21 +1168,51 @@ export function App() {
               type="button"
               onClick={() => setInteractionMode('orbit')}
               title="Orbit Navigation Mode (Space)"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded text-xs cursor-pointer ${
-                interactionMode === 'orbit'
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+                interactionMode === 'orbit' || touchOverrideActive
                   ? 'bg-[#222b36] text-[#f59e0b] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
               }`}
             >
               <Hand className="w-3.5 h-3.5" />
-              <span>Orbit</span>
+              <span>{touchOverrideActive ? 'Touch Nav' : 'Orbit'}</span>
+            </button>
+          </div>
+
+          {/* Camera Navigation Mode: Orbit vs FPV Walk (DBG-0003) */}
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5">
+            <button
+              type="button"
+              onClick={() => controllerRef.current?.setNavigationCameraMode('orbit')}
+              title="Free 3D Orbit Camera"
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+                navMode === 'orbit'
+                  ? 'bg-[#222b36] text-[#38bdf8] font-medium'
+                  : 'text-[#9aa3af] hover:text-white'
+              }`}
+            >
+              <Orbit className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cam</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => controllerRef.current?.setNavigationCameraMode('fpv')}
+              title="First-Person Walk Navigation"
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+                navMode === 'fpv'
+                  ? 'bg-[#1c2b28] text-[#34d399] font-medium'
+                  : 'text-[#9aa3af] hover:text-white'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              <span>FPV</span>
             </button>
           </div>
         </div>
 
-        {/* Center Zone: Overlay Modes + Camera Presets (including Iso) + Gallery shortcut */}
+        {/* Center Zone: Overlay Modes + Camera Presets */}
         <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
-          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5 text-xs shrink-0">
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 text-xs shrink-0">
             {(
               [
                 { id: 'lit', label: 'Lit PBR' },
@@ -762,7 +1226,7 @@ export function App() {
                 key={ov.id}
                 type="button"
                 onClick={() => setOverlay(ov.id)}
-                className={`min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded whitespace-nowrap cursor-pointer ${
+                className={`min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded-[var(--radius-btn)] whitespace-nowrap cursor-pointer ${
                   overlay === ov.id
                     ? 'bg-[#222b36] text-[#38bdf8] font-medium'
                     : 'text-[#9aa3af] hover:text-white'
@@ -773,7 +1237,7 @@ export function App() {
             ))}
           </div>
 
-          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded p-0.5 text-xs shrink-0">
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 text-xs shrink-0">
             <Camera className="w-3.5 h-3.5 text-[#7e8794] mx-1.5 shrink-0 hidden sm:block" />
             {(
               [
@@ -787,7 +1251,7 @@ export function App() {
                 key={cam.id}
                 type="button"
                 onClick={() => controllerRef.current?.animateCameraPreset(cam.id)}
-                className="min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded text-[#9aa3af] hover:text-white hover:bg-[#232830] whitespace-nowrap cursor-pointer"
+                className="min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded-[var(--radius-btn)] text-[#9aa3af] hover:text-white hover:bg-[#232830] whitespace-nowrap cursor-pointer"
               >
                 {cam.label}
               </button>
@@ -797,7 +1261,7 @@ export function App() {
               onClick={() => setShowChunkBounds((v) => !v)}
               title="Toggle 4×4 Chunk Boundaries"
               aria-label="Toggle 4x4 Chunk Boundaries"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] min-w-[34px] grid place-items-center rounded cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] min-w-[34px] grid place-items-center rounded-[var(--radius-btn)] cursor-pointer ${
                 showChunkBounds ? 'text-[#38bdf8] bg-[#222b36]' : 'text-[#9aa3af] hover:text-white'
               }`}
             >
@@ -806,17 +1270,21 @@ export function App() {
           </div>
         </div>
 
-        {/* Right Zone: Asset Library trigger + Inspector trigger */}
+        {/* Right Zone */}
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
           <button
             type="button"
             onClick={() => {
-              setGalleryTarget(workspace === 'materials' ? { mixerLayerId: mixerLayers[materialChannel]?.id ?? 'mix-grass' } : 'mask');
+              setGalleryTarget(
+                workspace === 'materials'
+                  ? { mixerLayerId: mixerLayers[materialChannel]?.id ?? 'mix-grass' }
+                  : 'mask'
+              );
               setGalleryCategory(workspace === 'materials' ? 'textures' : 'brush-masks');
               setGalleryOpen(true);
             }}
             title="Open Shared Asset Gallery"
-            className="min-h-[38px] max-[640px]:min-h-[44px] flex items-center gap-1.5 px-2.5 rounded bg-[#181c21] border border-[#2a313a] text-xs text-[#c7cdd6] hover:text-white cursor-pointer"
+            className="min-h-[38px] max-[640px]:min-h-[44px] flex items-center gap-1.5 px-2.5 rounded-[var(--radius-btn)] bg-[#181c21] border border-[#2a313a] text-xs text-[#c7cdd6] hover:text-white cursor-pointer"
           >
             <Images className="w-3.5 h-3.5 text-[#79d6f0]" />
             <span className="hidden sm:inline">Assets</span>
@@ -827,7 +1295,7 @@ export function App() {
             onClick={handleToggleRight}
             title="Toggle Inspector Panel (H)"
             aria-label="Toggle Right Inspector"
-            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
+            className="min-w-[40px] min-h-[38px] max-[640px]:min-w-[44px] max-[640px]:min-h-[44px] grid place-items-center rounded-[var(--radius-btn)] bg-[#181c21] border border-[#2a313a] text-[#c7cdd6] hover:text-white cursor-pointer"
           >
             {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
           </button>
@@ -843,7 +1311,19 @@ export function App() {
             onSelectMaterialChannel={setMaterialChannel}
             scatterKind={scatterKind}
             onSelectScatterKind={setScatterKind}
-            onApplyPreset={handleApplyPreset}
+            brush={brush}
+            onApplyBrushPreset={(preset: BrushPresetOption) => {
+              setBrush((prev) => ({
+                ...prev,
+                radius: preset.radius,
+                strength: preset.strength,
+                falloff: preset.falloff,
+              }));
+              setStatusBanner(`Applied brush preset: ${preset.label}`);
+            }}
+            onRequestLoadPreset={handleRequestLoadPreset}
+            activeCaveName={caveData.name}
+            onOpenNewCave={() => setNewCaveOpen(true)}
             onCloseMobile={() => setLeftOpen(false)}
           />
         )}
@@ -852,9 +1332,19 @@ export function App() {
         <main className="flex-1 relative min-w-0 min-h-0 bg-[#141a21]">
           <div ref={viewportMountRef} className="w-full h-full" />
 
-          {/* Transient Bottom-Center Feedback Banner (clear of all buttons) */}
+          <FpvTouchControls
+            visible={navMode === 'fpv'}
+            inputMode={preferences.navigationInputMode}
+            pointerLocked={pointerLocked}
+            isTouchDevice={isTouchDevice}
+            onMoveStick={(dx, dz) => controllerRef.current?.applyFpvMoveStick(dx, dz)}
+            onLookDrag={(dx, dy) => controllerRef.current?.applyFpvLookDelta(dx, dy)}
+            onRequestPointerLock={() => controllerRef.current?.requestFpvPointerLock()}
+            onExitFpv={() => controllerRef.current?.setNavigationCameraMode('orbit')}
+          />
+
           {statusBanner && (
-            <div className="viewport-status-banner absolute left-1/2 -translate-x-1/2 bg-[#16191d]/95 border border-[#2d3642] px-3 py-1.5 rounded text-xs text-[#c7cdd6] z-15 flex items-center gap-2">
+            <div className="viewport-status-banner absolute left-1/2 -translate-x-1/2 npanel-surface border border-[#2d3642] px-3 py-1.5 rounded-[var(--radius-panel)] text-xs text-[#c7cdd6] z-15 flex items-center gap-2">
               <span className="truncate">{statusBanner}</span>
               <button
                 type="button"
@@ -872,6 +1362,7 @@ export function App() {
           <RightInspector
             workspace={workspace}
             terrainTool={terrainTool}
+            materialTool={materialTool}
             brush={brush}
             onChangeBrush={(patch) => setBrush((prev) => ({ ...prev, ...patch }))}
             onOpenGallery={(cat, target) => {
@@ -883,6 +1374,15 @@ export function App() {
             onChangeMixerLayer={handleChangeMixerLayer}
             onMoveMixerLayer={handleMoveMixerLayer}
             onRandomizeMixerSeed={handleRandomizeMixerSeed}
+            onAddMixerLayer={handleAddMixerLayer}
+            onDuplicateMixerLayer={handleDuplicateMixerLayer}
+            onDeleteMixerLayer={handleDeleteMixerLayer}
+            onBakeCompositeMixer={handleBakeCompositeMixer}
+            onFlattenMixerStack={handleFlattenMixerStack}
+            textureFillOptions={textureFillOptions}
+            onChangeTextureFillOptions={(patch) =>
+              setTextureFillOptions((prev) => ({ ...prev, ...patch }))
+            }
             heightDisplacement={heightDisplacement}
             onChangeHeightDisplacement={(patch) =>
               setHeightDisplacement((prev) => ({ ...prev, ...patch }))
@@ -894,15 +1394,50 @@ export function App() {
             onSeedArch={handleSeedArch}
             onClearVolumetric={handleClearVolumetric}
             volumetricTriangles={diagnostics.volumetricTriangles}
+            caveData={caveData}
+            onChangeCaveData={(label, next) => {
+              doc.commitCaveDataChange(label, next);
+              controllerRef.current?.syncCaveVisuals();
+              syncAfterDocChange();
+            }}
+            onOpenNewCaveModal={() => setNewCaveOpen(true)}
+            onOpenCaveExportModal={() => setCaveExportOpen(true)}
             paths={pathsList}
             selectedPathId={selectedPathId}
             onSelectPath={setSelectedPathId}
             onUpdatePath={handleUpdatePath}
+            onInsertPathPoint={(id, idx) => {
+              if (doc.insertSplinePoint(id, idx)) {
+                controllerRef.current?.rebuildPathOverlays();
+                syncAfterDocChange();
+              }
+            }}
+            onDeletePathPoint={(id, idx) => {
+              if (doc.deleteSplinePoint(id, idx)) {
+                controllerRef.current?.rebuildPathOverlays();
+                syncAfterDocChange();
+              }
+            }}
+            onReversePath={(id) => {
+              if (doc.reverseSplinePath(id)) {
+                controllerRef.current?.rebuildPathOverlays();
+                syncAfterDocChange();
+              }
+            }}
+            onSmoothPath={(id) => {
+              if (doc.smoothSplinePath(id)) {
+                controllerRef.current?.rebuildPathOverlays();
+                syncAfterDocChange();
+              }
+            }}
             onFinishPath={() => {
               controllerRef.current?.finishActivePath();
               setStatusBanner('Started new spline path');
             }}
             onBakePaths={handleBakePaths}
+            onGeneratePathMesh={handleGeneratePathMesh}
+            onGenerateTunnelSdf={handleGenerateTunnelSdf}
+            tunnelWarning={tunnelWarning}
             onDeletePath={handleDeletePath}
             scatterRules={scatterRules}
             onChangeScatterRules={(patch) => setScatterRules((prev) => ({ ...prev, ...patch }))}
@@ -911,6 +1446,8 @@ export function App() {
             scatterCount={diagnostics.scatterCount}
             environment={environment}
             onChangeEnvironment={handleChangeEnvironment}
+            animatedOcean={preferences.animatedOcean}
+            onOpenSettings={() => setSettingsOpen(true)}
             onExportGlb={handleExportGlb}
             onExportHeightmap={handleExportHeightmap}
             onImportHeightmapClick={() => heightmapInputRef.current?.click()}
@@ -918,19 +1455,29 @@ export function App() {
               exportProjectEarthFile(doc);
               setExportStatus('Downloaded .earth.json project file.');
             }}
+            onOpenPixelSelection={handleOpenPixelSelection}
             exportStatus={exportStatus}
-            onCloseMobile={() => setRightOpen(false)}
+            isFlyout={rightFlyoutActive}
+            isPinned={rightPinned}
+            onTogglePin={() => setRightPinned((p) => !p)}
+            focusedSection={focusedInspectorSection}
+            onCloseMobile={() => {
+              setRightOpen(false);
+              setRightFlyoutActive(false);
+            }}
           />
         )}
       </div>
 
-      {/* Bottom Telemetry & Coordinate Status Bar */}
-      <footer className="h-7 bg-[#14171b] border-t border-[#282e36] px-3 flex items-center justify-between text-[11px] text-[#8d96a3] tabular-nums shrink-0 z-20">
+      {/* Bottom Status & Coordinate Bar */}
+      <footer className="h-7 npanel-footersurface border-t border-[#282e36] px-3 flex items-center justify-between text-[11px] text-[#8d96a3] tabular-nums shrink-0 z-20">
         <div className="flex items-center gap-4 min-w-0 truncate">
           <span className="truncate">
             {hoverPoint
               ? `X: ${hoverPoint.x.toFixed(1)}m  Y: ${hoverPoint.y.toFixed(2)}m  Z: ${hoverPoint.z.toFixed(1)}m`
-              : 'Cursor outside terrain'}
+              : navMode === 'fpv'
+                ? 'Walk Navigation Active'
+                : 'Cursor outside terrain'}
           </span>
           {hoverSlopeDeg !== null && (
             <span className="hidden sm:inline shrink-0">Slope: {hoverSlopeDeg.toFixed(1)}°</span>
@@ -938,6 +1485,9 @@ export function App() {
         </div>
 
         <div className="flex items-center gap-4 shrink-0">
+          {touchOverrideActive && (
+            <span className="text-[#f59e0b]">2-Finger Hand Nav</span>
+          )}
           <span className="hidden md:inline">
             Tiles: {diagnostics.residentChunks} (128m × 128m)
           </span>
@@ -954,6 +1504,68 @@ export function App() {
         redoCount={doc.redoStack.length}
       />
 
+      <SettingsModal
+        open={settingsOpen}
+        preferences={preferences}
+        cachedDerivativeCount={diagnostics.cachedDerivativeTextures ?? 0}
+        maxDeviceTextureSize={diagnostics.maxTextureSize}
+        onChangePreferences={(patch) => setPreferences((prev) => ({ ...prev, ...patch }))}
+        onRebuildTextureCache={() => controllerRef.current?.recalculateTextureCache()}
+        onResetDefaults={() => setPreferences({ ...DEFAULT_PREFERENCES })}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <SampleConfirmModal
+        open={pendingPreset !== null}
+        preset={pendingPreset}
+        presetLabel={pendingPresetLabel}
+        onSaveAndLoad={() => {
+          exportProjectEarthFile(doc);
+          doc.isDirtySave = false;
+          setIsDirtySave(false);
+          const next = pendingPreset;
+          setPendingPreset(null);
+          if (next) executeLoadPreset(next);
+        }}
+        onDiscardAndLoad={() => {
+          const next = pendingPreset;
+          setPendingPreset(null);
+          if (next) executeLoadPreset(next);
+        }}
+        onCancel={() => setPendingPreset(null)}
+      />
+
+      <NewCaveModal
+        open={newCaveOpen}
+        onConfirm={handleCreateNewCave}
+        onCancel={() => setNewCaveOpen(false)}
+      />
+
+      <CaveExportModal
+        open={caveExportOpen}
+        caveData={caveData}
+        sdf={doc.sdf}
+        onChangeContribution={(patch) => {
+          const nextCave: CaveDocumentData = {
+            ...structuredClone(doc.caveData),
+            displacementDetail: {
+              ...doc.caveData.displacementDetail,
+              ...patch,
+            },
+          };
+          doc.commitCaveDataChange('Adjust Cave Map Contributions', nextCave);
+          controllerRef.current?.syncCaveVisuals();
+          setCaveData(nextCave);
+        }}
+        onClose={() => setCaveExportOpen(false)}
+      />
+
+      <TextureSelectionModal
+        open={pixelSelectionSource !== null}
+        source={pixelSelectionSource}
+        onClose={() => setPixelSelectionSource(null)}
+      />
+
       <AssetGalleryModal
         open={galleryOpen}
         initialCategory={galleryCategory}
@@ -965,6 +1577,7 @@ export function App() {
               : null
         }
         onSelectAsset={handleSelectGalleryAsset}
+        onAddAsNewLayer={handleAddGalleryAssetAsNewLayer}
         onClose={() => setGalleryOpen(false)}
       />
 

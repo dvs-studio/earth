@@ -60,8 +60,32 @@ export const DiagnosticsModal: React.FC<DiagnosticsModalProps> = ({
             <span className="text-[#8d96a3]">Max Anisotropy</span>
             <span className="text-right text-[#e6e8eb]">{diagnostics.maxAnisotropy}x</span>
 
-            <span className="text-[#8d96a3]">Last Frame Time</span>
-            <span className="text-right text-[#38bdf8]">{diagnostics.frameTimeMs} ms</span>
+            <span className="text-[#8d96a3]">Last / Avg Frame</span>
+            <span className="text-right text-[#38bdf8]">
+              {diagnostics.frameTimeMs} / {(diagnostics.avgFrameTimeMs ?? diagnostics.frameTimeMs).toFixed(1)} ms
+            </span>
+
+            <span className="text-[#8d96a3]">Draw Calls / Tris</span>
+            <span className="text-right text-[#e6e8eb]">
+              {(diagnostics.drawCalls ?? 0).toLocaleString()} / {(diagnostics.triangles ?? 0).toLocaleString()}
+            </span>
+
+            <span className="text-[#8d96a3]">Geometries / Textures</span>
+            <span className="text-right text-[#e6e8eb]">
+              {diagnostics.geometryCount ?? 0} / {diagnostics.textureCount ?? 0}
+            </span>
+
+            <span className="text-[#8d96a3]">Derivative Cache</span>
+            <span className="text-right text-[#e6e8eb]">
+              {diagnostics.cachedDerivativeTextures ?? 0} tex · {(diagnostics.estimatedTextureMemoryMB ?? 0).toFixed(2)} MB
+            </span>
+
+            {diagnostics.maxTextureSize ? (
+              <>
+                <span className="text-[#8d96a3]">GPU Max Texture Size</span>
+                <span className="text-right text-[#e6e8eb]">{diagnostics.maxTextureSize} px</span>
+              </>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-y-2 gap-x-4 bg-[#111315] p-3 rounded border border-[#242931]">
@@ -73,6 +97,11 @@ export const DiagnosticsModal: React.FC<DiagnosticsModalProps> = ({
             <span className="text-[#8d96a3]">Resident Tiles</span>
             <span className="text-right text-[#e6e8eb]">
               {diagnostics.residentChunks} (dirty: {diagnostics.dirtyChunks})
+            </span>
+
+            <span className="text-[#8d96a3]">SDF Chunks (16³)</span>
+            <span className="text-right text-[#e6e8eb]">
+              {diagnostics.sdfResidentChunks ?? 0} resident (dirty: {diagnostics.sdfDirtyChunks ?? 0})
             </span>
 
             <span className="text-[#8d96a3]">Heightfield Vertices</span>

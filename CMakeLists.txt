@@ -12,6 +12,7 @@ add_library(landscaper_core STATIC
   native/core/TerrainDocument.cpp
   native/core/TextureMixer.cpp
   native/volume/SurfaceNets.cpp
+  native/volume/CaveAndTunnel.cpp
   native/assets/AssetManifest.cpp
 )
 target_include_directories(landscaper_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/native)

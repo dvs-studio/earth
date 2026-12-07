@@ -1,58 +1,96 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Box,
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   Droplets,
   Eye,
+  EyeOff,
   FileJson,
   ImageDown,
   ImageUp,
   Layers,
   Lock,
   Mountain,
+  PaintBucket,
+  Pin,
+  PinOff,
   Play,
   Plus,
   Route,
+  Scissors,
+  Settings,
   Shuffle,
   Sliders,
   Sparkles,
   Stamp,
   Trash2,
   Unlock,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
   BrushSettings,
+  CaveDocumentData,
+  CaveSurfaceAssignment,
+  CaveSurfaceClass,
   EnvironmentSettings,
   ErosionSettings,
   FalloffCurve,
   HeightDisplacementSettings,
+  MaterialTool,
   MixerBlendMode,
   MixerMaskSource,
+  PathKind,
   QualityTier,
   ScatterRuleSettings,
   SplinePath,
   TerrainTool,
+  TextureFillOptions,
   TextureMixerLayer,
+  TunnelProfileShape,
   WorkspaceMode,
 } from '../engine/types';
 import { AssetCategory } from './AssetGalleryModal';
 
+const CAVE_MATERIALS = [
+  'cobble',
+  'mud-soil',
+  'alpine-rock',
+  'basalt',
+  'sandstone',
+  'moss-lichen',
+  'granite',
+] as const;
+
 interface RightInspectorProps {
   workspace: WorkspaceMode;
   terrainTool: TerrainTool;
+  materialTool: MaterialTool;
   brush: BrushSettings;
   onChangeBrush: (patch: Partial<BrushSettings>) => void;
-  onOpenGallery: (category: AssetCategory, target: 'mask' | 'tile' | 'height' | { mixerLayerId: string }) => void;
+  onOpenGallery: (
+    category: AssetCategory,
+    target: 'mask' | 'tile' | 'height' | { mixerLayerId: string }
+  ) => void;
   mixerLayers: TextureMixerLayer[];
   onChangeMixerLayer: (id: string, patch: Partial<TextureMixerLayer>) => void;
   onMoveMixerLayer: (id: string, dir: -1 | 1) => void;
   onRandomizeMixerSeed: (id: string) => void;
+  onAddMixerLayer: () => void;
+  onDuplicateMixerLayer: (id: string) => void;
+  onDeleteMixerLayer: (id: string) => void;
+  onBakeCompositeMixer: () => void;
+  onFlattenMixerStack: () => void;
+  textureFillOptions: TextureFillOptions;
+  onChangeTextureFillOptions: (patch: Partial<TextureFillOptions>) => void;
   heightDisplacement: HeightDisplacementSettings;
   onChangeHeightDisplacement: (patch: Partial<HeightDisplacementSettings>) => void;
   onBakeHeightDisplacement: () => void;
@@ -62,12 +100,23 @@ interface RightInspectorProps {
   onSeedArch: () => void;
   onClearVolumetric: () => void;
   volumetricTriangles: number;
+  caveData: CaveDocumentData;
+  onChangeCaveData: (label: string, next: CaveDocumentData) => void;
+  onOpenNewCaveModal: () => void;
+  onOpenCaveExportModal: () => void;
   paths: SplinePath[];
   selectedPathId: string | null;
   onSelectPath: (id: string) => void;
-  onUpdatePath: (id: string, patch: Partial<Pick<SplinePath, 'width' | 'shoulderWidth' | 'depthOffset'>>) => void;
+  onUpdatePath: (id: string, patch: Partial<Omit<SplinePath, 'id'>>) => void;
+  onInsertPathPoint: (id: string, afterIdx: number) => void;
+  onDeletePathPoint: (id: string, idx: number) => void;
+  onReversePath: (id: string) => void;
+  onSmoothPath: (id: string) => void;
   onFinishPath: () => void;
   onBakePaths: () => void;
+  onGeneratePathMesh: (id: string) => void;
+  onGenerateTunnelSdf: (id?: string) => void;
+  tunnelWarning: string | null;
   onDeletePath: (id: string) => void;
   scatterRules: ScatterRuleSettings;
   onChangeScatterRules: (patch: Partial<ScatterRuleSettings>) => void;
@@ -76,11 +125,18 @@ interface RightInspectorProps {
   scatterCount: number;
   environment: EnvironmentSettings;
   onChangeEnvironment: (patch: Partial<EnvironmentSettings>) => void;
+  animatedOcean: boolean;
+  onOpenSettings: () => void;
   onExportGlb: (binary: boolean) => void;
   onExportHeightmap: () => void;
   onImportHeightmapClick: () => void;
   onExportProject: () => void;
+  onOpenPixelSelection: (source: 'terrain' | 'cave') => void;
   exportStatus: string | null;
+  isFlyout?: boolean;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  focusedSection?: string | null;
   onCloseMobile?: () => void;
 }
 
@@ -116,6 +172,7 @@ const SliderField: React.FC<{
 export const RightInspector: React.FC<RightInspectorProps> = ({
   workspace,
   terrainTool,
+  materialTool,
   brush,
   onChangeBrush,
   onOpenGallery,
@@ -123,6 +180,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onChangeMixerLayer,
   onMoveMixerLayer,
   onRandomizeMixerSeed,
+  onAddMixerLayer,
+  onDuplicateMixerLayer,
+  onDeleteMixerLayer,
+  onBakeCompositeMixer,
+  onFlattenMixerStack,
+  textureFillOptions,
+  onChangeTextureFillOptions,
   heightDisplacement,
   onChangeHeightDisplacement,
   onBakeHeightDisplacement,
@@ -132,12 +196,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onSeedArch,
   onClearVolumetric,
   volumetricTriangles,
+  caveData,
+  onChangeCaveData,
+  onOpenNewCaveModal,
+  onOpenCaveExportModal,
   paths,
   selectedPathId,
   onSelectPath,
   onUpdatePath,
+  onInsertPathPoint,
+  onDeletePathPoint,
+  onReversePath,
+  onSmoothPath,
   onFinishPath,
   onBakePaths,
+  onGeneratePathMesh,
+  onGenerateTunnelSdf,
+  tunnelWarning,
   onDeletePath,
   scatterRules,
   onChangeScatterRules,
@@ -146,15 +221,33 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   scatterCount,
   environment,
   onChangeEnvironment,
+  animatedOcean,
+  onOpenSettings,
   onExportGlb,
   onExportHeightmap,
   onImportHeightmapClick,
   onExportProject,
+  onOpenPixelSelection,
   exportStatus,
+  isFlyout = false,
+  isPinned = true,
+  onTogglePin,
+  focusedSection,
   onCloseMobile,
 }) => {
+  const asideRef = useRef<HTMLElement | null>(null);
   const [constraintsOpen, setConstraintsOpen] = useState(false);
   const [advancedLayerId, setAdvancedLayerId] = useState<string | null>(null);
+  const [confirmFlatten, setConfirmFlatten] = useState(false);
+  const [pointsExpanded, setPointsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!focusedSection || !asideRef.current) return;
+    const target = asideRef.current.querySelector(`#inspector-section-${focusedSection}`);
+    if (target instanceof HTMLElement) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [focusedSection, workspace]);
 
   const showBrush =
     workspace === 'terrain' ||
@@ -164,30 +257,88 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   const selectedPath = paths.find((p) => p.id === selectedPathId) ?? paths[paths.length - 1] ?? null;
 
+  const updateSurfaceAssignment = (
+    surfaceClass: CaveSurfaceClass,
+    patch: Partial<CaveSurfaceAssignment>
+  ) => {
+    const nextAssignments = caveData.surfaceAssignments.map((a) =>
+      a.surfaceClass === surfaceClass ? { ...a, ...patch } : a
+    );
+    onChangeCaveData(`Edit Cave Material (${surfaceClass})`, {
+      ...caveData,
+      surfaceAssignments: nextAssignments,
+    });
+  };
+
+  const addCaveColourLayer = () => {
+    const size = caveData.textureSize;
+    const blank = new Uint8Array(size * size * 4);
+    let b64 = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < blank.length; i += chunk) {
+      b64 += String.fromCharCode(...blank.subarray(i, i + chunk));
+    }
+    const newLayer = {
+      id: `cave-col-${Date.now()}`,
+      name: `Tint Layer ${caveData.colourLayers.length + 1}`,
+      visible: true,
+      opacity: 1,
+      blendMode: 'normal' as const,
+      rgbaBase64: btoa(b64),
+    };
+    onChangeCaveData('Add Cave Colour Layer', {
+      ...caveData,
+      colourLayers: [...caveData.colourLayers, newLayer],
+      activeColourLayerId: newLayer.id,
+    });
+  };
+
   return (
     <aside
+      ref={asideRef}
       aria-label="Contextual Inspector Panel"
-      className="landscaper-inspector w-72 max-w-[88vw] bg-[#16191d] border-l border-[#282e36] overflow-y-auto shrink-0 z-30 p-3 space-y-5 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:right-0 max-[899px]:shadow-2xl"
+      className={`landscaper-inspector w-76 max-w-[90vw] npanel-surface border-l border-[#282e36] overflow-y-auto shrink-0 z-30 p-3 space-y-5 max-[899px]:absolute max-[899px]:inset-y-0 max-[899px]:right-0 max-[899px]:shadow-2xl ${
+        isFlyout && !isPinned ? 'shadow-2xl' : ''
+      }`}
     >
-      <div className="flex items-center justify-between min-[900px]:hidden pb-2 border-b border-[#282e36]">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa3af]">
-          {workspace} Inspector
-        </span>
-        {onCloseMobile && (
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Close Inspector Panel"
-            className="min-w-[40px] min-h-[40px] grid place-items-center rounded text-[#9aa3af] hover:text-white hover:bg-[#232830] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+      {/* Inspector Header (Mobile Close + Flyout Pin Controls) */}
+      <div className="flex items-center justify-between pb-2 border-b border-[#282e36]">
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#c7cdd6] truncate">
+            {workspace} {isFlyout && !isPinned ? '· Flyout' : 'Inspector'}
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={onTogglePin}
+              title={isPinned ? 'Unpin Panel (Flyout mode)' : 'Pin Inspector Panel Open'}
+              className={`min-w-[34px] min-h-[34px] grid place-items-center rounded-[var(--radius-btn)] border cursor-pointer ${
+                isPinned
+                  ? 'bg-[#1c2631] text-[#38bdf8] border-[#2e4960]'
+                  : 'bg-[#1a1f26] text-[#9aa3af] border-[#2b333d] hover:text-white'
+              }`}
+            >
+              {isPinned ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close Inspector Panel"
+              className="min-w-[34px] min-h-[34px] grid place-items-center rounded-[var(--radius-btn)] text-[#9aa3af] hover:text-white hover:bg-[#232830] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Shared Brush Inspector */}
       {showBrush && (
-        <section className="space-y-3">
+        <section id="inspector-section-brush" className="space-y-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
             Brush Settings
           </div>
@@ -220,7 +371,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     key={curve}
                     type="button"
                     onClick={() => onChangeBrush({ falloff: curve })}
-                    className={`min-h-[34px] rounded text-[11px] capitalize border cursor-pointer ${
+                    className={`min-h-[34px] rounded-[var(--radius-btn)] text-[11px] capitalize border cursor-pointer ${
                       brush.falloff === curve
                         ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
                         : 'bg-[#111315] text-[#9aa3af] border-[#282e36] hover:text-white'
@@ -283,7 +434,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   type="number"
                   value={brush.noiseSeed}
                   onChange={(e) => onChangeBrush({ noiseSeed: parseInt(e.target.value, 10) || 1 })}
-                  className="w-20 bg-[#111315] border border-[#282e36] rounded px-2 py-1 text-right text-xs text-white tabular-nums"
+                  className="w-20 bg-[#111315] border border-[#282e36] rounded-[var(--radius-input)] px-2 py-1 text-right text-xs text-white tabular-nums"
                 />
               </div>
             </div>
@@ -311,8 +462,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </label>
             </div>
 
-            <div className="flex items-center gap-2 bg-[#111315] border border-[#242931] rounded p-2">
-              <div className="w-10 h-10 rounded bg-[#0c0f13] border border-[#28303a] overflow-hidden shrink-0 grid place-items-center">
+            <div className="flex items-center gap-2 npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2">
+              <div className="w-10 h-10 rounded-[var(--radius-btn)] bg-[#0c0f13] border border-[#28303a] overflow-hidden shrink-0 grid place-items-center">
                 {brush.mask.assetUrl ? (
                   <img
                     src={brush.mask.assetUrl}
@@ -339,7 +490,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     brush.mask.mode === 'tile' ? 'tile' : 'mask'
                   )
                 }
-                className="min-h-[36px] px-2.5 rounded bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-[11px] font-medium cursor-pointer shrink-0"
+                className="min-h-[36px] px-2.5 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-[11px] font-medium cursor-pointer shrink-0"
               >
                 Gallery
               </button>
@@ -355,7 +506,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       mask: { ...brush.mask, mode: m },
                     })
                   }
-                  className={`min-h-[34px] rounded text-xs capitalize border cursor-pointer ${
+                  className={`min-h-[34px] rounded-[var(--radius-btn)] text-xs capitalize border cursor-pointer ${
                     brush.mask.mode === m
                       ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
                       : 'bg-[#111315] text-[#9aa3af] border-[#282e36] hover:text-white'
@@ -428,7 +579,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             >
               <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
                 {constraintsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                Slope & Elevation Filters
+                Slope &amp; Elevation Filters
               </span>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded ${
@@ -440,7 +591,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </button>
 
             {constraintsOpen && (
-              <div className="space-y-2.5 bg-[#111315] border border-[#242931] rounded p-2.5">
+              <div className="space-y-2.5 npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2.5">
                 <label className="flex items-center justify-between text-xs cursor-pointer">
                   <span className="text-[#c7cdd6]">Enable Filters</span>
                   <input
@@ -512,44 +663,151 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Layered Texture Mixer + Height Relief Preview & Bake */}
+      {/* Texture Fill Bucket & Layered Texture Mixer (Materials Workspace) */}
       {workspace === 'materials' && (
         <>
-          <section className="space-y-3 pt-4 border-t border-[#282e36]">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
-              <Layers className="w-3 h-3 text-[#34d399]" />
-              <span>Texture Mixer Stack</span>
+          <section id="inspector-section-texture-fill" className="space-y-2.5 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                <PaintBucket className="w-3 h-3 text-[#34d399]" />
+                <span>Texture Fill Bucket</span>
+              </div>
+              {materialTool === 'texture-fill' && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#18302b] text-[#34d399]">
+                  Active Tool
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 text-xs">
+              {(['contiguous', 'global'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onChangeTextureFillOptions({ mode: m })}
+                  className={`min-h-[32px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                    textureFillOptions.mode === m
+                      ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
+                      : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+
+            <SliderField
+              label="Tolerance"
+              value={textureFillOptions.tolerance}
+              min={0.05}
+              max={0.95}
+              step={0.05}
+              onChange={(tolerance) => onChangeTextureFillOptions({ tolerance })}
+            />
+
+            <SliderField
+              label="Fill Opacity"
+              value={textureFillOptions.opacity}
+              min={0.1}
+              max={1}
+              step={0.05}
+              onChange={(opacity) => onChangeTextureFillOptions({ opacity })}
+            />
+
+            <div className="grid grid-cols-2 gap-1 text-xs">
+              {(['replace', 'merge'] as const).map((bm) => (
+                <button
+                  key={bm}
+                  type="button"
+                  onClick={() => onChangeTextureFillOptions({ blendMode: bm })}
+                  className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                    textureFillOptions.blendMode === bm
+                      ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
+                      : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                  }`}
+                >
+                  {bm}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-[#c7cdd6]">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={textureFillOptions.respectConstraints}
+                  onChange={(e) =>
+                    onChangeTextureFillOptions({ respectConstraints: e.target.checked })
+                  }
+                  className="accent-[#38bdf8]"
+                />
+                <span>Use Filters</span>
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={textureFillOptions.respectMask}
+                  onChange={(e) =>
+                    onChangeTextureFillOptions({ respectMask: e.target.checked })
+                  }
+                  className="accent-[#38bdf8]"
+                />
+                <span>Use Mask</span>
+              </label>
+            </div>
+          </section>
+
+          <section id="inspector-section-mixer" className="space-y-3 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                <Layers className="w-3 h-3 text-[#34d399]" />
+                <span>Texture Mixer ({mixerLayers.length})</span>
+              </div>
+              <button
+                type="button"
+                onClick={onAddMixerLayer}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#243934] border border-[#2b4c42] text-[11px] text-[#34d399] cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Layer</span>
+              </button>
             </div>
 
             <div className="space-y-2">
               {mixerLayers.map((layer, index) => {
                 const isAdvOpen = advancedLayerId === layer.id;
                 const thumbUrl = `/assets/textures/${layer.materialId}/albedo.png`;
+                const isLocked = Boolean(layer.locked);
                 return (
                   <div
                     key={layer.id}
-                    className="bg-[#111315] border border-[#242931] rounded p-2.5 space-y-2"
+                    className="npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2.5 space-y-2"
                   >
                     <div className="flex items-center gap-2">
                       <img
                         src={thumbUrl}
                         alt={layer.name}
-                        className="w-8 h-8 rounded border border-[#2c343e] object-cover shrink-0 bg-[#0d1116]"
+                        className="w-8 h-8 rounded-[var(--radius-btn)] border border-[#2c343e] object-cover shrink-0 bg-[#0d1116]"
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-medium text-[#e6e8eb] truncate">
-                          {layer.name}
-                        </div>
+                        <input
+                          type="text"
+                          value={layer.name}
+                          disabled={isLocked}
+                          onChange={(e) => onChangeMixerLayer(layer.id, { name: e.target.value })}
+                          className="w-full bg-transparent border-b border-transparent focus:border-[#38bdf8] outline-none text-xs font-medium text-[#e6e8eb] truncate disabled:opacity-75"
+                        />
                         <div className="text-[10px] text-[#7e8794]">
                           Ch {layer.weightChannel + 1} · {layer.materialId}
                         </div>
                       </div>
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() =>
                           onOpenGallery('textures', { mixerLayerId: layer.id })
                         }
-                        className="px-2 py-1 rounded bg-[#1b222a] hover:bg-[#232c36] border border-[#303a46] text-[10px] text-[#79d6f0] cursor-pointer"
+                        className="px-2 py-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c36] disabled:opacity-40 border border-[#303a46] text-[10px] text-[#79d6f0] cursor-pointer"
                       >
                         Pick PBR
                       </button>
@@ -560,7 +818,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <button
                           type="button"
                           onClick={() => onChangeMixerLayer(layer.id, { enabled: !layer.enabled })}
-                          className={`px-2 py-0.5 rounded border cursor-pointer ${
+                          className={`px-2 py-0.5 rounded-[var(--radius-btn)] border cursor-pointer ${
                             layer.enabled
                               ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
                               : 'bg-[#181b20] text-[#7e8794] border-[#282e36]'
@@ -571,7 +829,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <button
                           type="button"
                           onClick={() => onChangeMixerLayer(layer.id, { solo: !layer.solo })}
-                          className={`px-2 py-0.5 rounded border cursor-pointer ${
+                          className={`px-2 py-0.5 rounded-[var(--radius-btn)] border cursor-pointer ${
                             layer.solo
                               ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
                               : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
@@ -579,8 +837,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         >
                           Solo
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeMixerLayer(layer.id, { locked: !isLocked })}
+                          title={isLocked ? 'Unlock layer' : 'Lock layer'}
+                          className={`p-1 rounded-[var(--radius-btn)] border cursor-pointer ${
+                            isLocked
+                              ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
+                              : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
+                          }`}
+                        >
+                          {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                        </button>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5">
                         <button
                           type="button"
                           disabled={index === 0}
@@ -599,6 +869,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         >
                           <ArrowDown className="w-3 h-3" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onDuplicateMixerLayer(layer.id)}
+                          title="Duplicate layer"
+                          className="p-1 text-[#9aa3af] hover:text-[#38bdf8] cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLocked || mixerLayers.length <= 1}
+                          onClick={() => onDeleteMixerLayer(layer.id)}
+                          title="Delete layer"
+                          className="p-1 text-[#9aa3af] hover:text-[#f43f5e] disabled:opacity-30 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       </div>
                     </div>
 
@@ -607,10 +894,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <span className="text-[10px] text-[#8d96a3]">Blend</span>
                         <select
                           value={layer.blendMode}
+                          disabled={isLocked}
                           onChange={(e) =>
                             onChangeMixerLayer(layer.id, { blendMode: e.target.value as MixerBlendMode })
                           }
-                          className="w-full bg-[#161a20] border border-[#2a313b] rounded px-1.5 py-1 text-[11px] text-[#e6e8eb]"
+                          className="w-full bg-[#161a20] border border-[#2a313b] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-[#e6e8eb]"
                         >
                           <option value="normal">Normal</option>
                           <option value="height-biased">Height-Biased</option>
@@ -622,10 +910,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <span className="text-[10px] text-[#8d96a3]">Mask Source</span>
                         <select
                           value={layer.maskSource}
+                          disabled={isLocked}
                           onChange={(e) =>
                             onChangeMixerLayer(layer.id, { maskSource: e.target.value as MixerMaskSource })
                           }
-                          className="w-full bg-[#161a20] border border-[#2a313b] rounded px-1.5 py-1 text-[11px] text-[#e6e8eb]"
+                          className="w-full bg-[#161a20] border border-[#2a313b] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-[#e6e8eb]"
                         >
                           <option value="weight-channel">Paint Channel</option>
                           <option value="slope">Slope</option>
@@ -641,7 +930,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       min={0}
                       max={1}
                       step={0.05}
-                      onChange={(opacity) => onChangeMixerLayer(layer.id, { opacity })}
+                      onChange={(opacity) => !isLocked && onChangeMixerLayer(layer.id, { opacity })}
                     />
 
                     <SliderField
@@ -650,7 +939,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       min={0.02}
                       max={0.25}
                       step={0.01}
-                      onChange={(worldScale) => onChangeMixerLayer(layer.id, { worldScale })}
+                      onChange={(worldScale) => !isLocked && onChangeMixerLayer(layer.id, { worldScale })}
                     />
 
                     <button
@@ -660,7 +949,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     >
                       <span className="flex items-center gap-1">
                         <Sliders className="w-3 h-3" />
-                        <span>Triplanar & Seed Controls</span>
+                        <span>Randomise, Offset &amp; Seed</span>
                       </span>
                       {isAdvOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                     </button>
@@ -674,7 +963,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           max={8}
                           step={0.5}
                           onChange={(triplanarSharpness) =>
-                            onChangeMixerLayer(layer.id, { triplanarSharpness })
+                            !isLocked && onChangeMixerLayer(layer.id, { triplanarSharpness })
                           }
                         />
                         <SliderField
@@ -684,40 +973,106 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           max={1}
                           step={0.05}
                           onChange={(heightInfluence) =>
-                            onChangeMixerLayer(layer.id, { heightInfluence })
+                            !isLocked && onChangeMixerLayer(layer.id, { heightInfluence })
                           }
                         />
                         <SliderField
-                          label="Anti-Tiling Random"
+                          label="Anti-Tiling Jitter"
                           value={layer.randomAmount}
                           min={0}
                           max={1}
                           step={0.05}
                           onChange={(randomAmount) =>
-                            onChangeMixerLayer(layer.id, { randomAmount })
+                            !isLocked && onChangeMixerLayer(layer.id, { randomAmount })
                           }
                         />
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="text-[#8d96a3] tabular-nums">Seed: {layer.seed}</span>
+                        <SliderField
+                          label="Offset X"
+                          value={layer.offsetX ?? 0}
+                          min={-8}
+                          max={8}
+                          step={0.1}
+                          onChange={(offsetX) =>
+                            !isLocked && onChangeMixerLayer(layer.id, { offsetX })
+                          }
+                        />
+                        <SliderField
+                          label="Offset Y"
+                          value={layer.offsetY ?? 0}
+                          min={-8}
+                          max={8}
+                          step={0.1}
+                          onChange={(offsetY) =>
+                            !isLocked && onChangeMixerLayer(layer.id, { offsetY })
+                          }
+                        />
+                        <SliderField
+                          label="Rotation"
+                          value={layer.rotationDeg ?? 0}
+                          min={-180}
+                          max={180}
+                          step={5}
+                          unit="°"
+                          onChange={(rotationDeg) =>
+                            !isLocked && onChangeMixerLayer(layer.id, { rotationDeg })
+                          }
+                        />
+                        <SliderField
+                          label="Scale Variation"
+                          value={layer.scaleVar ?? 0}
+                          min={0}
+                          max={0.6}
+                          step={0.05}
+                          onChange={(scaleVar) =>
+                            !isLocked && onChangeMixerLayer(layer.id, { scaleVar })
+                          }
+                        />
+                        <SliderField
+                          label="Color Variation"
+                          value={layer.colorVar ?? 0}
+                          min={0}
+                          max={0.5}
+                          step={0.05}
+                          onChange={(colorVar) =>
+                            !isLocked && onChangeMixerLayer(layer.id, { colorVar })
+                          }
+                        />
+                        <div className="flex items-center justify-between gap-1.5 text-xs">
+                          <span className="text-[#8d96a3]">Seed</span>
                           <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              value={layer.seed}
+                              disabled={layer.seedLocked || isLocked}
+                              onChange={(e) =>
+                                onChangeMixerLayer(layer.id, {
+                                  seed: parseInt(e.target.value, 10) || 1,
+                                })
+                              }
+                              className="w-16 bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-right text-white tabular-nums disabled:opacity-50"
+                            />
                             <button
                               type="button"
                               onClick={() =>
                                 onChangeMixerLayer(layer.id, { seedLocked: !layer.seedLocked })
                               }
                               title={layer.seedLocked ? 'Unlock seed' : 'Lock seed'}
-                              className="p-1.5 rounded bg-[#1a2027] border border-[#2c343e] text-[#c7cdd6] cursor-pointer"
+                              className="p-1.5 rounded-[var(--radius-btn)] bg-[#1a2027] border border-[#2c343e] text-[#c7cdd6] cursor-pointer"
                             >
-                              {layer.seedLocked ? <Lock className="w-3 h-3 text-[#f59e0b]" /> : <Unlock className="w-3 h-3" />}
+                              {layer.seedLocked ? (
+                                <Lock className="w-3 h-3 text-[#f59e0b]" />
+                              ) : (
+                                <Unlock className="w-3 h-3" />
+                              )}
                             </button>
                             <button
                               type="button"
-                              disabled={layer.seedLocked}
+                              disabled={layer.seedLocked || isLocked}
                               onClick={() => onRandomizeMixerSeed(layer.id)}
-                              className="flex items-center gap-1 px-2 py-1 rounded bg-[#1a2027] border border-[#2c343e] text-[11px] text-[#c7cdd6] hover:text-white disabled:opacity-40 cursor-pointer"
+                              className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1a2027] border border-[#2c343e] text-[11px] text-[#c7cdd6] hover:text-white disabled:opacity-40 cursor-pointer"
                             >
                               <Shuffle className="w-3 h-3" />
-                              <span>Randomise</span>
+                              <span>Reroll</span>
                             </button>
                           </div>
                         </div>
@@ -727,16 +1082,63 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 );
               })}
             </div>
+
+            <div className="space-y-1.5 pt-1">
+              <button
+                type="button"
+                onClick={onBakeCompositeMixer}
+                className="w-full min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#233833] text-[#34d399] border border-[#2b4c42] text-xs font-medium cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Bake Composite Material Stack (PNG + Meta)</span>
+              </button>
+
+              {!confirmFlatten ? (
+                <button
+                  type="button"
+                  disabled={mixerLayers.length <= 1}
+                  onClick={() => setConfirmFlatten(true)}
+                  className="w-full min-h-[32px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#181b20] hover:bg-[#232830] disabled:opacity-40 text-[#9aa3af] border border-[#2c343e] text-[11px] cursor-pointer"
+                >
+                  <span>Flatten Mixer Stack (Undoable)...</span>
+                </button>
+              ) : (
+                <div className="p-2 rounded-[var(--radius-btn)] bg-[#251c1d] border border-[#523036] space-y-1.5 text-[11px]">
+                  <div className="text-[#fca5a5]">
+                    Flatten stack into base composite layer? (Undoable with Ctrl+Z)
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onFlattenMixerStack();
+                        setConfirmFlatten(false);
+                      }}
+                      className="flex-1 py-1 rounded-[var(--radius-btn)] bg-[#52282d] text-white cursor-pointer"
+                    >
+                      Confirm Flatten
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmFlatten(false)}
+                      className="flex-1 py-1 rounded-[var(--radius-btn)] bg-[#1f242c] text-[#c7cdd6] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </section>
 
           <section className="space-y-3 pt-4 border-t border-[#282e36]">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
               <Mountain className="w-3 h-3 text-[#38bdf8]" />
-              <span>Height Relief Preview & Bake</span>
+              <span>Height Relief Preview &amp; Bake</span>
             </div>
 
-            <div className="flex items-center gap-2 bg-[#111315] border border-[#242931] rounded p-2">
-              <div className="w-10 h-10 rounded bg-[#0c0f13] border border-[#28303a] overflow-hidden shrink-0 grid place-items-center">
+            <div className="flex items-center gap-2 npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2">
+              <div className="w-10 h-10 rounded-[var(--radius-btn)] bg-[#0c0f13] border border-[#28303a] overflow-hidden shrink-0 grid place-items-center">
                 {heightDisplacement.assetUrl ? (
                   <img
                     src={heightDisplacement.assetUrl}
@@ -758,7 +1160,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenGallery('height-maps', 'height')}
-                className="min-h-[36px] px-2.5 rounded bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-[11px] font-medium cursor-pointer"
+                className="min-h-[36px] px-2.5 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-[11px] font-medium cursor-pointer"
               >
                 Pick
               </button>
@@ -802,7 +1204,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               type="button"
               disabled={!heightDisplacement.assetUrl}
               onClick={onBakeHeightDisplacement}
-              className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 rounded bg-[#222b36] hover:bg-[#2a3645] disabled:opacity-40 text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
+              className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2a3645] disabled:opacity-40 text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
             >
               <Mountain className="w-3.5 h-3.5" />
               <span>Bake Relief to Terrain (Undoable)</span>
@@ -825,7 +1227,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 key={m}
                 type="button"
                 onClick={() => onChangeErosion({ mode: m })}
-                className={`min-h-[34px] rounded text-xs capitalize border cursor-pointer ${
+                className={`min-h-[34px] rounded-[var(--radius-btn)] text-xs capitalize border cursor-pointer ${
                   erosion.mode === m
                     ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
                     : 'bg-[#111315] text-[#9aa3af] border-[#282e36] hover:text-white'
@@ -868,7 +1270,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <button
             type="button"
             onClick={onRunErosion}
-            className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 rounded bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-xs font-medium transition-colors cursor-pointer"
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-xs font-medium transition-colors cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             <span>Bake {erosion.mode === 'hydraulic' ? 'Hydraulic' : 'Thermal'} Erosion</span>
@@ -876,58 +1278,323 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Volumetric SDF Inspector */}
+      {/* Volumetric SDF + Cave Material Mixer + Cave Colour Stack + Displacement Detail */}
       {workspace === 'volumetric' && (
-        <section className="space-y-3 pt-4 border-t border-[#282e36]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
-            <Box className="w-3 h-3 text-[#f59e0b]" />
-            <span>Surface Nets SDF Volume</span>
-          </div>
-
-          <div className="bg-[#111315] border border-[#242931] rounded p-2.5 text-xs space-y-1 tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-[#8d96a3]">Volume Grid</span>
-              <span className="text-[#e6e8eb]">49 × 29 × 49</span>
+        <>
+          <section id="inspector-section-volumetric" className="space-y-3 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                <Box className="w-3 h-3 text-[#f59e0b]" />
+                <span>Surface Nets Cave Volume</span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenNewCaveModal}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] border border-[#524023] text-[11px] text-[#f59e0b] cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>New Cave...</span>
+              </button>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#8d96a3]">Active Triangles</span>
-              <span className="text-[#f59e0b] font-medium">{volumetricTriangles.toLocaleString()}</span>
+
+            <div className="npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2.5 text-xs space-y-1.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[#8d96a3]">Cave Setup</span>
+                <span className="text-[#e6e8eb] font-medium truncate max-w-[140px]">
+                  {caveData.name}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8d96a3]">Template / Preset</span>
+                <span className="text-[#e6e8eb] capitalize">
+                  {caveData.template} · {caveData.voxelPreset}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8d96a3]">Active Triangles</span>
+                <span className="text-[#f59e0b] font-medium">
+                  {volumetricTriangles.toLocaleString()}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onSeedArch}
-            className="w-full min-h-[38px] flex items-center justify-center gap-2 py-2 rounded bg-[#2b2419] hover:bg-[#382e1f] text-[#f59e0b] border border-[#524023] text-xs font-medium cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Generate Stone Arch</span>
-          </button>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={onSeedArch}
+                className="flex-1 min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] text-[#f59e0b] border border-[#524023] text-xs font-medium cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Stone Arch</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClearVolumetric}
+                className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#1d171a] hover:bg-[#291e23] text-[#f43f5e] border border-[#452631] text-xs cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </section>
 
-          <button
-            type="button"
-            onClick={onClearVolumetric}
-            className="w-full min-h-[38px] flex items-center justify-center gap-2 py-1.5 rounded bg-[#1d171a] hover:bg-[#291e23] text-[#f43f5e] border border-[#452631] text-xs cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear SDF Volume</span>
-          </button>
-        </section>
+          {/* Cave Surface Material Mixer (7 Semantic Classes) */}
+          <section id="inspector-section-cave-mixer" className="space-y-2.5 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                Cave Surface Material Mixer
+              </span>
+              <label className="flex items-center gap-1.5 text-xs text-[#c7cdd6] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={caveData.mixerEnabled}
+                  onChange={(e) =>
+                    onChangeCaveData('Toggle Cave Material Mixer', {
+                      ...caveData,
+                      mixerEnabled: e.target.checked,
+                    })
+                  }
+                  className="accent-[#f59e0b]"
+                />
+                <span>Enabled</span>
+              </label>
+            </div>
+
+            {caveData.pickedSurfaceOverride && (
+              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-btn)] bg-[#192836] border border-[#2d4c68] text-[11px] text-[#79d6f0]">
+                <span className="capitalize">Picked: {caveData.pickedSurfaceOverride.replace('-', ' ')}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeCaveData('Clear Picked Cave Surface', {
+                      ...caveData,
+                      pickedSurfaceOverride: null,
+                    })
+                  }
+                  className="text-[10px] underline hover:text-white cursor-pointer"
+                >
+                  Clear Pick
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+              {caveData.surfaceAssignments.map((a) => {
+                const isPicked = caveData.pickedSurfaceOverride === a.surfaceClass;
+                return (
+                  <div
+                    key={a.surfaceClass}
+                    className={`p-2 rounded-[var(--radius-btn)] border text-xs space-y-1.5 ${
+                      isPicked
+                        ? 'bg-[#1a2733] border-[#38bdf8]'
+                        : 'npanel-subsurface border-[#242a32]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={a.enabled}
+                          onChange={(e) =>
+                            updateSurfaceAssignment(a.surfaceClass, { enabled: e.target.checked })
+                          }
+                          className="accent-[#f59e0b]"
+                        />
+                        <span className="font-medium text-[#e6e8eb] truncate">{a.label}</span>
+                      </label>
+                      <select
+                        value={a.materialId}
+                        onChange={(e) =>
+                          updateSurfaceAssignment(a.surfaceClass, { materialId: e.target.value })
+                        }
+                        className="bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-[11px] text-[#e6e8eb]"
+                      >
+                        {CAVE_MATERIALS.map((mat) => (
+                          <option key={mat} value={mat}>
+                            {mat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Cave Colour Layers + Sand-to-Clay Substrate */}
+          <section id="inspector-section-cave-layers" className="space-y-3 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                Cave Colour &amp; Sand-to-Clay
+              </span>
+              <button
+                type="button"
+                onClick={addCaveColourLayer}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-btn)] bg-[#1f2c38] text-[#38bdf8] border border-[#33485e] text-[10px] cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Layer</span>
+              </button>
+            </div>
+
+            <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 space-y-2">
+              <SliderField
+                label="Sand → Clay Mix"
+                value={caveData.sandToClay.mixAmount}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(mixAmount) =>
+                  onChangeCaveData('Adjust Sand-to-Clay Substrate', {
+                    ...caveData,
+                    sandToClay: { ...caveData.sandToClay, mixAmount },
+                  })
+                }
+              />
+              <div className="flex justify-between text-[10px] text-[#7e8794]">
+                <span>0.0 = Pure Sand</span>
+                <span>1.0 = Pure Clay</span>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-[#20262e] text-xs">
+                <span className="text-[#9aa3af]">Active Paint Color</span>
+                <input
+                  type="color"
+                  value={caveData.activePaintColor}
+                  onChange={(e) =>
+                    onChangeCaveData('Set Cave Paint Color', {
+                      ...caveData,
+                      activePaintColor: e.target.value,
+                    })
+                  }
+                  className="w-9 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {caveData.colourLayers.map((cl) => {
+                const isActive = cl.id === caveData.activeColourLayerId;
+                return (
+                  <div
+                    key={cl.id}
+                    onClick={() =>
+                      onChangeCaveData('Select Cave Colour Layer', {
+                        ...caveData,
+                        activeColourLayerId: cl.id,
+                      })
+                    }
+                    className={`p-2 rounded-[var(--radius-btn)] border text-xs cursor-pointer space-y-1.5 ${
+                      isActive
+                        ? 'bg-[#1a222b] border-[#38bdf8]/70'
+                        : 'npanel-subsurface border-[#242a32]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#e6e8eb] truncate">{cl.name}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onChangeCaveData('Toggle Cave Colour Layer', {
+                              ...caveData,
+                              colourLayers: caveData.colourLayers.map((x) =>
+                                x.id === cl.id ? { ...x, visible: !x.visible } : x
+                              ),
+                            });
+                          }}
+                          className="p-1 text-[#9aa3af] hover:text-white cursor-pointer"
+                        >
+                          {cl.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Scalar Displacement Detail (Hidden by Default) + Live Cave Export */}
+          <section id="inspector-section-cave-displacement" className="space-y-2.5 pt-4 border-t border-[#282e36]">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                Displacement Detail Layer
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeCaveData('Toggle Cave Displacement Visibility', {
+                    ...caveData,
+                    displacementDetail: {
+                      ...caveData.displacementDetail,
+                      visible: !caveData.displacementDetail.visible,
+                    },
+                  })
+                }
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-btn)] border text-[10px] cursor-pointer ${
+                  caveData.displacementDetail.visible
+                    ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
+                    : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
+                }`}
+              >
+                {caveData.displacementDetail.visible ? (
+                  <>
+                    <Eye className="w-3 h-3" />
+                    <span>Visible</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3 h-3" />
+                    <span>Hidden</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {caveData.displacementDetail.visible && (
+              <SliderField
+                label="Detail Paint Strength"
+                value={caveData.displacementDetail.strength}
+                min={0.05}
+                max={1}
+                step={0.05}
+                onChange={(strength) =>
+                  onChangeCaveData('Adjust Cave Displacement Strength', {
+                    ...caveData,
+                    displacementDetail: { ...caveData.displacementDetail, strength },
+                  })
+                }
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenCaveExportModal}
+              className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] text-[#f59e0b] border border-[#524023] text-xs font-medium cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Cave Texture Export &amp; Live Preview...</span>
+            </button>
+          </section>
+        </>
       )}
 
-      {/* Spline Paths Inspector (with editable profile sliders) */}
+      {/* Spline Paths & Cave Tunnel Inspector */}
       {workspace === 'paths' && (
-        <section className="space-y-3">
+        <section id="inspector-section-paths" className="space-y-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
             <Route className="w-3 h-3 text-[#f59e0b]" />
-            <span>Spline Paths ({paths.length})</span>
+            <span>Spline Paths &amp; Tunnels ({paths.length})</span>
           </div>
 
-          <div className="flex gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={onFinishPath}
-              className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-1.5 rounded bg-[#1e232a] hover:bg-[#272e37] text-[#e6e8eb] border border-[#323a45] text-xs cursor-pointer"
+              className="min-h-[36px] flex items-center justify-center gap-1.5 py-1.5 rounded-[var(--radius-btn)] bg-[#1e232a] hover:bg-[#272e37] text-[#e6e8eb] border border-[#323a45] text-xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>New Spline</span>
@@ -935,17 +1602,47 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <button
               type="button"
               onClick={onBakePaths}
-              disabled={paths.length === 0}
-              className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-1.5 rounded bg-[#222b36] hover:bg-[#2b3746] disabled:opacity-40 text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
+              disabled={!paths.some((p) => p.kind !== 'cave-tunnel' && p.kind !== 'bridge' && p.points.length >= 2)}
+              className="min-h-[36px] flex items-center justify-center gap-1.5 py-1.5 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2b3746] disabled:opacity-40 text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
             >
               <Mountain className="w-3.5 h-3.5" />
-              <span>Bake to Mesh</span>
+              <span>Bake to Terrain</span>
             </button>
           </div>
 
-          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+          {selectedPath && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={selectedPath.points.length < 2}
+                onClick={() => onGeneratePathMesh(selectedPath.id)}
+                className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c37] disabled:opacity-40 text-[#79d6f0] border border-[#2f4558] text-[11px] cursor-pointer"
+              >
+                <Box className="w-3.5 h-3.5" />
+                <span>Generate Path Mesh</span>
+              </button>
+              <button
+                type="button"
+                disabled={selectedPath.kind !== 'cave-tunnel' || selectedPath.points.length < 2}
+                onClick={() => onGenerateTunnelSdf(selectedPath.id)}
+                className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] disabled:opacity-40 text-[#f59e0b] border border-[#524023] text-[11px] font-medium cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Generate SDF Tunnel</span>
+              </button>
+            </div>
+          )}
+
+          {tunnelWarning && (
+            <div className="flex items-start gap-2 p-2 rounded-[var(--radius-btn)] bg-[#2b1f14] border border-[#61421d] text-[11px] text-[#fbbf24]">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{tunnelWarning}</span>
+            </div>
+          )}
+
+          <div className="space-y-1.5 max-h-44 overflow-y-auto">
             {paths.length === 0 ? (
-              <p className="text-xs text-[#7e8794] bg-[#111315] p-2.5 rounded border border-[#242931]">
+              <p className="text-xs text-[#7e8794] npanel-subsurface p-2.5 rounded-[var(--radius-btn)] border border-[#242931]">
                 Click in the 3D viewport to place spline control points.
               </p>
             ) : (
@@ -955,16 +1652,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <div
                     key={p.id}
                     onClick={() => onSelectPath(p.id)}
-                    className={`flex items-center justify-between border rounded px-2.5 py-2 text-xs cursor-pointer ${
+                    className={`flex items-center justify-between border rounded-[var(--radius-btn)] px-2.5 py-2 text-xs cursor-pointer ${
                       isSelected
                         ? 'bg-[#1a222b] border-[#38bdf8]/60'
-                        : 'bg-[#111315] border-[#242931] hover:border-[#323a45]'
+                        : 'npanel-subsurface border-[#242931] hover:border-[#323a45]'
                     }`}
                   >
-                    <div>
-                      <div className="font-medium text-[#e6e8eb]">{p.name}</div>
-                      <div className="text-[11px] text-[#7e8794] tabular-nums">
-                        {p.points.length} nodes · {p.width.toFixed(1)}m wide
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#e6e8eb] truncate">{p.name}</div>
+                      <div className="text-[11px] text-[#7e8794] tabular-nums capitalize">
+                        {p.kind.replace('-', ' ')} · {p.points.length} pts · {p.width.toFixed(1)}m
                       </div>
                     </div>
                     <button
@@ -986,9 +1683,47 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           {selectedPath && (
             <div className="space-y-2.5 pt-3 border-t border-[#242931]">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-                Selected Profile: {selectedPath.name}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] truncate">
+                  Profile: {selectedPath.name}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onReversePath(selectedPath.id)}
+                    title="Reverse point order"
+                    className="px-1.5 py-0.5 rounded-[var(--radius-btn)] bg-[#191e24] border border-[#2c343e] text-[10px] text-[#c7cdd6] hover:text-white cursor-pointer"
+                  >
+                    <ArrowLeftRight className="w-3 h-3 inline mr-1" />
+                    Rev
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSmoothPath(selectedPath.id)}
+                    title="Smooth intermediate points"
+                    className="px-1.5 py-0.5 rounded-[var(--radius-btn)] bg-[#191e24] border border-[#2c343e] text-[10px] text-[#c7cdd6] hover:text-white cursor-pointer"
+                  >
+                    Smooth
+                  </button>
+                </div>
               </div>
+
+              <label className="block space-y-1 text-xs">
+                <span className="text-[11px] text-[#9aa3af]">Path Kind</span>
+                <select
+                  value={selectedPath.kind}
+                  onChange={(e) => onUpdatePath(selectedPath.id, { kind: e.target.value as PathKind })}
+                  className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-2 py-1 text-xs text-white"
+                >
+                  <option value="road">Road</option>
+                  <option value="river">River</option>
+                  <option value="footpath">Footpath</option>
+                  <option value="shoreline">Shoreline</option>
+                  <option value="bridge">Elevated Bridge (Mesh)</option>
+                  <option value="cave-tunnel">Cave Tunnel (Swept SDF)</option>
+                </select>
+              </label>
+
               <SliderField
                 label="Width"
                 value={selectedPath.width}
@@ -999,7 +1734,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 onChange={(width) => onUpdatePath(selectedPath.id, { width })}
               />
               <SliderField
-                label="Shoulder / Bank"
+                label="Shoulder / Blend Band"
                 value={selectedPath.shoulderWidth}
                 min={0.5}
                 max={10}
@@ -1010,12 +1745,165 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <SliderField
                 label="Elevation / Depth Offset"
                 value={selectedPath.depthOffset}
-                min={-3}
-                max={2.5}
+                min={-4}
+                max={4}
                 step={0.05}
                 unit=" m"
                 onChange={(depthOffset) => onUpdatePath(selectedPath.id, { depthOffset })}
               />
+              <SliderField
+                label="Spline Tension"
+                value={selectedPath.tension ?? 0.5}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(tension) => onUpdatePath(selectedPath.id, { tension })}
+              />
+
+              {selectedPath.kind === 'cave-tunnel' && (
+                <div className="space-y-2.5 pt-2 border-t border-[#242931]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#f59e0b]">
+                    Cave Tunnel Cross-Section
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 text-[11px]">
+                    {(['arched', 'circular', 'elliptical', 'rounded-box'] as TunnelProfileShape[]).map((sh) => (
+                      <button
+                        key={sh}
+                        type="button"
+                        onClick={() => onUpdatePath(selectedPath.id, { profileShape: sh })}
+                        className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                          (selectedPath.profileShape ?? 'arched') === sh
+                            ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
+                            : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                        }`}
+                      >
+                        {sh.replace('-', ' ')}
+                      </button>
+                    ))}
+                  </div>
+                  <SliderField
+                    label="Tunnel Height"
+                    value={selectedPath.height ?? 3.8}
+                    min={1.8}
+                    max={10}
+                    step={0.2}
+                    unit=" m"
+                    onChange={(height) => onUpdatePath(selectedPath.id, { height })}
+                  />
+                  <SliderField
+                    label="Roof Curvature"
+                    value={selectedPath.roofCurvature ?? 0.65}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(roofCurvature) => onUpdatePath(selectedPath.id, { roofCurvature })}
+                  />
+                  <SliderField
+                    label="Floor Flatness"
+                    value={selectedPath.floorFlatness ?? 0.75}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(floorFlatness) => onUpdatePath(selectedPath.id, { floorFlatness })}
+                  />
+                  <SliderField
+                    label="Portal Rim Flare"
+                    value={selectedPath.portalRadius ?? 1.2}
+                    min={0}
+                    max={4}
+                    step={0.2}
+                    unit=" m"
+                    onChange={(portalRadius) => onUpdatePath(selectedPath.id, { portalRadius })}
+                  />
+                </div>
+              )}
+
+              {/* Control Points Editor */}
+              <div className="pt-2 border-t border-[#242931]">
+                <button
+                  type="button"
+                  onClick={() => setPointsExpanded((v) => !v)}
+                  className="w-full flex items-center justify-between text-[11px] text-[#9aa3af] hover:text-white cursor-pointer"
+                >
+                  <span>Control Points ({selectedPath.points.length})</span>
+                  {pointsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                {pointsExpanded && (
+                  <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto">
+                    {selectedPath.points.map((pt, idx) => (
+                      <div
+                        key={idx}
+                        className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-1.5 text-[11px] space-y-1"
+                      >
+                        <div className="flex items-center justify-between tabular-nums">
+                          <span className="text-[#c7cdd6]">
+                            #{idx + 1} ({pt.x.toFixed(1)}, {pt.y.toFixed(1)}, {pt.z.toFixed(1)})
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {idx < selectedPath.points.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => onInsertPathPoint(selectedPath.id, idx)}
+                                title="Insert point after"
+                                className="px-1 py-0.5 rounded bg-[#1b222a] text-[#38bdf8] cursor-pointer"
+                              >
+                                +
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={selectedPath.points.length <= 2}
+                              onClick={() => onDeletePathPoint(selectedPath.id, idx)}
+                              title="Delete point"
+                              className="px-1 py-0.5 rounded bg-[#23191c] text-[#f43f5e] disabled:opacity-30 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          <label className="flex items-center justify-between gap-1 text-[10px] text-[#8d96a3]">
+                            <span>Y</span>
+                            <input
+                              type="number"
+                              step={0.25}
+                              value={Number(pt.y.toFixed(2))}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value);
+                                if (!Number.isFinite(val)) return;
+                                const nextPts = selectedPath.points.map((p, i) =>
+                                  i === idx ? { ...p, y: val } : p
+                                );
+                                onUpdatePath(selectedPath.id, { points: nextPts });
+                              }}
+                              className="w-14 bg-[#161a20] border border-[#2c343e] rounded px-1 py-0.5 text-right text-white tabular-nums"
+                            />
+                          </label>
+                          <label className="flex items-center justify-between gap-1 text-[10px] text-[#8d96a3]">
+                            <span>Chamber</span>
+                            <input
+                              type="number"
+                              step={0.1}
+                              min={0.5}
+                              max={3}
+                              value={Number((pt.chamberScale ?? 1).toFixed(2))}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value);
+                                if (!Number.isFinite(val)) return;
+                                const nextPts = selectedPath.points.map((p, i) =>
+                                  i === idx ? { ...p, chamberScale: val } : p
+                                );
+                                onUpdatePath(selectedPath.id, { points: nextPts });
+                              }}
+                              className="w-14 bg-[#161a20] border border-[#2c343e] rounded px-1 py-0.5 text-right text-white tabular-nums"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
@@ -1023,7 +1911,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
       {/* Scatter Rules Inspector */}
       {workspace === 'scatter' && (
-        <section className="space-y-3 pt-4 border-t border-[#282e36]">
+        <section id="inspector-section-scatter" className="space-y-3 pt-4 border-t border-[#282e36]">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center justify-between">
             <span>Rule-Based Scatter</span>
             <span className="text-[#a78bfa] tabular-nums">{scatterCount} total</span>
@@ -1069,7 +1957,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <button
               type="button"
               onClick={onRunAutoScatter}
-              className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 rounded bg-[#241f33] hover:bg-[#2f2844] text-[#a78bfa] border border-[#453966] text-xs font-medium cursor-pointer"
+              className="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 py-2 rounded-[var(--radius-btn)] bg-[#241f33] hover:bg-[#2f2844] text-[#a78bfa] border border-[#453966] text-xs font-medium cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Populate</span>
@@ -1077,7 +1965,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <button
               type="button"
               onClick={onClearScatter}
-              className="min-h-[38px] min-w-[38px] grid place-items-center rounded bg-[#1d171a] hover:bg-[#291e23] text-[#f43f5e] border border-[#452631] text-xs cursor-pointer"
+              className="min-h-[38px] min-w-[38px] grid place-items-center rounded-[var(--radius-btn)] bg-[#1d171a] hover:bg-[#291e23] text-[#f43f5e] border border-[#452631] text-xs cursor-pointer"
               title="Clear all scatter instances"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -1086,11 +1974,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Environment & Lighting Inspector */}
+      {/* Environment, Water Shader & Atmosphere Inspector */}
       {workspace === 'environment' && (
-        <section className="space-y-4">
+        <section id="inspector-section-environment" className="space-y-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-            Water & Atmosphere
+            Water Readability &amp; Atmosphere
           </div>
 
           <label className="flex items-center justify-between text-xs cursor-pointer">
@@ -1104,15 +1992,117 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </label>
 
           {environment.waterEnabled && (
-            <SliderField
-              label="Water Elevation"
-              value={environment.waterLevel}
-              min={-6}
-              max={16}
-              step={0.2}
-              unit=" m"
-              onChange={(waterLevel) => onChangeEnvironment({ waterLevel })}
-            />
+            <div className="space-y-3 npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5">
+              <SliderField
+                label="Water Elevation"
+                value={environment.waterLevel}
+                min={-6}
+                max={16}
+                step={0.2}
+                unit=" m"
+                onChange={(waterLevel) => onChangeEnvironment({ waterLevel })}
+              />
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label className="flex items-center justify-between">
+                  <span className="text-[#9aa3af]">Shallow Tint</span>
+                  <input
+                    type="color"
+                    value={environment.waterTint ?? '#2c7e9c'}
+                    onChange={(e) => onChangeEnvironment({ waterTint: e.target.value })}
+                    className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center justify-between">
+                  <span className="text-[#9aa3af]">Deep Tint</span>
+                  <input
+                    type="color"
+                    value={environment.waterDeepTint ?? '#0e3550'}
+                    onChange={(e) => onChangeEnvironment({ waterDeepTint: e.target.value })}
+                    className="w-8 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              <SliderField
+                label="Opacity"
+                value={environment.waterOpacity ?? 0.72}
+                min={0.2}
+                max={0.95}
+                step={0.02}
+                onChange={(waterOpacity) => onChangeEnvironment({ waterOpacity })}
+              />
+              <SliderField
+                label="Roughness"
+                value={environment.waterRoughness ?? 0.14}
+                min={0.02}
+                max={0.6}
+                step={0.02}
+                onChange={(waterRoughness) => onChangeEnvironment({ waterRoughness })}
+              />
+              <SliderField
+                label="Reflection Strength"
+                value={environment.waterReflectionStrength ?? 0.75}
+                min={0}
+                max={1.5}
+                step={0.05}
+                onChange={(waterReflectionStrength) =>
+                  onChangeEnvironment({ waterReflectionStrength })
+                }
+              />
+              <SliderField
+                label="Shore Transition Depth"
+                value={environment.waterShoreDepth ?? 2.4}
+                min={0.4}
+                max={6.5}
+                step={0.2}
+                unit=" m"
+                onChange={(waterShoreDepth) => onChangeEnvironment({ waterShoreDepth })}
+              />
+              <SliderField
+                label="Wave / Ripple Scale"
+                value={environment.waterWaveScale ?? 1.0}
+                min={0.3}
+                max={3}
+                step={0.1}
+                onChange={(waterWaveScale) => onChangeEnvironment({ waterWaveScale })}
+              />
+              <SliderField
+                label="Wave Speed"
+                value={environment.waterWaveSpeed ?? 1.0}
+                min={0.1}
+                max={3}
+                step={0.1}
+                onChange={(waterWaveSpeed) => onChangeEnvironment({ waterWaveSpeed })}
+              />
+
+              <div className="flex items-center justify-between pt-1.5 border-t border-[#20262e] text-[11px]">
+                <span className="text-[#9aa3af]">
+                  Ocean Motion: <strong className="text-[#38bdf8]">{animatedOcean ? 'Live' : 'Static'}</strong>
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeEnvironment({
+                        oceanSeed: Math.floor(Math.random() * 89999) + 1000,
+                      })
+                    }
+                    className="px-2 py-0.5 rounded-[var(--radius-btn)] bg-[#1b222a] border border-[#2f3945] text-[#c7cdd6] hover:text-white cursor-pointer"
+                  >
+                    Reroll
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    title="Toggle Animated Ocean in Settings"
+                    className="p-1 rounded-[var(--radius-btn)] bg-[#1b222a] border border-[#2f3945] text-[#9aa3af] hover:text-white cursor-pointer"
+                  >
+                    <Settings className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           <SliderField
@@ -1161,7 +2151,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   key={tier}
                   type="button"
                   onClick={() => onChangeEnvironment({ qualityTier: tier })}
-                  className={`min-h-[34px] rounded text-xs capitalize border cursor-pointer ${
+                  className={`min-h-[34px] rounded-[var(--radius-btn)] text-xs capitalize border cursor-pointer ${
                     environment.qualityTier === tier
                       ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
                       : 'bg-[#111315] text-[#9aa3af] border-[#282e36] hover:text-white'
@@ -1177,7 +2167,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
       {/* Export & Interchange Inspector */}
       {workspace === 'export' && (
-        <section className="space-y-3">
+        <section id="inspector-section-export" className="space-y-3">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
             3D Scene Interchange
           </div>
@@ -1185,7 +2175,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <button
             type="button"
             onClick={() => onExportGlb(true)}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2.5 rounded bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2.5 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2a3645] text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>Export GLB (Binary glTF 2.0)</span>
@@ -1194,20 +2184,51 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <button
             type="button"
             onClick={() => onExportGlb(false)}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export glTF (JSON)</span>
           </button>
 
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] pt-3 border-t border-[#282e36]">
-            Heightfield & Project Data
+            Texture Bakes &amp; Pixel Selection
+          </div>
+
+          <button
+            type="button"
+            onClick={onBakeCompositeMixer}
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#233833] text-[#34d399] border border-[#2b4c42] text-xs font-medium cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Bake Terrain Composite Maps</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPixelSelection('terrain')}
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c37] text-[#79d6f0] border border-[#2f4558] text-xs font-medium cursor-pointer"
+          >
+            <Scissors className="w-3.5 h-3.5" />
+            <span>Export Selected Terrain Pixels...</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPixelSelection('cave')}
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] text-[#f59e0b] border border-[#524023] text-xs font-medium cursor-pointer"
+          >
+            <Scissors className="w-3.5 h-3.5" />
+            <span>Export Selected Cave Pixels...</span>
+          </button>
+
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] pt-3 border-t border-[#282e36]">
+            Heightfield &amp; Project Data
           </div>
 
           <button
             type="button"
             onClick={onExportHeightmap}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
           >
             <ImageDown className="w-3.5 h-3.5 text-[#34d399]" />
             <span>Export 16-bit PNG + Meta</span>
@@ -1216,7 +2237,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <button
             type="button"
             onClick={onImportHeightmapClick}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
           >
             <ImageUp className="w-3.5 h-3.5 text-[#f59e0b]" />
             <span>Import Heightmap Image</span>
@@ -1225,14 +2246,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <button
             type="button"
             onClick={onExportProject}
-            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 py-2 rounded-[var(--radius-btn)] bg-[#1b1f25] hover:bg-[#232830] text-[#e6e8eb] border border-[#2d343e] text-xs cursor-pointer"
           >
             <FileJson className="w-3.5 h-3.5 text-[#a78bfa]" />
             <span>Download .earth.json Project</span>
           </button>
 
           {exportStatus && (
-            <div className="p-2.5 rounded bg-[#13221d] border border-[#254d3f] text-xs text-[#6ee7b7]">
+            <div className="p-2.5 rounded-[var(--radius-btn)] bg-[#13221d] border border-[#254d3f] text-xs text-[#6ee7b7]">
               {exportStatus}
             </div>
           )}

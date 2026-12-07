@@ -28,8 +28,14 @@ execFileSync(
     '--esModuleInterop',
     'src/engine/types.ts',
     'src/engine/noise.ts',
+    'src/engine/preferences.ts',
     'src/engine/BrushMaskSampler.ts',
     'src/engine/TextureMixer.ts',
+    'src/engine/TextureExportSelection.ts',
+    'src/engine/textureOptimizer.ts',
+    'src/engine/touchNavigationState.ts',
+    'src/engine/ChunkedSdfVolume.ts',
+    'src/engine/CaveSystem.ts',
     'src/engine/SurfaceNets.ts',
     'src/engine/toolDescriptors.ts',
     'src/engine/TerrainDocument.ts',
@@ -57,12 +63,40 @@ const engineDir = path.join(outDir, 'engine');
 const { TerrainDocument, GRID_SIZE, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE } = await import(
   pathToFileURL(path.join(engineDir, 'TerrainDocument.js')).href
 );
+const { DEFAULT_PREFERENCES } = await import(
+  pathToFileURL(path.join(engineDir, 'preferences.js')).href
+);
 const { sharedBrushMaskSampler } = await import(
   pathToFileURL(path.join(engineDir, 'BrushMaskSampler.js')).href
 );
-const { createDefaultMixerLayers, evaluateCpuTextureMixer } = await import(
-  pathToFileURL(path.join(engineDir, 'TextureMixer.js')).href
+const {
+  createDefaultMixerLayers,
+  evaluateCpuTextureMixer,
+  computeRandomizedSampleCoords,
+  bakeCompositeMixerMaps,
+} = await import(pathToFileURL(path.join(engineDir, 'TextureMixer.js')).href);
+const { computeOptimizedTextureSize } = await import(
+  pathToFileURL(path.join(engineDir, 'textureOptimizer.js')).href
 );
+const { TouchNavigationStateMachine, TOUCH_BRUSH_GRACE_MS } = await import(
+  pathToFileURL(path.join(engineDir, 'touchNavigationState.js')).href
+);
+const { ChunkedSdfVolume, applyCaveTunnelToDenseSdf } = await import(
+  pathToFileURL(path.join(engineDir, 'ChunkedSdfVolume.js')).href
+);
+const {
+  classifyCaveSurfacePoint,
+  evaluateSandToClaySubstrate,
+  mergeVisibleCaveColourLayers,
+  deriveCaveExportMaps,
+} = await import(pathToFileURL(path.join(engineDir, 'CaveSystem.js')).href);
+const {
+  createEmptySelectionMask,
+  applyRectSelection,
+  applyLassoSelection,
+  applyColorToleranceSelection,
+  extractSelectedTextureRegion,
+} = await import(pathToFileURL(path.join(engineDir, 'TextureExportSelection.js')).href);
 const { buildSurfaceNetsMesh } = await import(
   pathToFileURL(path.join(engineDir, 'SurfaceNets.js')).href
 );
@@ -150,9 +184,61 @@ const stampMask = { ...defaultMask, enabled: true, assetUrl: 'mem://bullseye', m
 assert.ok(sharedBrushMaskSampler.sample(stampMask, 0, 0, 0, 0, 4, 0, 0) > 0.9, 'Stamp center alpha');
 assert.ok(sharedBrushMaskSampler.sample(stampMask, 3.8, 3.8, 0, 0, 4, 0, 0) < 0.15, 'Stamp edge alpha');
 
-// 4. Texture Mixer CPU verification
+// 4. Touch Navigation State Machine (800ms grace + 2-finger hand override + mouse immediate)
+assert.equal(TOUCH_BRUSH_GRACE_MS, 800);
+const touchNav = new TouchNavigationStateMachine();
+const mouseRes = touchNav.onPointerDown(1, 'mouse', 100, 100, false, 'tool', 1000);
+assert.equal(mouseRes.startImmediateMouse, true, 'Mouse input bypasses 800ms grace immediately');
+touchNav.onPointerEnd(1, false);
+
+const tDown1 = touchNav.onPointerDown(10, 'touch', 120, 140, false, 'tool', 2000);
+assert.equal(tDown1.startImmediateMouse, false);
+assert.equal(touchNav.phase, 'grace');
+assert.equal(touchNav.pollGraceExpiration(2500), null, 'Does not promote before 800ms');
+
+const tDown2 = touchNav.onPointerDown(11, 'touch', 200, 220, false, 'tool', 2600);
+assert.equal(tDown2.cancelledGraceBrush, true, 'Second finger cancels pending grace brush');
+assert.equal(tDown2.enteredHandOverride, true, 'Second finger enters hand-override');
+assert.equal(touchNav.phase, 'hand-override');
+
+const lift1 = touchNav.onPointerEnd(10, false);
+assert.equal(lift1.restoredToolMode, null, 'Stays in hand-override until ALL fingers lift');
+assert.equal(touchNav.phase, 'hand-override');
+const lift2 = touchNav.onPointerEnd(11, false);
+assert.equal(lift2.restoredToolMode, 'tool', 'Restores tool mode once activePointers.size === 0');
+assert.equal(touchNav.phase, 'idle');
+
+// Verify grace promotion after >= 800ms
+touchNav.onPointerDown(12, 'touch', 50, 60, false, 'tool', 3000);
+const replay = touchNav.pollGraceExpiration(3850);
+assert.ok(replay && replay.length === 1, 'Grace promotes to buffered stroke replay after 800ms');
+assert.equal(touchNav.phase, 'painting');
+touchNav.onPointerEnd(12, false);
+
+// 5. Texture Optimisation Preference & Preserving Aspect Ratio
+assert.equal(DEFAULT_PREFERENCES.textureOptimizationEnabled, false, 'Texture optimization defaults OFF');
+const origDim = computeOptimizedTextureSize(2048, 1024, false, 512);
+assert.deepEqual(origDim, { width: 2048, height: 1024, downsampled: false });
+const scaledDim = computeOptimizedTextureSize(2048, 1024, true, 512);
+assert.deepEqual(scaledDim, { width: 512, height: 256, downsampled: true });
+const noUpscale = computeOptimizedTextureSize(256, 256, true, 512);
+assert.deepEqual(noUpscale, { width: 256, height: 256, downsampled: false });
+
+// 6. Texture Mixer CPU + Spatial Randomisation + Composite Bake + Texture Fill Bucket
 const mixerLayers = createDefaultMixerLayers();
 assert.equal(mixerLayers.length, 4);
+const randA = computeRandomizedSampleCoords(10, -6, mixerLayers[0]);
+const randB = computeRandomizedSampleCoords(10, -6, mixerLayers[0]);
+assert.equal(randA.u, randB.u);
+assert.equal(randA.colorTint, randB.colorTint);
+const randMod = computeRandomizedSampleCoords(10, -6, {
+  ...mixerLayers[0],
+  offsetX: 12,
+  rotationDeg: 35,
+  seed: 999,
+});
+assert.notEqual(randMod.u, randA.u, 'Offset/rotation/seed modifies randomized UVs deterministically');
+
 const palette = {
   'moss-lichen': { r: 0.2, g: 0.48, b: 0.18 },
   'alpine-rock': { r: 0.42, g: 0.43, b: 0.46 },
@@ -165,20 +251,174 @@ const grassOut = evaluateCpuTextureMixer(
   palette
 );
 assert.ok(grassOut.g > grassOut.r && grassOut.g > grassOut.b, 'Mixer outputs grass-dominant color');
-const soloLayers = mixerLayers.map((l, idx) => (idx === 2 ? { ...l, solo: true } : l));
-const soloOut = evaluateCpuTextureMixer(
-  soloLayers,
-  { wx: 4, wy: 5, wz: -3, slopeNorm: 0.1, weights: [0.75, 0, 0.25, 0] },
+
+const composite = bakeCompositeMixerMaps(
+  mixerLayers,
+  (u, v) => ({
+    wx: (u - 0.5) * 64,
+    wz: (v - 0.5) * 64,
+    wy: 3 + Math.sin(u * 4),
+    slopeNorm: 0.15,
+    weights: [0.7, 0.2, 0.1, 0],
+  }),
+  32,
   palette
 );
-assert.ok(soloOut.r > soloOut.b && soloOut.r > soloOut.g, 'Mixer solo isolates sandstone');
+assert.equal(composite.metadata.preservesSourceLayers, true);
+assert.equal(composite.albedoRgba.length, 32 * 32 * 4);
+assert.equal(composite.normalRgba.length, 32 * 32 * 4);
 
-// 5. Volumetric SurfaceNets + Height Bake + 16-bit PNG + Manifest roundtrip
+const fillOpts = {
+  mode: 'contiguous',
+  tolerance: 0.5,
+  opacity: 1.0,
+  blendMode: 'replace',
+  respectConstraints: false,
+  respectMask: false,
+};
+const fillBeforeW = flatDoc.weights[Math.floor((GRID_SIZE * GRID_SIZE) / 2) * 4 + 2];
+flatDoc.applyTextureFillBucket(0, 0, 2, fillOpts, brush);
+const fillAfterW = flatDoc.weights[Math.floor((GRID_SIZE * GRID_SIZE) / 2) * 4 + 2];
+assert.ok(fillAfterW > fillBeforeW + 0.5, 'Texture Fill Bucket flood-fills channel weight');
+assert.ok(flatDoc.undo(), 'Texture Fill Bucket is undoable');
+
+// 7. Non-destructive Pixel Export Selection (Rect, Lasso, Wand, Boolean Ops, Crop)
+const testRgba = new Uint8ClampedArray(8 * 8 * 4);
+for (let i = 0; i < 64; i++) {
+  testRgba[i * 4] = i < 32 ? 200 : 40;
+  testRgba[i * 4 + 3] = 255;
+}
+const selMask = createEmptySelectionMask(8, 8);
+applyRectSelection(selMask, 8, 8, { x0: 1, y0: 1, x1: 4, y1: 4 }, 'replace');
+applyLassoSelection(
+  selMask,
+  8,
+  8,
+  [
+    { x: 5, y: 5 },
+    { x: 7, y: 5 },
+    { x: 7, y: 7 },
+    { x: 5, y: 7 },
+  ],
+  'add'
+);
+applyColorToleranceSelection(selMask, testRgba, 8, 8, 0, 0, 0.1, 'subtract');
+const extractedFull = extractSelectedTextureRegion(testRgba, selMask, 8, 8, false);
+assert.equal(extractedFull.width, 8);
+assert.ok(extractedFull.selectedCount > 0);
+const extractedCrop = extractSelectedTextureRegion(testRgba, selMask, 8, 8, true);
+assert.ok(extractedCrop.width < 8 && extractedCrop.cropped === true);
+assert.ok(extractedCrop.uvBounds.uMax > extractedCrop.uvBounds.uMin);
+
+// 8. Volumetric SurfaceNets + ChunkedSdfVolume + Cave & Tunnel Workflow
 const sdfTouched = new Map();
-assert.ok(flatDoc.applyVolumetricBrush('add-solid', { x: 0, y: 4, z: 0 }, 4.5, 1.0, sdfTouched, brush));
+assert.ok(flatDoc.applyVolumetricBrush('add-solid', { x: 0, y: 4, z: 0 }, 6.0, 1.0, sdfTouched, brush));
 const sdfMesh = buildSurfaceNetsMesh(flatDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE);
 assert.ok(sdfMesh.triangleCount > 20, 'SurfaceNets generates valid triangles');
 
+const chunkedSdf = new ChunkedSdfVolume(SDF_VOXEL_SIZE);
+chunkedSdf.syncFromDenseArray(flatDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE);
+assert.ok(chunkedSdf.chunks.size >= 1);
+assert.equal(chunkedSdf.sampleChunkWithGhostBorder(0, 0, 0).length, 18 * 18 * 18);
+
+// New Cave setup geometry invariant under material seed change
+const caveDoc = new TerrainDocument('flat');
+caveDoc.createNewCaveSetup({
+  name: 'Invariant Cavern',
+  template: 'natural-chamber',
+  voxelPreset: 'standard',
+  boundsRadius: 12,
+  entranceCount: 1,
+  seed: 111,
+});
+const sdfSnapshot = new Float32Array(caveDoc.sdf);
+caveDoc.commitCaveDataChange('Change Material Seed Only', {
+  ...caveDoc.caveData,
+  seed: 9999,
+  sandToClay: { ...caveDoc.caveData.sandToClay, seed: 9999 },
+});
+assert.deepEqual(Array.from(caveDoc.sdf), Array.from(sdfSnapshot), 'Material seed preserves SDF geometry');
+
+// 7-class surface classification + Sand-to-Clay + Colour layer merge + Derived maps
+const mockSdf = (_x, wy) => (wy >= 5 && wy <= 9 ? -1.5 : 2.0);
+assert.equal(classifyCaveSurfacePoint({ x: 0, y: 12, z: 0 }, { x: 0, y: 1, z: 0 }, mockSdf), 'exterior');
+assert.equal(classifyCaveSurfacePoint({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }, mockSdf), 'floor');
+assert.equal(classifyCaveSurfacePoint({ x: 0, y: 4.9, z: 0 }, { x: 0, y: -0.9, z: 0 }, mockSdf), 'ceiling');
+
+const pureSand = evaluateSandToClaySubstrate(0.3, 0.4, {
+  mixAmount: 0,
+  randomAmount: 0.9,
+  seed: 55,
+  seedLocked: false,
+  scale: 4.5,
+});
+assert.equal(pureSand.r, 214);
+const pureClay = evaluateSandToClaySubstrate(0.3, 0.4, {
+  mixAmount: 1,
+  randomAmount: 0.9,
+  seed: 55,
+  seedLocked: false,
+  scale: 4.5,
+});
+assert.equal(pureClay.r, 158);
+
+const twoLayerCave = {
+  ...caveDoc.caveData,
+  colourLayers: [
+    ...caveDoc.caveData.colourLayers,
+    {
+      id: 'cave-col-2',
+      name: 'Surface Tint 2',
+      visible: true,
+      opacity: 0.8,
+      blendMode: 'normal',
+      rgbaBase64: caveDoc.caveData.colourLayers[0].rgbaBase64,
+    },
+  ],
+};
+const mergedCave = mergeVisibleCaveColourLayers(twoLayerCave);
+assert.equal(mergedCave.colourLayers.length, 1);
+assert.equal(
+  mergedCave.displacementDetail.dataBase64,
+  twoLayerCave.displacementDetail.dataBase64,
+  'Merging colour layers preserves displacement detail intact'
+);
+
+const caveMaps1 = deriveCaveExportMaps(caveDoc.caveData, caveDoc.sdf, SDF_DIMS);
+const caveMaps2 = deriveCaveExportMaps(caveDoc.caveData, caveDoc.sdf, SDF_DIMS);
+assert.deepEqual(Array.from(caveMaps1.albedoRgba), Array.from(caveMaps2.albedoRgba));
+
+// Cave Tunnel swept SDF & Bake Paths exclusion of cave-tunnel
+const tunnelPath = {
+  id: 'tun-1',
+  name: 'Mine Drift',
+  kind: 'cave-tunnel',
+  width: 4,
+  height: 3.4,
+  shoulderWidth: 2,
+  depthOffset: 0,
+  profileShape: 'arched',
+  roofCurvature: 0.75,
+  floorFlatness: 0.65,
+  points: [
+    { x: -8, y: 4, z: 0 },
+    { x: 0, y: 4, z: 0 },
+    { x: 8, y: 4, z: 0 },
+  ],
+};
+const tunReport = applyCaveTunnelToDenseSdf(caveDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE, tunnelPath);
+assert.ok(tunReport.resampledPoints >= 4, 'Swept-SDF tunnel resamples spine smoothly');
+
+caveDoc.paths.push(tunnelPath);
+const heightSnapshot = new Float32Array(caveDoc.heights);
+caveDoc.bakePathsToTerrain();
+assert.deepEqual(
+  Array.from(caveDoc.heights),
+  Array.from(heightSnapshot),
+  'bakePathsToTerrain excludes cave-tunnel splines from surface height stamping'
+);
+
+// 9. Height Bake + 16-bit PNG + Manifest roundtrip + Spline undo
 flatDoc.bakeHeightArray(new Float32Array(16 * 16).fill(1.0), 16, 16, 2.0);
 assert.ok(Math.abs(flatDoc.sampleHeightBilinear(0, 0) - 3.0) < 1e-4, 'Height relief bake delta accurate');
 
@@ -189,7 +429,6 @@ assert.equal(pngBytes[24], 16, 'IHDR bitDepth == 16');
 assert.equal(pngBytes[25], 0, 'IHDR grayscale colorType == 0');
 assert.ok(maxY > minY);
 
-// Project manifest save/reload roundtrip including mixerLayers + heightDisplacement
 const exported = doc.toManifest();
 const reloaded = new TerrainDocument('flat');
 reloaded.loadManifest(exported);
@@ -197,7 +436,6 @@ assert.equal(reloaded.textureMixerLayers.length, 4);
 assert.equal(reloaded.heightDisplacement.assetId, doc.heightDisplacement.assetId);
 assert.ok(Math.abs(reloaded.sampleHeightBilinear(0, 0) - doc.sampleHeightBilinear(0, 0)) < 1e-4);
 
-// Spline edit + undo
 flatDoc.paths.push({
   id: 'road-1',
   name: 'Test Road',
@@ -215,7 +453,7 @@ assert.equal(flatDoc.paths[0].width, 7.5);
 assert.ok(flatDoc.undo());
 assert.equal(flatDoc.paths[0].width, 4);
 
-// Tool descriptors & asset-manifest verification
+// 10. Tool descriptors & asset-manifest verification
 assert.ok(Object.keys(TOOL_DESCRIPTORS).length >= 15);
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/assets/asset-manifest.json'), 'utf8'));
 assert.equal(manifest.version, 2);

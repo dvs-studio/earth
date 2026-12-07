@@ -139,8 +139,24 @@ These are repository/documentation/source integration changes only. No Nano Bana
   - Compiled and passed all CPU unit tests locally via `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` (`All landscaper_tests checks passed.`).
 
 ### Verification Limits (Honest Gaps)
-- Headless Chromium/Playwright is unavailable in this Linux container (`no-playwright`), so responsive screenshot/DOM-bound inspection for `DBG-0002` across `320..ultrawide` widths has not yet been executed in a live browser.
+- Headless Chromium/Playwright is unavailable in this Linux container (`no-playwright`), so responsive screenshot/DOM-bound inspection for `DBG-0002` across `320..ultrawide` widths and live WebGL pixel checks have not yet been executed in a headless browser.
 - Windows MSVC x64 CMake build (`windows-2022`), live Direct3D 11 window execution, and pinned Dear ImGui docking integration remain queued for Windows CI / local Windows testing.
+- `DBG-0001` (Nano Banana 2.1 generated asset replacement), `DBG-0008` (Owner GLB model pack), and `DBG-0009` (Deferred grass-card editor & templating) remain external/blocked or explicitly deferred.
+
+## 2026-12-07 — Browser UX, FPV, Texture Mixer/Selection, Water Shader, Cave/Tunnel System & Native C++20 Core Parity
+
+- **Implemented & Verified in TypeScript (`src/`) & C++20 Core (`native/`, `tests/unit/test_core.cpp`):**
+  - Shared rounded panel/button tokens, configurable N-panel background opacity, readiness-gated `StartupPreloader`, and persistent `SettingsModal` (`textureOptimizationEnabled` default OFF, `animatedOcean`, FPV/touch navigation preferences).
+  - Compact 65% visual `LeftToolShelf` preserving `>= 44×44` px touch hit targets, double-tap contextual right N-panel flyout (`Pin` / `Close`), `560ms` long-press help, split `LeftScenePanel` (upper brush/tool presets + lower sample templates with `SampleConfirmModal`), `TouchNavigationStateMachine` (`800ms` brush-start grace + 2-finger Hand override), and unlocked polar orbit.
+  - First-person `Orbit / FPV` mode with pointer-lock + `WASD`/`Space`/`Shift`, dual touch pads (`FpvTouchControls`), terrain-following eye height + SDF collision, and orbit pose restoration.
+  - Complete `TextureMixer` CRUD (add/delete/duplicate/rename/lock/reorder), gallery `Add as New Layer`, manual numeric seed/offset/rotation/scale/color randomisation across TS/GLSL/C++20/`TerrainPS.hlsl`, non-destructive `bakeCompositeMixerMaps`, confirmed Flatten, undoable `applyTextureFillBucket`, and non-destructive `TextureSelectionModal` (`Rect`/`Lasso`/`Wand` + crop + UV metadata).
+  - Depth-tinted shoreline water readability shader + decorative `Animated Ocean` time/seed controls, and expanded GPU/cache `DiagnosticsModal`.
+  - Sparse `ChunkedSdfVolume` (`16³` blocks with 1-voxel ghost border halo), `NewCaveModal` (geometry-invariant material seed), 7-class cave surface mixer + viewport pick, separate `CaveColourLayer` stack + exact `0..1` `Sand-to-Clay` substrate, hidden-by-default `displacementDetail`, `CaveExportModal` 7-map live preview & derivative export, and swept-SDF `cave-tunnel` carving separated from `Bake to Terrain` and standalone `Generate Path Mesh`.
+- **Verification Executed:**
+  - `npx tsc --noEmit` (0 errors)
+  - `npm run test:engine` (`scripts/verify-engine.mjs` passed all TS engine & parity assertions)
+  - `npm run assets:scan` (`public/assets/asset-manifest.json` 32 assets schema v2)
+  - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
 
 
 

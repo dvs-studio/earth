@@ -26,59 +26,25 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 
 ---
 
-## Owner acceptance follow-up (2026-12-06) — not yet verified
+## Owner acceptance follow-up & 2026-12-07 parity status
 
-| Capability | Browser status from source audit | Native Windows status | Acceptance still required |
+| Capability | Browser status | Native Windows status | Verification evidence & remaining gates |
 |---|---|---|---|
-| First-person FPV navigation | Pending; OrbitControls only | Pending | Orbit/FPV toggle, desktop mouse/WASD, touch joystick/look pad, terrain collision/follow, pose restore |
-| Texture mixer layer add/delete/duplicate/rename | Pending; enable/solo/reorder/assign exist | Pending | Undo/redo, persistence, add-from-gallery vs assign |
-| Composite material stack bake | Pending; only height relief bake found | Pending | Preserve source stack by default; explicit flatten; GLB/output-map verification |
-| Manual deterministic randomisation | Partial; amount + lock/reroll exist | Partial CPU seed/jitter | Numeric seed, offset/rotation/scale controls, spatial deterministic parity |
-| Custom owner GLB model library | Blocked on owner files | Blocked on owner files | Rock/tree/debris samples and shipped model folder received, indexed and tested |
-| Water surface readability | Partial; transparent reflective plane exists | Not visually verified | Visible wave/normal/depth response and quality-tier screenshots |
-| Memory/performance budget | Partial diagnostics/cache exist | Partial device/CPU diagnostics | GPU memory/cache metrics, profiling, adaptive scale/LOD/culling and low-spec evidence |
-| Nano Banana 2.1 asset provenance | Not verified; generation log names Gemini 4 Hydrogen | Shared asset source | Exact model ID and real generated/validated outputs |
+| First-person FPV navigation | Implemented (`Orbit / FPV`, pointer-lock WASD + touch pads, SDF/terrain follow, pose restore) | Pending UI host (Stage 5) | Browser TypeScript compile & controller wiring verified; live browser viewport/device playtest open. |
+| Texture mixer layer CRUD & composite bake | Implemented (add/del/dup/rename/lock, gallery new-layer, non-destructive `bakeCompositeMixerMaps`, Flatten confirm) | Implemented (`TextureMixer.cpp` composite bake) | Deterministic bake & undo/redo verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. |
+| Manual deterministic randomisation | Implemented (seed, offset X/Y, rotation, scale/color variance) | Implemented (`TextureMixer.cpp` + `TerrainPS.hlsl`) | Verified in CPU parity tests (`verify-engine.mjs`, `test_core.cpp`) and HLSL/GLSL shaders. |
+| Custom owner GLB model library | Blocked on owner files | Blocked on owner files | Owner rock/tree/debris samples and shipped model folder awaited; no placeholder GLBs invented. |
+| Water surface readability & Animated Ocean | Implemented (depth-tinted shoreline shader + optional `Animated Ocean` toggle/seed) | Planned (Stage 5 HLSL water pass) | Browser shader & Settings preference verified statically; live WebGL visual screenshots open. |
+| Opt-in Texture Optimisation & Diagnostics | Implemented (`SettingsModal`, `textureOptimizer.ts` LRU cache, `DiagnosticsModal` stats) | Planned (D3D11 SRV mip cache) |Verified in `verify-engine.mjs` (default OFF preserves native size; ON downsamples preserving aspect ratio). |
+| Nano Banana 2.1 asset provenance | Pending (not relabelled) | Shared asset source | Existing 6 Gemini primary + derived/procedural PNGs remain indexed; Nano Banana 2.1 batch pending. |
+| Grass-card main editor and templating | DEFERRED / ON HOLD | DEFERRED / ON HOLD | Strictly held pending owner editor workflow and template-generation decisions (`DBG-0009`). |
+| 65% compact tool shelf, flyouts & split Left N-panel | Implemented | Planned (Dear ImGui Stage 5) | Compact shelf (`>= 44px` hit target), double-tap flyouts, `560ms` long press & split N-panel compiled cleanly. |
+| Texture fill bucket & Pixel export selection | Implemented (`applyTextureFillBucket` contiguous/global + `TextureSelectionModal` Rect/Lasso/Wand) | Planned (Stage 5 tool panel) | Verified undo/redo flood-fill & crop/UV metadata selection math in `verify-engine.mjs`. |
+| 800ms touch brush grace, 2-finger override & polar unlock | Implemented (`TouchNavigationStateMachine`, `maxPolarAngle = PI - 0.04`) | Planned (WM_POINTER touch) | Verified state machine (`mouse` bypass, `800ms` grace, `activePointers.size === 0` restore) in `verify-engine.mjs`. |
+| Path editor & independent Path Mesh / Cave Tunnel | Implemented (3D points, per-point width/height, `Generate Path Mesh`, swept-SDF `Generate SDF Tunnel`) | Implemented (`CaveAndTunnel.cpp` SDF frames & tunnel carve) | Verified tunnel carving & exclusion from `bakePathsToTerrain` in `verify-engine.mjs` and `test_core.cpp`. |
+| Chunked SDF (`16³`), New Cave, 7-class Mixer, Sand-to-Clay & Cave Export | Implemented (`ChunkedSdfVolume`, `NewCaveModal`, `CaveSystem`, `CaveExportModal`) | Implemented (`CaveAndTunnel.cpp` CPU reference) | Verified chunk halo, invariant material seed, 7 classes, exact `0/1` Sand-to-Clay, layer merge & derived maps in Node + C++20. |
+| Readiness-gated Preloader & rounded N-panel tokens | Implemented (`StartupPreloader.tsx`, `index.css` tokens) | Planned (Stage 5 D3D11 host) | Verified phase-gated startup state & shared rounded control styling in TS/CSS build. |
 
+Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. Windows MSVC x64 D3D11 builds (`windows-2022`) and headless browser screenshot sweeps remain required before full production release sign-off.
 
----
-
-## 2026-12-07 owner UI/interaction audit
-
-| Capability | Current source finding | Status |
-|---|---|---|
-| Grass-card main editor and templating technology | Historical request exists; editor workflow/template technology awaits owner input | DEFERRED / ON HOLD |
-| 65% compact tool shelf | Current shelf uses standard button/icon/font sizes | Pending |
-| Double tap contextual right N-panel | No double-tap handler in shelf | Pending |
-| Left N-panel upper asset/brush + lower sample projects | Not verified in current UI | Pending |
-| Texture fill bucket | Existing channel fill only; dedicated texture bucket not verified | Pending |
-| Pixel selection for texture export | Not found in inspected export workflow | Pending |
-| 800ms two-finger Hand override | Current viewport pointer handlers do not implement it | Pending |
-| Orbit polar-axis unlock | Current OrbitControls maxPolarAngle is clamped near horizon | Pending |
-| Responsiveness-first optimisation | Basic diagnostics/cache exist; measurable interaction improvements not yet established | Pending |
-| Road/river spline | Point creation, global width/shoulder/depth, list/delete and terrain bake exist | Partial |
-| Independent path mesh generation | Bake to Mesh currently calls terrain height/material bake | Pending |
-
-
----
-
-## 2026-12-07 cave, settings, texturing and ocean parity additions
-
-| Capability | Browser current finding | Native current finding | Required acceptance |
-|---|---|---|---|
-| Texture optimisation preference | Not implemented/verified | Not implemented/verified | User toggle; predefined runtime max-width; source/layer/UV/export unchanged |
-| New Cave setup | Not verified | Not implemented | Initial settings chosen before creation; cave mixer active by default |
-| Per-cave mixer randomisation | Not verified | Not implemented | Unique persisted seed and repeatable distinct material distribution per cave |
-| Cave surface targeting | Not verified | Not implemented | Floor/wall/ceiling/overhang/entrance/tunnel/exterior target selection and viewport pick |
-| Texturing Layer colour stack | Not verified as separate cave system | Not implemented | Merge/delete, alpha-aware paint and undo; separate from surface mixer |
-| Sand-to-Clay base | Not implemented/verified | Not implemented | Noise/cloud blend; exact 0=sand and 1=clay; shows below transparent paint |
-| Procedural displacement-detail layer | Not implemented/verified | Not implemented | Hidden default, own eye, scalar add/reduce influence |
-| SDF-derived export maps | Not implemented/verified | Not implemented | Viewport preview/slider, combined-height normal, RGB and derived roughness/specular/metallic |
-| Cave Tunnel spline | Not implemented; path UI is road/river only | Not implemented | Editable 3D centreline, variable cross-section, swept-SDF carve and retained source spline |
-| Animated Ocean | Static water plane; no verified setting | Not implemented | Seeded continuous material animation, flat fallback, no terrain edits |
-| Startup preloader | Not verified | Not implemented | Essential-resource readiness gate and recoverable failure state |
-| Rounded buttons/N-panels | Not verified as global tokens | Not implemented | Shared rounded style; opacity applies to panel background only |
-
-Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. A row remains pending until both clients have actual test evidence; documentation is not implementation.
-
-
-**Queue rule (2026-12-07):** The grass-card main editor/template technology is deferred pending owner input. All other pending browser/native parity rows remain active; do not let the deferred row block their implementation or verification.
+**Queue rule (2026-12-07):** The grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending.

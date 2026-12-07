@@ -299,3 +299,19 @@ Grass-card clarification: the request itself is confirmed. The remaining gap is 
 The procedural grass-card main editor and its template-authoring/generation technology are deferred pending owner input. Do not build that editor, invent its template system or schedule it as an active milestone. Retain the historical request and provisional notes for later continuation.
 
 Every other outstanding task remains in the active queue according to docs/FEATURE_ROADMAP.md and docs/AI_STUDIO_EXECUTION_COMMAND.md. This includes UI shelf/N-panels, texture bucket/selection, touch navigation, responsiveness, path and cave work, settings, texturing/export, ocean, preloader, visual styling, asset work and browser/native parity/testing. The grass-card deferral must not block these tasks.
+
+---
+
+## 13. Handover update — 2026-12-07 (UX Upgrade, FPV, Mixer/Selection, Water Shader, Cave/Tunnel System & Native C++20 Core Parity)
+
+### Implemented & Verified Locally
+- **UI & Startup (`src/`):** Shared rounded tokens and N-panel background opacity (`src/index.css`), persistent `SettingsModal` (opt-in `Texture Optimisation` default OFF, `Max Texture Width`, `Animated Ocean`, `N-Panel Opacity`, `FPV Controls`), readiness-gated `StartupPreloader`, 65% visual `LeftToolShelf` (`>= 44×44` px touch hit targets), double-tap right inspector flyout with Pin/Close, split `LeftScenePanel` (tool presets + sample cards with Save/Discard/Cancel modal), and expanded `DiagnosticsModal`.
+- **Navigation & Touch (`TouchNavigationStateMachine`, `TerrainViewportController`):** `Orbit / FPV` toggle, desktop pointer-lock + `WASD`/`Space`/`Shift` movement, `FpvTouchControls` dual touch pads, terrain-following + SDF collision, orbit pose restore, `800ms` touch brush grace with 2-finger Hand override until all fingers release, and unlocked polar orbit (`maxPolarAngle = PI - 0.04`).
+- **Materials, Selection & Water:** Full `TextureMixer` CRUD + gallery New Layer + numeric spatial randomisation parity (`TextureMixer.ts` / GLSL / `native/core/TextureMixer.cpp` / `TerrainPS.hlsl`), non-destructive `bakeCompositeMixerMaps`, confirmed Flatten, undoable `applyTextureFillBucket`, non-destructive `TextureSelectionModal` (`Rect`/`Lasso`/`Wand` + crop + UV metadata), depth-tinted water shoreline shader, and decorative `Animated Ocean`.
+- **Volumetric Caves & Tunnels (`ChunkedSdfVolume`, `CaveSystem`, `native/volume/CaveAndTunnel.*`):** `16³` sparse chunked SDF with 1-voxel ghost border halo, `NewCaveModal` (geometry-invariant material seed), 7-class Cave Surface Mixer + direct viewport pick, separate colour paint stack + exact `0..1` `Sand-to-Clay` substrate, hidden-by-default scalar `displacementDetail`, `CaveExportModal` 7-map preview & derivative export, and swept-SDF `cave-tunnel` carving separated from `bakePathsToTerrain` and `generateStandalonePathMesh`.
+- **Automated Checks Passed:** `npx tsc --noEmit`, `npm run test:engine`, `npm run assets:scan`, and Linux `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` compilation/execution of `tests/unit/test_core.cpp --assets public/assets` (all assertions passed, zero warnings).
+
+### Open External / CI Gates (Do Not Misstate)
+1. Live Chromium/Playwright screenshot sweep across `320..ultrawide` (`DBG-0002`, no Chromium installed in container) and physical touch device timing measurement (`DBG-0013`).
+2. Windows MSVC x64 CMake build (`windows-2022`), live D3D11 execution, and pinned Dear ImGui docking stage UI.
+3. Nano Banana 2.1 model image generation (`DBG-0001`), owner GLB library delivery (`DBG-0008`), and deferred grass-card editor/templating (`DBG-0009`).

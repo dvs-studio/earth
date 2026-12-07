@@ -1,14 +1,21 @@
 import React, { useRef } from 'react';
 import {
+  Anchor,
   ArrowDownToLine,
   ArrowUpFromLine,
   Blend,
+  Box,
   Crosshair,
+  Droplet,
   Eraser,
+  Footprints,
   Info,
+  Layers,
   Minus,
   PaintBucket,
   Paintbrush,
+  Palette,
+  Pipette,
   Plus,
   Route,
   Sparkles,
@@ -42,6 +49,8 @@ interface LeftToolShelfProps {
   onSelectScatterTool: (t: ScatterTool) => void;
   onApplyAutoBiome: () => void;
   onFillMaterial: (ch: MaterialChannel) => void;
+  onOpenNewCave: () => void;
+  onOpenToolFlyout: (toolId: string) => void;
   onShowToolHelp: (descriptor: ToolDescriptor, mode: 'hover' | 'card') => void;
   onHideHoverHelp: () => void;
 }
@@ -75,12 +84,15 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   onSelectScatterTool,
   onApplyAutoBiome,
   onFillMaterial,
+  onOpenNewCave,
+  onOpenToolFlyout,
   onShowToolHelp,
   onHideHoverHelp,
 }) => {
   const hoverTimerRef = useRef<number | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const suppressNextClickRef = useRef(false);
+  const lastTapRef = useRef<{ toolId: string; ts: number }>({ toolId: '', ts: 0 });
 
   const clearTimers = () => {
     if (hoverTimerRef.current !== null) {
@@ -93,17 +105,22 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
     }
   };
 
+  /**
+   * 65% visual scale inside guaranteed >= 44x44 CSS px touch hit targets (DBG-0010).
+   * Single tap selects tool; double tap / double click opens contextual Right N-panel flyout;
+   * 560ms long-press shows ToolHelpCard without activating the tool.
+   */
   const renderToolButton = (
     toolId: string,
     label: string,
     Icon: React.FC<{ className?: string }>,
     active: boolean,
-    activeClass: string,
+    activeVisualClass: string,
     onSelect: () => void
   ) => {
     const desc = TOOL_DESCRIPTORS[toolId];
     return (
-      <div key={toolId} className="inline-flex items-center shrink-0 rounded-md border border-[#2a313b] bg-[#14181c]">
+      <div key={toolId} className="inline-flex items-center shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -111,7 +128,14 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               suppressNextClickRef.current = false;
               return;
             }
+            const now = performance.now();
+            const isDouble =
+              lastTapRef.current.toolId === toolId && now - lastTapRef.current.ts <= 340;
+            lastTapRef.current = { toolId, ts: now };
             onSelect();
+            if (isDouble) {
+              onOpenToolFlyout(toolId);
+            }
           }}
           onMouseEnter={() => {
             if (!desc) return;
@@ -138,12 +162,19 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           onTouchEnd={() => clearTimers()}
           onTouchCancel={() => clearTimers()}
           aria-pressed={active}
-          className={`min-h-[44px] flex items-center gap-2 px-3 text-xs font-medium rounded-l-md whitespace-nowrap transition-colors cursor-pointer ${
-            active ? activeClass : 'text-[#c7cdd6] hover:bg-[#1e242c]'
-          }`}
+          title={`${label} (double-tap to open tool flyout)`}
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center px-0.5 cursor-pointer group"
         >
-          <Icon className="w-3.5 h-3.5 shrink-0" />
-          <span>{label}</span>
+          <span
+            className={`h-[28px] inline-flex items-center gap-1.5 px-2 text-[10.5px] font-medium whitespace-nowrap border rounded-[var(--radius-btn)] transition-colors ${
+              active
+                ? `${activeVisualClass} border-[#33485e]`
+                : 'bg-[#14181c] text-[#c7cdd6] border-[#2a313b] group-hover:bg-[#1e242c]'
+            }`}
+          >
+            <Icon className="w-2.5 h-2.5 shrink-0" />
+            <span>{label}</span>
+          </span>
         </button>
         {desc && (
           <button
@@ -151,25 +182,47 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             onClick={() => onShowToolHelp(desc, 'card')}
             aria-label={`Help for ${label}`}
             title={`Show ${label} guide`}
-            className="min-h-[44px] min-w-[34px] grid place-items-center text-[#7e8794] hover:text-[#79d6f0] hover:bg-[#1e242c] border-l border-[#28303a] rounded-r-md cursor-pointer"
+            className="min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center cursor-pointer group"
           >
-            <Info className="w-3.5 h-3.5" />
+            <span className="h-[28px] w-[24px] inline-flex items-center justify-center rounded-[var(--radius-btn)] bg-[#14181c] border border-[#28303a] text-[#7e8794] group-hover:text-[#79d6f0] group-hover:bg-[#1e242c]">
+              <Info className="w-2.5 h-2.5" />
+            </span>
           </button>
         )}
       </div>
     );
   };
 
+  const renderActionPill = (
+    key: string,
+    label: string,
+    Icon: React.FC<{ className?: string }>,
+    iconColorClass: string,
+    onClick: () => void
+  ) => (
+    <button
+      key={key}
+      type="button"
+      onClick={onClick}
+      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center px-0.5 cursor-pointer group shrink-0"
+    >
+      <span className="h-[28px] inline-flex items-center gap-1.5 px-2 text-[10.5px] font-medium whitespace-nowrap border border-[#2a313b] bg-[#14181c] text-[#c7cdd6] group-hover:bg-[#1e242c] rounded-[var(--radius-btn)]">
+        <Icon className={`w-2.5 h-2.5 shrink-0 ${iconColorClass}`} />
+        <span>{label}</span>
+      </span>
+    </button>
+  );
+
   return (
     <section
       aria-label="Contextual Tool Shelf"
-      className="w-full bg-[#16191d] border-b border-[#282e36] px-2.5 py-1.5 flex items-center gap-2.5 overflow-x-auto shrink-0 z-20"
+      className="w-full bg-[#16191d] border-b border-[#282e36] px-2 py-0.5 flex items-center gap-2 overflow-x-auto shrink-0 z-20"
     >
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] pr-2.5 border-r border-[#2d343e] shrink-0 whitespace-nowrap">
-        {workspace} Tools
+      <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#7e8794] pr-2 border-r border-[#2d343e] shrink-0 whitespace-nowrap">
+        {workspace}
       </div>
 
-      <div className="flex items-center gap-1.5 min-w-max">
+      <div className="flex items-center gap-0.5 min-w-max">
         {workspace === 'terrain' &&
           TERRAIN_TOOLS.map((tool) =>
             renderToolButton(
@@ -192,27 +245,34 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               'bg-[#1c2b28] text-[#34d399]',
               () => onSelectMaterialTool('paint')
             )}
-            <button
-              type="button"
-              onClick={onApplyAutoBiome}
-              className="min-h-[44px] flex items-center gap-2 px-3 rounded-md text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#2a313b] bg-[#14181c] whitespace-nowrap cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#34d399]" />
-              <span>Auto-Biome by Slope</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onFillMaterial(materialChannel)}
-              className="min-h-[44px] flex items-center gap-2 px-3 rounded-md text-xs text-[#c7cdd6] hover:bg-[#1e232a] border border-[#2a313b] bg-[#14181c] whitespace-nowrap cursor-pointer"
-            >
-              <PaintBucket className="w-3.5 h-3.5 text-[#9aa3af]" />
-              <span>Fill Active Layer</span>
-            </button>
+            {renderToolButton(
+              'texture-fill',
+              'Texture Fill Bucket',
+              PaintBucket,
+              materialTool === 'texture-fill',
+              'bg-[#192b36] text-[#38bdf8]',
+              () => onSelectMaterialTool('texture-fill')
+            )}
+            {renderActionPill(
+              'auto-biome',
+              'Auto-Biome by Slope',
+              Sparkles,
+              'text-[#34d399]',
+              onApplyAutoBiome
+            )}
+            {renderActionPill(
+              'fill-layer',
+              'Fill Channel',
+              Layers,
+              'text-[#9aa3af]',
+              () => onFillMaterial(materialChannel)
+            )}
           </>
         )}
 
         {workspace === 'volumetric' && (
           <>
+            {renderActionPill('new-cave', 'New Cave', Box, 'text-[#38bdf8]', onOpenNewCave)}
             {renderToolButton(
               'add-solid',
               'Add Solid SDF',
@@ -223,7 +283,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             )}
             {renderToolButton(
               'carve-void',
-              'Carve Cave / Void',
+              'Carve Void',
               Eraser,
               volumetricTool === 'carve-void',
               'bg-[#2b2419] text-[#f59e0b]',
@@ -231,11 +291,35 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             )}
             {renderToolButton(
               'smooth-sdf',
-              'Smooth Volume',
+              'Smooth SDF',
               Blend,
               volumetricTool === 'smooth-sdf',
               'bg-[#2b2419] text-[#f59e0b]',
               () => onSelectVolumetricTool('smooth-sdf')
+            )}
+            {renderToolButton(
+              'pick-cave-surface',
+              'Pick Surface',
+              Pipette,
+              volumetricTool === 'pick-cave-surface',
+              'bg-[#1c2b28] text-[#34d399]',
+              () => onSelectVolumetricTool('pick-cave-surface')
+            )}
+            {renderToolButton(
+              'paint-cave-colour',
+              'Cave Paint',
+              Palette,
+              volumetricTool === 'paint-cave-colour',
+              'bg-[#192836] text-[#38bdf8]',
+              () => onSelectVolumetricTool('paint-cave-colour')
+            )}
+            {renderToolButton(
+              'paint-cave-displacement',
+              'Detail Disp',
+              Sparkles,
+              volumetricTool === 'paint-cave-displacement',
+              'bg-[#291e33] text-[#c084fc]',
+              () => onSelectVolumetricTool('paint-cave-displacement')
             )}
           </>
         )}
@@ -244,7 +328,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           <>
             {renderToolButton(
               'draw-road',
-              'Plot Road Spline',
+              'Road',
               Route,
               pathTool === 'draw-road',
               'bg-[#2b2419] text-[#f59e0b]',
@@ -252,11 +336,43 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
             )}
             {renderToolButton(
               'draw-river',
-              'Plot River Channel',
+              'River',
               Waves,
               pathTool === 'draw-river',
               'bg-[#192833] text-[#38bdf8]',
               () => onSelectPathTool('draw-river')
+            )}
+            {renderToolButton(
+              'draw-footpath',
+              'Footpath',
+              Footprints,
+              pathTool === 'draw-footpath',
+              'bg-[#242921] text-[#a3e635]',
+              () => onSelectPathTool('draw-footpath')
+            )}
+            {renderToolButton(
+              'draw-shoreline',
+              'Shoreline',
+              Droplet,
+              pathTool === 'draw-shoreline',
+              'bg-[#182830] text-[#67e8f9]',
+              () => onSelectPathTool('draw-shoreline')
+            )}
+            {renderToolButton(
+              'draw-bridge',
+              'Bridge',
+              Anchor,
+              pathTool === 'draw-bridge',
+              'bg-[#292233] text-[#c084fc]',
+              () => onSelectPathTool('draw-bridge')
+            )}
+            {renderToolButton(
+              'draw-cave-tunnel',
+              'Cave Tunnel',
+              Box,
+              pathTool === 'draw-cave-tunnel',
+              'bg-[#2e1e1c] text-[#fb7185]',
+              () => onSelectPathTool('draw-cave-tunnel')
             )}
           </>
         )}
@@ -283,8 +399,8 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
         )}
 
         {(workspace === 'environment' || workspace === 'export') && (
-          <span className="text-xs text-[#8d96a3] px-1">
-            Use the right inspector panel to adjust {workspace === 'environment' ? 'water, solar rig & quality tier' : 'GLB, 16-bit heightmap PNG, and .earth.json exports'}.
+          <span className="text-[11px] text-[#8d96a3] px-1">
+            Use the right inspector panel to adjust {workspace === 'environment' ? 'water, Animated Ocean, solar rig & quality tier' : 'GLB, 16-bit heightmap PNG, texture selection, and .earth.json exports'}.
           </span>
         )}
       </div>

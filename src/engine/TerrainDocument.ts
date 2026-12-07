@@ -1,8 +1,11 @@
 import { sharedBrushMaskSampler } from './BrushMaskSampler';
+import { createNewCaveDocument, NewCaveOptions } from './CaveSystem';
+import { applyCaveTunnelToDenseSdf, ChunkedSdfVolume, TunnelGenerationReport } from './ChunkedSdfVolume';
 import { fbm2D, mulberry32, ridgedFbm2D } from './noise';
 import { createDefaultMixerLayers } from './TextureMixer';
 import {
   BrushSettings,
+  CaveDocumentData,
   ChunkMetadata,
   EnvironmentSettings,
   FalloffCurve,
@@ -18,6 +21,7 @@ import {
   TerrainConstraints,
   TerrainPreset,
   TerrainTool,
+  TextureFillOptions,
   TextureMixerLayer,
   VolumetricTool,
 } from './types';
@@ -115,6 +119,7 @@ export class TerrainDocument {
   public heights: Float32Array;
   public weights: Float32Array; // 4 floats per vertex: [grass, rock, sand, snow]
   public sdf: Float32Array;
+  public chunkedSdf: ChunkedSdfVolume = new ChunkedSdfVolume(SDF_VOXEL_SIZE);
   public paths: SplinePath[] = [];
   public scatter: ScatterInstance[] = [];
   public environment: EnvironmentSettings = {
@@ -125,6 +130,15 @@ export class TerrainDocument {
     fogDensity: 0.0038,
     exposure: 1.08,
     qualityTier: 'standard',
+    oceanSeed: 7421,
+    waterTint: '#1d5c7a',
+    waterDeepTint: '#0c2c3d',
+    waterOpacity: 0.8,
+    waterRoughness: 0.14,
+    waterReflectionStrength: 0.72,
+    waterWaveScale: 1.0,
+    waterWaveSpeed: 1.0,
+    waterShoreDepth: 1.8,
   };
   public chunks: ChunkMetadata[] = [];
   public textureMixerLayers: TextureMixerLayer[] = createDefaultMixerLayers();
@@ -136,6 +150,14 @@ export class TerrainDocument {
     displacementScale: 4.5,
     bumpStrength: 0.45,
   };
+  public caveData: CaveDocumentData = createNewCaveDocument({
+    name: 'Default Stone Study',
+    template: 'stone-arch',
+    voxelPreset: 'standard',
+    boundsRadius: 20,
+    entranceCount: 2,
+    seed: 4242,
+  });
   public undoStack: HistoryDelta[] = [];
   public redoStack: HistoryDelta[] = [];
   public isDirtySave = false;
@@ -172,7 +194,27 @@ export class TerrainDocument {
     this.generatePresetInternal(initialPreset);
     this.seedInitialScatter();
     this.recomputeAllChunkBounds();
+    this.syncChunkedSdf();
     this.isDirtySave = false;
+  }
+
+  public syncChunkedSdf(): void {
+    this.chunkedSdf.syncFromDenseArray(this.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE);
+  }
+
+  public sampleSdfWorld(wx: number, wy: number, wz: number): number {
+    const [nx, ny, nz] = SDF_DIMS;
+    const [ox, oy, oz] = SDF_ORIGIN;
+    const fx = (wx - ox) / SDF_VOXEL_SIZE;
+    const fy = (wy - oy) / SDF_VOXEL_SIZE;
+    const fz = (wz - oz) / SDF_VOXEL_SIZE;
+    if (fx < 0 || fy < 0 || fz < 0 || fx >= nx - 1 || fy >= ny - 1 || fz >= nz - 1) {
+      return 10;
+    }
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const iz = Math.floor(fz);
+    return this.sdf[(iz * ny + iy) * nx + ix];
   }
 
   public gridToWorldX(gx: number): number {
@@ -874,6 +916,7 @@ export class TerrainDocument {
       }
     }
 
+    this.syncChunkedSdf();
     this.pushCommand({
       id: `cmd-${Date.now()}`,
       label: 'Generate Volumetric Stone Arch',
@@ -891,6 +934,7 @@ export class TerrainDocument {
     const sIdx = new Uint32Array(this.sdf.length);
     for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
     this.sdf.fill(10);
+    this.syncChunkedSdf();
     this.pushCommand({
       id: `cmd-${Date.now()}`,
       label: 'Clear Volumetric SDF',
@@ -905,6 +949,7 @@ export class TerrainDocument {
 
   public commitSdfStroke(label: string, touchedMap: Map<number, number>): void {
     if (touchedMap.size === 0) return;
+    this.syncChunkedSdf();
     const indices = new Uint32Array(touchedMap.size);
     const before = new Float32Array(touchedMap.size);
     const after = new Float32Array(touchedMap.size);
@@ -1094,7 +1139,14 @@ export class TerrainDocument {
   }
 
   public bakePathsToTerrain(): number[] {
-    if (this.paths.length === 0) return [];
+    const terrainPaths = this.paths.filter(
+      (p) =>
+        p.enabled !== false &&
+        p.kind !== 'cave-tunnel' &&
+        p.kind !== 'bridge' &&
+        p.points.length >= 2
+    );
+    if (terrainPaths.length === 0) return [];
 
     const beforeH = new Float32Array(this.heights);
     const beforeW = new Float32Array(this.weights);
@@ -1103,8 +1155,7 @@ export class TerrainDocument {
     const wIdx = new Uint32Array(this.weights.length);
     for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
 
-    for (const path of this.paths) {
-      if (path.points.length < 2) continue;
+    for (const path of terrainPaths) {
       const halfW = path.width * 0.5;
       const totalReach = halfW + path.shoulderWidth;
 
@@ -1136,20 +1187,16 @@ export class TerrainDocument {
 
           if (bestDist <= totalReach) {
             const idx = gz * GRID_SIZE + gx;
-            const blend =
-              bestDist <= halfW
-                ? 1
-                : 1 - evaluateFalloff(1 - (bestDist - halfW) / Math.max(0.1, path.shoulderWidth), 'smoothstep');
             const factor = bestDist <= halfW ? 1 : 1 - ((bestDist - halfW) / Math.max(0.1, path.shoulderWidth));
             const smoothFactor = factor * factor * (3 - 2 * factor);
             const alpha = bestDist <= halfW ? 1 : smoothFactor;
 
             this.heights[idx] = this.heights[idx] + (targetY - this.heights[idx]) * alpha;
 
-            // Paint road rock/gravel or river sand bed
             const wBase = idx * 4;
-            const matChannel = path.kind === 'river' ? 2 : 1;
-            const paintStrength = Math.min(1, (bestDist <= halfW ? 0.92 : blend * 0.45));
+            const matChannel =
+              path.kind === 'river' || path.kind === 'shoreline' ? 2 : path.kind === 'footpath' ? 0 : 1;
+            const paintStrength = Math.min(1, bestDist <= halfW ? 0.92 : smoothFactor * 0.45);
             for (let c = 0; c < 4; c++) {
               this.weights[wBase + c] *= 1 - paintStrength;
             }
@@ -1176,9 +1223,56 @@ export class TerrainDocument {
     return tiles;
   }
 
+  public generateCaveTunnelSdf(pathId?: string): TunnelGenerationReport {
+    const targets = this.paths.filter(
+      (p) =>
+        p.kind === 'cave-tunnel' &&
+        p.enabled !== false &&
+        p.points.length >= 2 &&
+        (!pathId || p.id === pathId)
+    );
+    if (targets.length === 0) {
+      return { modifiedVoxels: 0, touchedChunkKeys: [], selfIntersectionCount: 0, resampledPoints: 0 };
+    }
+
+    const beforeSdf = new Float32Array(this.sdf);
+    const sIdx = new Uint32Array(this.sdf.length);
+    for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
+
+    const totalReport: TunnelGenerationReport = {
+      modifiedVoxels: 0,
+      touchedChunkKeys: [],
+      selfIntersectionCount: 0,
+      resampledPoints: 0,
+    };
+
+    for (const tunnel of targets) {
+      const rep = applyCaveTunnelToDenseSdf(this.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE, tunnel);
+      totalReport.modifiedVoxels += rep.modifiedVoxels;
+      totalReport.selfIntersectionCount += rep.selfIntersectionCount;
+      totalReport.resampledPoints += rep.resampledPoints;
+      for (const k of rep.touchedChunkKeys) {
+        if (!totalReport.touchedChunkKeys.includes(k)) totalReport.touchedChunkKeys.push(k);
+      }
+    }
+
+    this.syncChunkedSdf();
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: 'Generate SDF Tunnel',
+      timestamp: Date.now(),
+      sdfIndices: sIdx,
+      beforeSdf,
+      afterSdf: new Float32Array(this.sdf),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return totalReport;
+  }
+
   public updateSplinePath(
     pathId: string,
-    patch: Partial<Pick<SplinePath, 'width' | 'shoulderWidth' | 'depthOffset' | 'name'>>,
+    patch: Partial<Omit<SplinePath, 'id'>>,
     recordHistory = true
   ): boolean {
     const idx = this.paths.findIndex((p) => p.id === pathId);
@@ -1197,6 +1291,303 @@ export class TerrainDocument {
     this.modifiedAt = new Date().toISOString();
     this.isDirtySave = true;
     return true;
+  }
+
+  public insertSplinePoint(pathId: string, afterIndex: number): boolean {
+    const path = this.paths.find((p) => p.id === pathId);
+    if (!path || path.points.length < 2) return false;
+    const idx = Math.max(0, Math.min(path.points.length - 2, afterIndex));
+    const a = path.points[idx];
+    const b = path.points[idx + 1];
+    const before = structuredClone(this.paths);
+    path.points.splice(idx + 1, 0, {
+      x: (a.x + b.x) * 0.5,
+      y: (a.y + b.y) * 0.5,
+      z: (a.z + b.z) * 0.5,
+      width: a.width !== undefined && b.width !== undefined ? (a.width + b.width) * 0.5 : undefined,
+      height: a.height !== undefined && b.height !== undefined ? (a.height + b.height) * 0.5 : undefined,
+      chamberScale: ((a.chamberScale ?? 1) + (b.chamberScale ?? 1)) * 0.5,
+    });
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Insert Point (${path.name})`,
+      timestamp: Date.now(),
+      beforePaths: before,
+      afterPaths: structuredClone(this.paths),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return true;
+  }
+
+  public deleteSplinePoint(pathId: string, pointIndex: number): boolean {
+    const path = this.paths.find((p) => p.id === pathId);
+    if (!path || pointIndex < 0 || pointIndex >= path.points.length || path.points.length <= 2) {
+      return false;
+    }
+    const before = structuredClone(this.paths);
+    path.points.splice(pointIndex, 1);
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Delete Point (${path.name})`,
+      timestamp: Date.now(),
+      beforePaths: before,
+      afterPaths: structuredClone(this.paths),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return true;
+  }
+
+  public reverseSplinePath(pathId: string): boolean {
+    const path = this.paths.find((p) => p.id === pathId);
+    if (!path || path.points.length < 2) return false;
+    const before = structuredClone(this.paths);
+    path.points.reverse();
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Reverse Spline (${path.name})`,
+      timestamp: Date.now(),
+      beforePaths: before,
+      afterPaths: structuredClone(this.paths),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return true;
+  }
+
+  public smoothSplinePath(pathId: string): boolean {
+    const path = this.paths.find((p) => p.id === pathId);
+    if (!path || path.points.length < 3) return false;
+    const before = structuredClone(this.paths);
+    const orig = structuredClone(path.points);
+    for (let i = 1; i < orig.length - 1; i++) {
+      path.points[i] = {
+        ...orig[i],
+        x: orig[i - 1].x * 0.25 + orig[i].x * 0.5 + orig[i + 1].x * 0.25,
+        y: orig[i - 1].y * 0.25 + orig[i].y * 0.5 + orig[i + 1].y * 0.25,
+        z: orig[i - 1].z * 0.25 + orig[i].z * 0.5 + orig[i + 1].z * 0.25,
+      };
+    }
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Smooth Spline (${path.name})`,
+      timestamp: Date.now(),
+      beforePaths: before,
+      afterPaths: structuredClone(this.paths),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+    return true;
+  }
+
+  /**
+   * Texture Fill Bucket (DBG-0011): Flood-fills material weights in contiguous or global mode.
+   */
+  public applyTextureFillBucket(
+    wx: number,
+    wz: number,
+    targetChannel: MaterialChannel,
+    options: TextureFillOptions,
+    brush: BrushSettings
+  ): number[] {
+    const startGx = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(this.worldToGridX(wx))));
+    const startGz = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(this.worldToGridZ(wz))));
+    const startIdx = startGz * GRID_SIZE + startGx;
+    const startW = [
+      this.weights[startIdx * 4],
+      this.weights[startIdx * 4 + 1],
+      this.weights[startIdx * 4 + 2],
+      this.weights[startIdx * 4 + 3],
+    ];
+
+    const beforeW = new Float32Array(this.weights);
+    const wIdx = new Uint32Array(this.weights.length);
+    for (let i = 0; i < wIdx.length; i++) wIdx[i] = i;
+
+    const tol = Math.max(0.02, Math.min(1.0, options.tolerance));
+    const op = Math.max(0.05, Math.min(1.0, options.opacity));
+
+    const matches = (gx: number, gz: number): boolean => {
+      const idx = gz * GRID_SIZE + gx;
+      const base = idx * 4;
+      const dist = Math.hypot(
+        this.weights[base] - startW[0],
+        this.weights[base + 1] - startW[1],
+        this.weights[base + 2] - startW[2],
+        this.weights[base + 3] - startW[3]
+      );
+      if (dist > tol * 1.45) return false;
+      if (options.respectConstraints && brush.constraints.enabled) {
+        const h = this.heights[idx];
+        const slopeDeg = (Math.atan(this.sampleSlope(gx, gz)) * 180) / Math.PI;
+        if (!passesTerrainConstraints(h, slopeDeg, brush.constraints)) return false;
+      }
+      if (options.respectMask && brush.mask.enabled) {
+        const pWx = this.gridToWorldX(gx);
+        const pWz = this.gridToWorldZ(gz);
+        const m = sharedBrushMaskSampler.sample(brush.mask, pWx, pWz, wx, wz, Math.max(4, brush.radius * 2), wx, wz);
+        if (m < 0.2) return false;
+      }
+      return true;
+    };
+
+    const filled = new Uint8Array(GRID_SIZE * GRID_SIZE);
+    if (options.mode === 'global') {
+      for (let gz = 0; gz < GRID_SIZE; gz++) {
+        for (let gx = 0; gx < GRID_SIZE; gx++) {
+          if (matches(gx, gz)) filled[gz * GRID_SIZE + gx] = 1;
+        }
+      }
+    } else {
+      const queue: number[] = [startIdx];
+      const visited = new Uint8Array(GRID_SIZE * GRID_SIZE);
+      visited[startIdx] = 1;
+      while (queue.length > 0) {
+        const idx = queue.pop()!;
+        const gx = idx % GRID_SIZE;
+        const gz = Math.floor(idx / GRID_SIZE);
+        if (!matches(gx, gz)) continue;
+        filled[idx] = 1;
+        const nbs = [
+          gx > 0 ? idx - 1 : -1,
+          gx < GRID_SIZE - 1 ? idx + 1 : -1,
+          gz > 0 ? idx - GRID_SIZE : -1,
+          gz < GRID_SIZE - 1 ? idx + GRID_SIZE : -1,
+        ];
+        for (const nb of nbs) {
+          if (nb >= 0 && !visited[nb]) {
+            visited[nb] = 1;
+            queue.push(nb);
+          }
+        }
+      }
+    }
+
+    let count = 0;
+    for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+      if (!filled[i]) continue;
+      count++;
+      const base = i * 4;
+      if (options.blendMode === 'replace' && op >= 0.99) {
+        for (let c = 0; c < 4; c++) {
+          this.weights[base + c] = c === targetChannel ? 1 : 0;
+        }
+      } else {
+        for (let c = 0; c < 4; c++) {
+          const target = c === targetChannel ? 1 : 0;
+          this.weights[base + c] = this.weights[base + c] * (1 - op) + target * op;
+        }
+      }
+    }
+
+    if (count === 0) return [];
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `Texture Fill (${options.mode})`,
+      timestamp: Date.now(),
+      weightIndices: wIdx,
+      beforeWeights: beforeW,
+      afterWeights: new Float32Array(this.weights),
+    });
+    const tiles = this.chunks.map((c) => c.id);
+    this.markTilesDirty(tiles);
+    return tiles;
+  }
+
+  public commitMixerLayersChange(label: string, nextLayers: TextureMixerLayer[]): void {
+    const before = structuredClone(this.textureMixerLayers);
+    this.textureMixerLayers = structuredClone(nextLayers);
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      beforeMixerLayers: before,
+      afterMixerLayers: structuredClone(this.textureMixerLayers),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  /**
+   * Creates a new cave SDF geometry + CaveDocumentData per New Cave Dialog (CAVE_AND_TUNNEL_WORKFLOW §3).
+   * Material seed affects ONLY material distribution, never randomly distorting cave geometry.
+   */
+  public createNewCaveSetup(opts: NewCaveOptions): void {
+    const beforeSdf = new Float32Array(this.sdf);
+    const sIdx = new Uint32Array(this.sdf.length);
+    for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
+    const beforeCave = structuredClone(this.caveData);
+
+    this.sdf.fill(10);
+    const [nx, ny, nz] = SDF_DIMS;
+    const [ox, oy, oz] = SDF_ORIGIN;
+    const baseH = this.sampleHeightBilinear(0, 0);
+    const r = Math.max(6, Math.min(22, opts.boundsRadius));
+
+    if (opts.template !== 'empty') {
+      for (let z = 1; z < nz - 1; z++) {
+        const wz = oz + z * SDF_VOXEL_SIZE;
+        for (let y = 1; y < ny - 1; y++) {
+          const wy = oy + y * SDF_VOXEL_SIZE;
+          for (let x = 1; x < nx - 1; x++) {
+            const wx = ox + x * SDF_VOXEL_SIZE;
+            let d = 10;
+            if (opts.template === 'stone-arch') {
+              const archY = baseH + 5.5 - Math.pow(wx / (r * 0.55), 2) * 5.2;
+              const tubeDist = Math.hypot(wy - archY, wz * 1.15) - 3.6;
+              const rockShell = fbm2D(wx * 0.14, wz * 0.14 + wy * 0.1, 888, 3) * 1.1;
+              d = Math.max(tubeDist + rockShell, Math.abs(wx) - r * 0.72);
+            } else if (opts.template === 'natural-chamber') {
+              const shellDist = Math.hypot(wx, (wy - baseH - 2.5) * 1.25, wz) - r * 0.65;
+              const innerVoid = -(Math.hypot(wx, (wy - baseH - 2.0) * 1.35, wz) - r * 0.42);
+              const entrance = -(Math.hypot(wy - baseH - 1.5, wx) - 2.8);
+              const carveMouth = wz > 0 ? entrance : -10;
+              d = Math.max(shellDist, Math.max(innerVoid, wz > 0 && opts.entranceCount > 0 ? carveMouth : innerVoid));
+            } else if (opts.template === 'tunnel' || opts.template === 'chamber-tunnel') {
+              const mound = Math.hypot(wx * 0.75, (wy - baseH - 2.2) * 1.25, wz * 0.6) - r * 0.7;
+              const bore = -(Math.hypot(wx, wy - baseH - 1.8) - 2.7);
+              const chamber =
+                opts.template === 'chamber-tunnel'
+                  ? -(Math.hypot(wx, (wy - baseH - 2.5) * 1.2, wz) - r * 0.34)
+                  : 10;
+              d = Math.max(mound, Math.min(bore, chamber));
+            }
+            this.sdf[(z * ny + y) * nx + x] = d;
+          }
+        }
+      }
+    }
+
+    this.caveData = createNewCaveDocument(opts);
+    this.syncChunkedSdf();
+
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label: `New Cave: ${opts.name}`,
+      timestamp: Date.now(),
+      sdfIndices: sIdx,
+      beforeSdf,
+      afterSdf: new Float32Array(this.sdf),
+      beforeCave,
+      afterCave: structuredClone(this.caveData),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
+  }
+
+  public commitCaveDataChange(label: string, nextCave: CaveDocumentData): void {
+    const before = structuredClone(this.caveData);
+    this.caveData = structuredClone(nextCave);
+    this.pushCommand({
+      id: `cmd-${Date.now()}`,
+      label,
+      timestamp: Date.now(),
+      beforeCave: before,
+      afterCave: structuredClone(this.caveData),
+    });
+    this.modifiedAt = new Date().toISOString();
+    this.isDirtySave = true;
   }
 
   public bakeHeightArray(
@@ -1430,12 +1821,19 @@ export class TerrainDocument {
       for (let i = 0; i < cmd.sdfIndices.length; i++) {
         this.sdf[cmd.sdfIndices[i]] = cmd.beforeSdf[i];
       }
+      this.syncChunkedSdf();
     }
     if (cmd.beforePaths) {
       this.paths = structuredClone(cmd.beforePaths);
     }
     if (cmd.beforeScatter) {
       this.scatter = structuredClone(cmd.beforeScatter);
+    }
+    if (cmd.beforeMixerLayers) {
+      this.textureMixerLayers = structuredClone(cmd.beforeMixerLayers);
+    }
+    if (cmd.beforeCave) {
+      this.caveData = structuredClone(cmd.beforeCave);
     }
 
     this.redoStack.push(cmd);
@@ -1462,12 +1860,19 @@ export class TerrainDocument {
       for (let i = 0; i < cmd.sdfIndices.length; i++) {
         this.sdf[cmd.sdfIndices[i]] = cmd.afterSdf[i];
       }
+      this.syncChunkedSdf();
     }
     if (cmd.afterPaths) {
       this.paths = structuredClone(cmd.afterPaths);
     }
     if (cmd.afterScatter) {
       this.scatter = structuredClone(cmd.afterScatter);
+    }
+    if (cmd.afterMixerLayers) {
+      this.textureMixerLayers = structuredClone(cmd.afterMixerLayers);
+    }
+    if (cmd.afterCave) {
+      this.caveData = structuredClone(cmd.afterCave);
     }
 
     this.undoStack.push(cmd);
@@ -1501,6 +1906,7 @@ export class TerrainDocument {
       scatter: structuredClone(this.scatter),
       mixerLayers: structuredClone(this.textureMixerLayers),
       heightDisplacement: structuredClone(this.heightDisplacement),
+      caveData: structuredClone(this.caveData),
     };
   }
 
@@ -1533,6 +1939,7 @@ export class TerrainDocument {
     this.heights.set(nextHeights);
     this.weights.set(nextWeights);
     this.sdf.set(nextSdf);
+    this.syncChunkedSdf();
     if (m.environment) {
       this.environment = { ...this.environment, ...m.environment };
     }
@@ -1543,6 +1950,9 @@ export class TerrainDocument {
     }
     if (m.heightDisplacement) {
       this.heightDisplacement = { ...this.heightDisplacement, ...m.heightDisplacement };
+    }
+    if (m.caveData) {
+      this.caveData = structuredClone(m.caveData);
     }
     this.undoStack = [];
     this.redoStack = [];
