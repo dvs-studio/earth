@@ -84,3 +84,19 @@ Use C++20, Win32 and Direct3D 11, with a customised Dear ImGui docking workspace
 
 **Status:** Accepted design contract (2026-12-05); implementation pending.  
 Use `public/assets/` as the source library for both clients. Browser uses the generated fetch manifest; native packages the same tree as `Assets/`. Generate PBR material packs, alpha stamp masks, repeatable grayscale brush tiles and height maps using image model/version 2.1, with provenance and quality validation. Implement a deterministic CPU texture mixer first, then browser/HLSL shader paths. Support weighted and height-biased blending, mask composition, PBR map-specific blending, and seeded world-space anti-tiling randomisation. See `docs/TEXTURE_LIBRARY_AND_MIXER.md`.
+
+
+## D-017 — Two-mode vegetation distribution and independent layers
+
+**Status:** Accepted owner direction (2026-12-07); implementation pending.  
+Grass distribution has two distinct modes: whole-field procedural distribution with density/count, positive and inverse clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement analogous to rock/GLB scatter. Each grass distribution is independently managed through its own Particle System window, direct or indirect. Manually placed/sprayed sets have separate layer windows. Layer types are grouped in collapsible accordions and support visibility/preview. Instances reference shared assets; instance records and GPU buffers still consume memory and must be budgeted. This does not reopen the deferred grass-card editor/template technology.
+
+## D-018 — Workspace sizing and horizontal tool shelf
+
+**Status:** Accepted owner direction (2026-12-07); implementation pending.  
+Keep the tool shelf horizontal with horizontal scrolling when width is insufficient. Minimum button size defaults to 60×60 CSS px and is user-editable in Settings. Add a separate Interface Scale setting. This supersedes prior 44px minimum guidance. Group Material Mixer and Material Fill together visually while retaining distinct operations.
+
+## D-019 — Ocean modifier, Water Level animation and export
+
+**Status:** Accepted owner direction (2026-12-07); implementation pending.  
+Ocean animation on/off belongs in Water Level controls, not general Settings. The Ocean modifier belongs in the modifier stack and controls wave-driven subdivision and physical-looking surface displacement. Plane mode remains flat without wave subdivision. Add opacity and manually entered distance radius capped by Landscaper distance; repair water material edge clipping. Export can include the water-level plane with terrain height data and optionally close terrain perimeter gaps using an extruded skirt below bottom level with editable downward depth and outward distance. Keep source terrain and water settings non-destructive.
