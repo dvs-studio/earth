@@ -84,3 +84,40 @@ Existing v1 support is limited to randomAmount luminance jitter and a numeric se
 
 ### Acceptance
 Test add/delete/duplicate/reorder/rename, lock/solo, gallery assign-versus-add, undo/redo, save/reopen, composite bake and preserved source stack, explicit flatten, numeric seed repeatability and browser/native parity.
+
+
+---
+
+## 5. Owner clarification — cave surface mixer vs colour texturing vs displacement detail
+
+These are separate layers of responsibility and must have separate document types, UI labels and undo/persistence semantics.
+
+### Cave Surface Material Mixer
+
+This is a cave-surface assignment/blending system, not a paint layer. It selects material sources and assigns them to target regions: floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior. It can use SDF surface normal orientation, curvature/overhang classification, entrance distance masks and direct viewport picks. New Cave enables it by default and creates a unique persistent seed for a reproducibly randomised initial distribution. The seed controls material distribution, not unexpected cave geometry changes.
+
+### Texturing Layers
+
+This is the colour-paint stack. It stores painted colour and opacity/coverage, and supports merge/delete with undo. Erasing to zero total alpha reveals the procedural base substrate; it does not expose a checkerboard as the rendered cave surface. The existing photorealistic colour appearance must not depend on mandatory imported normal, roughness, metallic or specular textures.
+
+### Sand-to-Clay procedural base
+
+The base substrate is below the paint stack. A cloud/noise mask blends sand and clay. The mixer value is absolute and endpoint-safe: 0.0 is pure sand, 1.0 is pure clay. Intermediate values blend both. Provide only a simple randomisation control and the blend control, plus a reproducible cave seed. The evaluated base remains under transparent painted regions and is included in exported colour composites.
+
+### Procedural displacement-detail layer
+
+This is a scalar influence field directly below the colour stack, independent of both the cave Material Mixer and colour Texturing Layers. It is hidden by default with its eye closed. Its own paint operation increments or decrements influence from the existing stored value using brush strength, mask and the relevant layer opacity. It is not an albedo layer and ordinary colour-layer merge/delete must not merge or erase it.
+
+### Cave export evaluation
+
+For each texel, resolve the strongest valid SDF-derived height influence deterministically, combine it with the displacement-detail influence under an adjustable contribution slider, and provide a live viewport result/influence preview before bake. Derive a normal map from the combined height gradient. Composite RGB/albedo from visible colour layers over Sand-to-Clay. Generate separate roughness, specular and metallic grayscale derivatives from the merged colour signal multiplied by merged paint influence, with explicit deterministic remap/channel controls. Preserve the editable source stack by default. Clearly label derived maps as outputs, not required source PBR assets.
+
+### Acceptance rules
+
+- Toggling the displacement layer eye never changes colour-stack opacity or cave mixer assignment.
+- Erasing all colour layers at a texel reveals Sand-to-Clay.
+- Merging/deleting colour layers preserves the base, displacement field and mixer settings.
+- Changing SDF contribution updates only the preview until bake is confirmed.
+- A baked normal changes predictably with the combined height; RGB output includes base below transparent paint.
+- Roughness/specular/metallic outputs are deterministic for the same merged colour, influence and remap settings.
+- Save/reopen preserves all cave-owned data and seeds. Export does not destructively flatten the source project.
