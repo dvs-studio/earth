@@ -5,26 +5,29 @@
 ## 1. Separate controls by responsibility
 
 ### Water Level control window
-Owns water elevation and the Ocean animation on/off toggle. This toggle is not in general Settings. Show plane level, animation state and surface preview.
+Owns water elevation and two distinct animation controls:
+- **Wave Animation:** animates Ocean modifier wave displacement when Ocean mode is active.
+- **Texture Animation:** animates the water material/texture independently.
+
+In Ocean mode, users can enable/disable wave animation and texture animation independently. In flat Plane mode, wave animation is unavailable/inactive; the Texture Animation toggle remains available and animates only the plane's water-level material. Neither toggle belongs in general Settings.
 
 ### Modifier stack
-Contains an **Ocean modifier** controlling surface mode, subdivision/resolution and wave distortion. Keep geometry/surface mode separate from the animation toggle: users can configure the modifier while animation is paused.
+Contains an **Ocean modifier** controlling surface mode, subdivision/resolution and wave distortion. Keep geometry/surface mode separate from animation toggles: users can configure the modifier while either animation is paused.
 
 ## 2. Plane mode and Ocean mode
 
 ### Plane mode
-- Flat water-level plane, without wave-driven subdivision or physical-looking wave displacement.
+- Flat water-level plane, without wave-driven subdivision or geometric displacement.
 - Retains the selected water material and configured opacity.
-- If material-only animation is supported, it must not deform or subdivide the plane.
+- Texture Animation may animate the plane material/texture only; it must not deform or subdivide the plane.
+- Wave Animation is disabled or unavailable in Plane mode.
 
 ### Ocean modifier mode
-- Adds controlled subdivision/resolution.
+- Adds bounded, capability-aware subdivision/resolution.
 - Applies coherent wave displacement to create realistic-looking ocean motion.
 - Exposes subdivision/resolution, wave scale/length, amplitude/height, direction, speed and detail, with low-spec quality limits.
-- Uses deterministic seed/phase where random variation is needed.
-- Avoids unbounded subdivision and respects device capability.
-
-The Water Level animation toggle starts/stops time-dependent animation. Turning it off freezes a deterministic/current state without deleting modifier settings.
+- Wave Animation controls time progression of the wave deformation; Texture Animation independently controls material/texture motion.
+- Uses deterministic seed/phase where random variation is needed and avoids unbounded subdivision.
 
 ## 3. Water appearance and bounds
 - Add independent opacity while preserving readable water colour, reflections and depth response.
@@ -34,29 +37,34 @@ The Water Level animation toggle starts/stops time-dependent animation. Turning 
 - Keep water separate from authoritative terrain height, SDF, cave and collision data unless separately approved.
 
 ## 4. Export options
-Provide independent options:
+
+### Water export
 1. Export terrain height data.
-2. Include the water-level plane as a separate exported surface/mesh alongside terrain height data.
-3. Optionally close open terrain perimeter gaps with an extruded boundary skirt/wall extending below the configured bottom level.
+2. Optionally include the water-level plane as a separate exported surface/mesh alongside terrain height data.
 
-For perimeter extrusion:
-- Expose downward depth below bottom level.
-- Expose outward extrusion distance independently.
-- Preview closure and show bounds.
-- Validate that the skirt joins the terrain perimeter without cracks or inverted faces.
-- Preserve source terrain and water plane; export preparation must not destructively alter the document.
-- Keep water plane, terrain height surface and perimeter skirt identifiable as separate export components.
+### Four-sided perimeter land-fill / depth material
+Provide an optional export-only land-fill closure around the **four sides of the landscape perimeter**:
+- Generate side/fill geometry from the terrain perimeter and extrude it downward below the configured bottom level.
+- Expose editable downward extrusion depth. Keep outward distance/extension independently editable if needed to close the perimeter cleanly.
+- Use the existing **pure-clay base texture** as a dedicated perimeter-depth material. This is a separate material assignment for the extruded fill alone; do not blend it into the landscape's ordinary surface material environment or paint-layer stack.
+- Keep the clay fill material and its texture assignment independently identifiable from terrain surface materials and water.
+- Preview the four-sided closure and show bounds before export.
+- Validate joins at corners, no gaps/cracks, normals and winding; support uneven terrain perimeter heights.
+- Preserve source terrain, cave and water data. Export preparation must not destructively alter the document.
+- Keep terrain height surface, water plane and clay perimeter fill as distinct export components/material assignments.
 
-The phrase “together with the head” is interpreted here as “together with the height” (terrain height data). If later corrected, update this wording without changing the independent export-component design.
+The earlier phrase “head” was a typo. The intended companion export is terrain **height** data; the separate clay perimeter fill is an additional optional export component.
 
 ## 5. Acceptance tests
 1. Plane mode stays flat and creates no wave subdivisions.
-2. Ocean modifier creates bounded subdivisions and coherent wave displacement.
-3. Water Level toggle starts/stops animation without removing modifier parameters.
-4. Opacity changes appearance without disabling the surface.
-5. Manual radius is clamped to Landscaper distance and reports effective value.
-6. Edge-clipping regression scene verifies no material spill/clipping outside the plane.
-7. Export independently includes water plane and terrain height data.
-8. Perimeter skirt closes boundary and responds independently to downward depth and outward distance.
-9. Exported components have correct bounds, normals, winding and no unintended source-document mutation.
-10. Save/reopen preserves water level, modifier settings, animation preference, opacity, radius and export preferences.
+2. Plane Texture Animation moves only the water material/texture; no geometry deformation occurs.
+3. Wave Animation is unavailable in Plane mode.
+4. Ocean modifier creates bounded subdivisions and coherent wave displacement.
+5. Ocean Wave Animation and Texture Animation can be toggled independently.
+6. Opacity changes appearance without disabling the surface.
+7. Manual radius is clamped to Landscaper distance and reports effective value.
+8. Edge-clipping regression scene verifies no material spill/clipping outside the plane.
+9. Export independently includes water plane and terrain height data.
+10. Optional four-sided perimeter fill uses pure-clay base texture as a dedicated depth-only material, separate from the landscape surface environment.
+11. Perimeter extrusion responds to editable downward depth and outward extension; corner joins and bounds are valid.
+12. Save/reopen preserves water level, modifier settings, both animation states, opacity, radius and export preferences.
