@@ -315,3 +315,14 @@ Every other outstanding task remains in the active queue according to docs/FEATU
 1. Live Chromium/Playwright screenshot sweep across `320..ultrawide` (`DBG-0002`, no Chromium installed in container) and physical touch device timing measurement (`DBG-0013`).
 2. Windows MSVC x64 CMake build (`windows-2022`), live D3D11 execution, and pinned Dear ImGui docking stage UI.
 3. Nano Banana 2.1 model image generation (`DBG-0001`), owner GLB library delivery (`DBG-0008`), and deferred grass-card editor/templating (`DBG-0009`).
+
+
+## 2026-12-07 — owner clarification: vegetation distribution, UI sizing and ocean export
+
+The owner expanded Landscaper 3D grass without reopening the deferred card editor. Two active modes: whole-field fill with count/density, positive and inverse/negative clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement like rock/GLB distribution. Each grass distribution layer has its own Particle System window, including direct and indirect placement. Each manually sprayed/placed set has its own layer/window. Organise layer types in collapsible accordion groups. Layers are hideable and previewable. Instances share reusable geometry/materials; they still consume memory for instance records and GPU buffers, so budget/profile them rather than claiming zero memory.
+
+Workspace decisions: keep the tool shelf horizontal and horizontally scrollable when space is insufficient; minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale; group Material Mixer and Material Fill visually while keeping operations separate. This 60px default supersedes earlier 44px minimum guidance.
+
+Ocean decisions: remove animation toggle from general Settings and put it in Water Level controls. Add an Ocean modifier in modifier stack to control plane subdivision and physical-looking wave distortion. Plane mode stays flat without wave subdivision; Ocean mode enables controlled subdivision/displacement. Add opacity and manual distance radius capped by available Landscaper distance. Investigate existing water material edge clipping. Export may include the water-level plane alongside terrain height data and optionally close terrain perimeter using downward extrusion below bottom level with separately editable depth and outward distance. “Head” is interpreted as “height” (terrain height data).
+
+Focused specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Grass-card editor/template-authoring/generation remain DEFERRED / ON HOLD; distribution requirements are active independently. This update changes documentation only; source implementation and visual QA remain unverified.
