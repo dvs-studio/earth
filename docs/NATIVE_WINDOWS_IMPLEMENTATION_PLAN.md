@@ -194,3 +194,32 @@ Native Texture Mixer must include undoable/persisted add/delete/duplicate/rename
 Prepare a manifest-driven shipped GLB model library for rocks, trees and debris. The owner will provide sample GLBs and a custom built-in model folder later; mark integration blocked on those files and do not fabricate substitute models.
 
 Extend D3D11/browser diagnostics and acceptance with GPU memory estimates, texture/cache budgets, draw calls, frame time, chunk/scatter residency, adaptive quality and low-memory recovery. Profile before changing defaults. Fix water surface readability in both clients while preserving reflection/transparency and provide a low-end fallback.
+
+
+---
+
+## Owner-requested cave, texture-setting and ocean extensions — 2026-12-07
+
+Carry the following semantics into the native C++20/D3D11 client after the browser reference has a tested vertical slice. Keep the browser and native project schema, map derivation, seed behaviour and user-facing labels aligned.
+
+### Settings and startup
+- Add a per-device Settings model with explicit texture-optimisation enable/disable and a predefined maximum runtime texture width selector (2048/1024/512/256).
+- Runtime derivatives must not mutate source assets, paint-layer dimensions, UVs, document values or exports.
+- Add Animated Ocean toggle, capability-aware fallback and N-panel background opacity.
+- Add a readiness-gated animated preloader; respect reduced motion and low-power mode.
+
+### Cave-owned systems
+- Add New Cave initial settings and per-cave persistent random seed; cave Material Mixer starts enabled.
+- Keep cave surface material assignment distinct from colour Texturing Layers and the scalar displacement-detail layer.
+- Add surface classification/picking for floor, walls, ceiling, overhang underside, entrance/rim, tunnel interior and exterior.
+- Add Sand-to-Clay base with exact 0/1 endpoints, colour-layer merge/delete and alpha-aware substrate reveal.
+- Add hidden-by-default displacement influence painting and the same SDF-height/detail preview and export derivation contract as browser.
+
+### Cave Tunnel path
+Add 3D spline control points and cross-section profiles to native core path semantics. Generate a continuous swept SDF void, not a heightfield depression or mesh-only tube. Keep the source spline editable and store the generated volume as a rebuildable derived result. Support variable width/height, chambers, entrances, smoothing, junctions and chunk ghost samples. Use shared deterministic path-to-SDF fixtures.
+
+### Ocean
+The flat-ocean implementation animates the existing water material/texture with a stable random seed and continuous time. Optional richer surface motion is decorative and capability-gated. The ocean must never modify the terrain/SDF document or interfere with editing commands.
+
+### Native acceptance
+Settings persist per device; cave-specific mixer/paint/displacement data persists per project; export map hashes are stable for identical source/settings; undo/redo and save/reopen match browser semantics; tunnel path generation passes SDF sign, chunk-seam, branch/junction and collision/viewport preview tests.
