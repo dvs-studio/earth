@@ -15,8 +15,9 @@
 7. `docs/DEBUG_LOG.md`
 8. `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`
 9. `docs/TEXTURE_LIBRARY_AND_MIXER.md`
-10. `docs/UI_UX_DESIGN.md`
-11. The matching skill files under `.agents/skills/`
+10. `docs/CAVE_AND_TUNNEL_WORKFLOW.md`
+11. `docs/UI_UX_DESIGN.md`
+12. The matching skill files under `.agents/skills/`
 
 The browser prototype in `src/` remains in this repository and is the behaviour/layout reference. The native client is a separate C++20/CMake/Win32/Direct3D 11 implementation, not a replacement for the browser app.
 
