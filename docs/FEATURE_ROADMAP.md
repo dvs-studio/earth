@@ -196,3 +196,6 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 ## Current active to-do status — 2026-12-07 owner clarification
 
 All unchecked roadmap items remain active unless explicitly marked **DEFERRED / ON HOLD**. The only task explicitly paused by this clarification is the procedural grass-card main editor and its templating technology, pending owner input. Do not let it block the compact shelf/N-panels, texture fill/selection, touch navigation, responsiveness, path/cave, settings, material/texturing, ocean, startup, asset integration, native parity or verification tasks. Keep source assets and paint-layer sizes intact; the opt-in runtime texture-width setting remains active work.
+
+
+**Current queue:** See [ACTIVE_TASKS.md](ACTIVE_TASKS.md) for the consolidated active queue and deferred-item rules. The grass-card main editor/template technology is deferred; other outstanding roadmap work remains active.
