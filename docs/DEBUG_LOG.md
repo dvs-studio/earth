@@ -91,10 +91,10 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Status: Blocked on owner input. Do not invent replacement GLBs. Once supplied, inspect, index, preview and integrate into scatter/manual placement and native packaging.
 
 
-### DBG-0009 — Procedural grass-card generator not specified/implemented
-- Historical request exists for a procedural grass-card texture generator. No complete parameter specification or verified generator implementation was found in recovered notes/source audit.
-- Required: transparent blade/clump atlases, crossed-card preview, deterministic shape/palette/alpha controls, mip-safe padding, scatter integration and LOD.
-- Status: Open.
+### DBG-0009 — Procedural grass-card main editor and templating technology
+- Historical request exists, but owner clarification identifies missing decisions for the main editor workflow and the underlying card-template authoring/generation technology.
+- Earlier blade/atlas controls remain provisional notes only; they are not an approved editor/template contract.
+- Status: DEFERRED / ON HOLD — wait for owner input. Do not implement, prototype or let this block other vegetation/scatter and Landscaper 3D tasks.
 
 ### DBG-0010 — Tool shelf scale and contextual N-panel interaction
 - Required: 65% visual tool button/icon/font scale with minimum 44px touch target; double tap opens tool-specific right flyout; left N-panel split into upper asset/brush presets and lower sample projects.
@@ -152,3 +152,9 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Required: readiness-gated animated preloader; reduced-motion/low-power fallback; rounded borders for all buttons and N-panels; configurable subtle panel-background opacity.
 - Status: Open.
 
+
+
+### DBG-0022 — Current task queue after grass-card deferral
+- Grass-card main editor and template technology are deferred pending owner specification.
+- All other existing outstanding tasks remain active; no other task is paused by this decision.
+- Keep the roadmap, AI Studio execution command, implementation status and parity matrix aligned. Do not report any pending feature as implemented without source/test evidence.
