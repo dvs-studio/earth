@@ -484,3 +484,16 @@ Do not let this deferred item block any other active task. Update this status wh
 
 
 **Current queue authority:** Read `docs/ACTIVE_TASKS.md` before selecting work. It is the consolidated current active to-do list and explicitly separates the grass-card editor/template deferral from active work. Do not revive deferred work without owner input.
+
+
+## Owner-requested vegetation distribution, UI sizing and ocean modifier — 2026-12-07
+
+Read `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md` before implementation.
+
+Implement two grass workflows without reopening the deferred card editor/template technology: (1) whole-field distribution with count/density, positive and inverse/negative clumping, position variation, scale/rotation randomisation, deterministic seed and exclusion brush; (2) manual spray scatter/placement using the rock/GLB scatter interaction model. Each grass distribution layer has its own Particle System window, direct or indirect; each manual placement set has its own layer/window. Use accordion groups by layer type. Support hide/preview and persistent settings. Share source geometry/materials; instance records and GPU buffers are not zero-memory and require budgets/culling/LOD.
+
+Keep the shelf horizontal and horizontally scrollable. Minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. This supersedes the previous 44px minimum. Group Material Mixer and Material Fill visually but preserve separate semantics.
+
+Move Ocean animation toggle out of general Settings into Water Level controls. Add Ocean modifier to the modifier stack: Plane mode stays flat without wave subdivision; Ocean mode controls bounded subdivision and wave displacement. Add opacity, manually entered distance radius capped by Landscaper distance, and repair material/UV edge clipping. Export may include the water-level plane alongside terrain height data and optional perimeter skirt extrusion below bottom level with editable downward depth/outward distance.
+
+Verify distribution determinism, exclusion, direct/indirect windows, manual spray, accordion persistence, shelf scrolling and sizing, Interface Scale, Plane/Ocean geometry modes, Water Level animation, opacity, radius cap, edge regression, and exported water/height/skirt bounds. Documentation alone is not implementation.
