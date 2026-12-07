@@ -1,0 +1,173 @@
+# Landscaper 3D — Current Active Task List
+
+**Last reconciled:** 2026-12-07  
+**Authority:** This file is the consolidated active queue for AI Studio and other implementation agents. Read it with `AGENTS.md`, `docs/AI_STUDIO_EXECUTION_COMMAND.md`, the relevant subsystem specification and `docs/FEATURE_ROADMAP.md`.
+
+## Queue rules
+
+- All tasks below are active and pending unless a task is explicitly marked **Implemented** with source and test evidence.
+- Work in the existing repository and keep the browser prototype as the current behaviour/reference client. Preserve the staged native Windows plan and browser/native parity.
+- Do not let a deferred task block the active queue.
+- Do not mark documentation-only work as implementation.
+- Keep the single debug log, implementation status, parity matrix and handover current.
+- Texture optimisation is an explicit user setting: when off, preserve original runtime texture size; when on, use the selected predefined runtime maximum width. Never resize source assets, paint-layer dimensions, UVs or default export dimensions.
+- Performance work must improve perceived responsiveness. Diagnostics support that goal; they are not the deliverable.
+- Existing photorealistic colour appearance must not become dependent on mandatory imported secondary PBR maps.
+
+## Active work queue
+
+### A. Workspace, interaction and usability
+
+1. **Tool shelf scale and touch targets**
+   - Reduce visual button, icon and font scale to 65% of the current design.
+   - Preserve minimum 44 × 44 CSS px interactive hit areas.
+
+2. **Contextual tool panels and left N-panel**
+   - Single tap selects a tool.
+   - Double tap/click opens that tool's contextual right N-panel flyout.
+   - Preserve 500–650 ms long-press help without activating the tool.
+   - Split the left N-panel into upper 3D asset/brush preset selection and lower sample/example project presets.
+   - Prevent floating controls, flyouts and panels from overlapping; support responsive layouts and independent scrolling.
+
+3. **Texture Fill Bucket**
+   - Dedicated texture-aware fill, not merely existing material-channel fill.
+   - Contiguous/global modes, tolerance, opacity, selection/alpha/mask/UV-boundary awareness, replace/merge and undo.
+
+4. **Texture export selection**
+   - Non-destructive rectangle and lasso selection, add/subtract/intersect, invert/clear/select all and optional tolerance.
+   - Export selected pixels with correct UV placement and alpha; preserve canvas dimensions unless explicit crop is selected and recorded.
+
+5. **Touch camera override and orbit**
+   - 800 ms touch-only brush-start grace window.
+   - If a second finger arrives during the grace period, cancel pending paint and temporarily switch to Hand navigation for two-finger pan/pinch.
+   - Restore the prior tool only after every finger is released; handle pointer cancellation and never resume painting mid-gesture.
+   - Mouse remains immediate. Remove forced polar/vertical axis lock while preventing unstable camera inversion.
+
+6. **Responsiveness-first performance**
+   - Improve brush latency, sculpt/paint frame pacing, orbit/pan/pinch, texture preview, asset loading and panel response.
+   - Profile before changing quality; retain source and paint-layer dimensions.
+   - Add measurable interaction acceptance tests and low-spec-device evidence.
+
+7. **Global workspace styling**
+   - Rounded borders/radii for all buttons, tool buttons and N-panels using shared design tokens.
+   - Settings control for subtle N-panel background opacity only; preserve readable foreground, focus and hit areas.
+
+### B. Settings and application startup
+
+8. **Settings window**
+   - Texture Optimisation checkbox, off by default.
+   - When enabled, predefined maximum runtime texture widths: 2048, 1024, 512 or 256 px.
+   - Create cached runtime derivatives only; never mutate source assets, layer dimensions, UVs, project data or default exports.
+   - Animated Ocean toggle.
+   - N-panel background-opacity control.
+   - Persist per-device preferences and test restart/cache invalidation.
+
+9. **Readiness-gated animated preloader**
+   - Initialise renderer/device capabilities, preferences, manifest, essential assets, project/recovery state and essential shaders before showing the main workspace.
+   - Stream optional thumbnails later.
+   - Show truthful phases and recoverable error/fallback states; respect reduced motion and low-power devices.
+
+### C. Terrain paths and volumetric cave authoring
+
+10. **Existing path editor improvements**
+    - Editable path points/handles, insertion/deletion/reordering, smoothing/tension and useful per-point controls.
+    - Expand path types and cross-sections as specified.
+    - Separate Bake to Terrain from Generate Path Mesh; do not mislabel heightfield baking as mesh generation.
+    - Preserve editable spline sources and undoability.
+
+11. **New Cave setup**
+    - New Cave dialog decides initial template, extent, voxel quality and material choices.
+    - Cave-owned Material Mixer active by default.
+    - Every cave gets a unique persistent seed and repeatable but distinct initial material distribution; geometry is not randomly changed by the material seed.
+
+12. **Cave Surface Material Mixer**
+    - Separate from colour Texturing Layers.
+    - Target floor, side walls, ceiling, overhang underside, entrance/rim, tunnel interior and exterior.
+    - Automatic normal/curvature/entrance classification plus direct viewport surface picking.
+    - Cave-owned material assignments and deterministic randomisation.
+
+13. **Cave colour Texturing Layers and Sand-to-Clay base**
+    - Colour paint stack supports visibility, opacity, reorder, merge and delete with undo.
+    - Fully transparent paint reveals Sand-to-Clay, not checkerboard.
+    - Procedural cloud/noise mix has exact endpoints: 0 = pure sand; 1 = pure clay.
+    - Simple randomisation and persistent seed; base included in merged colour export.
+
+14. **Procedural displacement-detail influence layer**
+    - Separate scalar influence layer directly beneath the colour stack.
+    - Hidden by default with its own eye toggle.
+    - Painting increments or reduces influence; independent undo and visibility.
+    - Do not merge it into ordinary colour-layer operations.
+
+15. **Cave export influence and map derivation**
+    - Live viewport preview of strongest valid SDF height influence and displacement-detail influence.
+    - Contribution slider(s) and influence visualisation before bake.
+    - Bake normal from combined height.
+    - Export RGB/albedo from merged colour layers over Sand-to-Clay.
+    - Derive roughness, specular and metallic outputs from merged colour × painted influence with deterministic remapping.
+    - Preserve editable source data and label generated maps as derivatives, not mandatory source maps.
+
+16. **Cave Tunnel path type**
+    - Editable 3D spline centreline, variable circular/elliptical/arched cross-section, chambers and entrance profile.
+    - Live ghost tunnel envelope and terrain-intersection preview.
+    - Generate a swept SDF void by subtracting it from solid volume.
+    - Retain editable spline source; support branches, chunk streaming and ghost-voxel seam tests.
+    - Keep Generate SDF Tunnel distinct from Bake to Terrain and Generate Path Mesh.
+
+17. **Scalable SDF and volumetric foundations**
+    - Move beyond the current fixed prototype volume to chunked/streamed SDF storage.
+    - Deterministic CPU reference, Surface Nets first, consistent chunk borders, local rebuilds and tests.
+
+### D. Environment, assets and materials
+
+18. **Animated Ocean**
+    - Settings toggle, stable random seed and continuous animation.
+    - Preferred implementation keeps the plane flat and animates the existing water material/texture while preserving its current visual design.
+    - Optional richer motion is capability-gated and decorative only; no terrain, cave, collision or landscape-document interaction.
+    - Static appearance remains when disabled.
+
+19. **Shared asset library and generated material assets**
+    - Keep `public/assets/` authoritative for browser and native packaging.
+    - Maintain manifest, previews, stable IDs and provenance.
+    - Verify Nano Banana 2.1 generation using exact model identity; do not relabel existing Gemini-generated files.
+    - Validate texture dimensions, maps, seams, bit depth, alignment and provenance before replacing placeholders.
+
+20. **Owner-provided 3D asset integration**
+    - Remain blocked only on receipt of the actual owner GLB/model files.
+    - Do not invent replacements. When supplied, catalogue, preview, integrate into scatter/manual placement and package for native.
+
+21. **General vegetation/scatter workflow**
+    - Continue specified scatter painting, placement, instancing, density controls, LOD and asset-gallery integration independently of the deferred grass-card editor.
+    - Do not use the grass-card editor deferral as a reason to pause unrelated scatter work.
+
+### E. Native Windows and release-quality parity
+
+22. **Native Windows staged implementation**
+    - Follow `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` in order.
+    - Keep C++20/CMake/MSVC/Win32/D3D11 architecture and core/backend separation.
+    - Do not claim native implementation exists until source and builds verify it.
+
+23. **Browser/native parity**
+    - Shared project semantics, controls, defaults, seeds, undo/redo and asset IDs.
+    - Shared deterministic fixtures for SDF, cave tunnel generation, material mixing and export maps.
+    - Verify save/reopen, error recovery, export integrity and device capability fallbacks.
+
+24. **Continuous verification and handover**
+    - Run current browser and native CI/build/tests for the actual commit.
+    - Test narrow, medium and wide layouts, touch and mouse, low-spec settings and relevant GPU fallbacks.
+    - Update implementation status, debug log, parity matrix and handover with evidence.
+    - Never mark a task complete from documentation alone.
+
+## Deferred / on hold — do not schedule
+
+### Procedural grass-card main editor and templating technology
+
+The historical request for procedural grass cards is confirmed, but the owner has identified missing information for the **main editor workflow** and the **card-templating technology**. The editor/generator is on hold until the owner provides those decisions.
+
+- Do not implement or prototype the editor.
+- Do not invent the template format, template authoring workflow, generation technology or editor UX.
+- Earlier blade, atlas, palette, alpha and output notes are provisional discussion context only, not an accepted implementation contract.
+- This deferral does not block unrelated grass/vegetation scatter, existing asset-gallery work or any active task above.
+
+## Status vocabulary
+
+Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **Implemented (verified)**. Any transition to Implemented requires source and test evidence recorded in the implementation status and debug log.
