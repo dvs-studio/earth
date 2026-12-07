@@ -238,7 +238,7 @@ Execution order: FPV navigation; mixer layer add/delete/duplicate and composite 
 
 ### Procedural grass-card generator — historical scope
 
-Historical conversation notes explicitly request a **procedural grass-card texture generator** for Landscaper 3D, but the recovered earlier notes do not contain a complete technical specification or confirmed parameter list. Do not claim it was already fully designed or implemented. Treat this as outstanding and implement an editable deterministic generator:
+**Status: DEFERRED / ON HOLD — do not implement or prototype this editor until the owner supplies the missing design.** The historical request for procedural grass cards is confirmed, but the main editor workflow and the underlying card-template technology are not yet specified sufficiently. The controls and output list below are retained only as provisional discussion notes, not an accepted implementation contract. Do not infer the missing editor, templating model, generation pipeline, or UX.
 - Generate families of grass/foliage card textures from procedural blade silhouettes, clump composition and controlled variation; transparent RGBA/albedo-alpha output suitable for crossed/billboard vegetation cards.
 - Controls: blade count/density, height/width distribution, lean, curvature, clump radius, colour gradient/season palette, edge softness, alpha threshold, random seed and output resolution.
 - Support single-card atlas, multiple-variation/atlas sheets and seamless ground-cover tile output as distinct targets. Do not confuse grass-card atlases with seamless brush tiles.
@@ -246,7 +246,7 @@ Historical conversation notes explicitly request a **procedural grass-card textu
 - Deterministic seeds, transparent edges, no baked scene shadows/background, mip-safe padding/dilation. Optional normal/roughness maps only when valid.
 - Integrate with shared manifest-driven asset gallery and grass scatter source selection. Record provenance and generation parameters.
 - Optimise with instancing, distance LOD, billboard cross-fade and density budgets.
-This is a proposed completion specification, not evidence that the original conversations already detailed every control.
+These are provisional discussion notes only. They are not approved implementation instructions while the editor and templating technology remain undefined.
 
 ### Tools shelf, contextual N-panel and left asset/sample browser
 
@@ -439,9 +439,9 @@ Add an application startup preloader before entering the main workspace. It must
 - Preserve 44×44 CSS px minimum interactive hit areas even where the tool shelf's visual button/icon/font scale is 65% of its previous size.
 - Test all visual states with both light and dark viewport content behind translucent panels, including overlapping popovers and mobile safe areas.
 
-### 9. Grass-card generator — completed design detail, not an implementation claim
+### 9. Grass-card editor and templating technology — DEFERRED / ON HOLD
 
-The conversation history contains an explicit request for a procedural grass-card generator. The exact original parameter-level prompt was not recovered in the prior conversation search, so the following is the now-authorised implementation specification rather than a claim that these exact controls were all in the original message.
+The historical request is confirmed, but the owner has clarified that the missing information is specifically the main editor workflow and the card-templating technology. The following earlier notes must not be treated as an approved build specification. Keep them for context only.
 
 Generate transparent RGBA grass blade and clump card atlases, not ordinary opaque grass ground textures. Include:
 - blade count/density per clump;
@@ -455,7 +455,7 @@ Generate transparent RGBA grass blade and clump card atlases, not ordinary opaqu
 
 Support three distinct outputs: a single card, a variation atlas of multiple cards, and a separate seamless ground-cover tile. Do not confuse the tile with a grass card. Provide alpha preview on light/dark checker backgrounds, a crossed-card preview and a terrain scatter preview. Support deterministic regeneration, gallery manifest/provenance, scatter integration, instancing, distance LOD and billboard/cross-fade budgets. Do not bake a ground, shadow or lighting background into the transparent cards.
 
-### 10. Delivery order and required verification
+### 10. Delivery order and required verification (grass-card editor excluded while deferred)
 
 1. Settings schema and Settings window: texture optimisation, maximum width, ocean toggle and N-panel opacity. Verify source files and paint-layer dimensions remain unchanged.
 2. Startup readiness/preloader and global rounded visual tokens.
@@ -465,7 +465,19 @@ Support three distinct outputs: a single card, a variation atlas of multiple car
 6. SDF influence viewport preview and derived texture-map export pipeline.
 7. Cave Tunnel spline editor and swept-SDF generation, with chunk/ghost-cell tests.
 8. Animated ocean flat-material mode, then optional richer surface animation only where supported.
-9. Grass-card generator, asset/gallery integration and scatter LOD.
-10. Native parity, save/reopen, undo/redo, export validation and device performance acceptance.
+9. Native parity, save/reopen, undo/redo, export validation and device performance acceptance.
+
+**Deferred item:** Procedural grass-card main editor and templating technology remain on hold. Do not schedule implementation, UI prototyping, template-format design or generator coding until the owner provides those missing decisions. This deferral does not pause unrelated vegetation/scatter, asset-gallery, grass placement, or general terrain work already specified elsewhere.
 
 For each task add tests before marking complete. Update docs/IMPLEMENTATION_STATUS.md, docs/CLIENT_PARITY_MATRIX.md, docs/DEBUG_LOG.md and docs/CONVERSATION_HANDOVER.md with actual evidence. Do not claim any of these features is implemented merely because this document specifies them.
+
+
+---
+
+## Current execution status — owner clarification, 2026-12-07
+
+**Active:** All existing accepted and pending Landscaper 3D work in this execution command and the linked roadmap/specifications remains in the active queue, including the compact tool shelf/N-panels, texture fill and pixel export selection, touch navigation/camera changes, responsiveness work, road/path improvements, Settings and runtime texture optimisation, New Cave and cave-owned mixer, separate colour/displacement/base layers, SDF export maps, Cave Tunnel path generation, Animated Ocean, startup preloader, visual styling, asset/provenance work, browser/native parity and verification.
+
+**Deferred / do not implement:** The procedural grass-card main editor and its templating technology. The historical request remains recorded, but the missing editor workflow and template-generation approach require owner input. The provisional blade controls/output concepts elsewhere in this document are reference notes only and must not be interpreted as permission to build the editor.
+
+Do not let this deferred item block any other active task. Update this status when the owner supplies the missing editor and template decisions.
