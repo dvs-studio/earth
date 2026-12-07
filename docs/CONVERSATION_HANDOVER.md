@@ -269,3 +269,24 @@ The owner also requested:
 - optimise for perceived responsiveness rather than diagnostics alone; retain accepted 1K texture resolution unless profiling proves it is the bottleneck.
 
 Path tool source audit: only Plot Road Spline and Plot River Channel exist. Paths store 3D control points, kind, width, shoulder width and depth offset. Clicks add points. Inspector provides new spline, selection/deletion, width/shoulder/depth sliders and a Bake to Mesh button. Actual handler calls bakePathsToTerrain(), modifying heightfield and material weights (road rock; river sand) with undo. It is not a separate mesh-generation/export system. Per-point editing handles and variable cross-sections are not present in the inspected source. See docs/AI_STUDIO_EXECUTION_COMMAND.md for precise follow-up requirements.
+
+
+---
+
+## 2026-12-07 owner cave/material/settings/ocean decisions
+
+The latest owner clarification changes how the performance instruction must be read: texture downscaling is allowed, but only through an explicit per-device Settings checkbox. When enabled, the user chooses a predefined maximum runtime texture width; when disabled, source textures load at their original resolution. Neither option changes source files, paint-layer dimensions, UVs, document data or export dimensions.
+
+New Cave must be the place where initial cave settings are selected. Each cave starts with its own Material Mixer active and a unique persisted seed that produces a repeatable but distinct material distribution. The cave mixer selects target surface classes (floor, walls, ceiling, overhang underside, entrance/rim, tunnel interior and exterior). This mixer is not the same thing as the Texturing Layer colour-paint stack.
+
+The colour stack supports merge/delete and alpha-aware erasing. A procedural Sand-to-Clay base sits underneath and appears wherever total paint opacity is zero; its cloud/noise mixer is exactly 0=pure sand and 1=pure clay, with simple randomisation. A separate scalar displacement-detail layer sits directly below the colour layers, has its own eye toggle, is hidden by default, and is painted additively/reductively as influence rather than colour.
+
+Cave texture export previews and combines the strongest SDF-derived height influence with the displacement-detail influence using an adjustable slider. It bakes a normal from the combined height and exports the merged RGB/albedo plus derived roughness, specular and metallic maps based on merged colour multiplied by painted influence. This does not make external normal/roughness/etc source maps mandatory for the existing photorealistic live appearance.
+
+The path tool should gain a Cave Tunnel mode: editable 3D centreline, variable cross-section, preview envelope, chamber/entrance settings and swept-SDF subtraction. It is not a road mesh and must not be implemented as a heightfield depression. Keep Bake to Terrain, Generate Path Mesh and Generate SDF Tunnel separate.
+
+The owner also requested a Settings toggle for Animated Ocean. Prefer a flat plane with the existing water appearance animated through a continuously moving seeded texture/normal pattern. Optional richer motion is capability-gated and decorative; it must not affect the landscaper document. Add a readiness-gated animated startup preloader, shared rounded borders for all buttons/N-panels, and a subtle N-panel background opacity setting.
+
+Source audit for cave explanation: the browser model stores an SDF volume and supports add-solid, carve-void and smooth-SDF brush operations. It has a fixed prototype volume of 49×29×49 samples at 1 m spacing, with origin (-24,-4,-24). The document also contains a deterministic organic stone-arch generator that creates a passable tunnel-like opening; the viewport meshes the zero isosurface using Surface Nets. This is a useful prototype, not yet a scalable path-driven cave/tunnel builder. The current path UI exposes only road and river splines. See docs/CAVE_AND_TUNNEL_WORKFLOW.md for the detailed proposed upgrade.
+
+Grass-card clarification: prior history search recovered the explicit procedural grass-card generator request, but not the complete original parameter-by-parameter prompt. The new execution command now contains an expanded implementation spec. This is a recovery limitation, not a claim that the idea itself lacked detail or importance.
