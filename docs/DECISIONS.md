@@ -100,3 +100,19 @@ Keep the tool shelf horizontal with horizontal scrolling when width is insuffici
 
 **Status:** Accepted owner direction (2026-12-07); implementation pending.  
 Ocean animation on/off belongs in Water Level controls, not general Settings. The Ocean modifier belongs in the modifier stack and controls wave-driven subdivision and physical-looking surface displacement. Plane mode remains flat without wave subdivision. Add opacity and manually entered distance radius capped by Landscaper distance; repair water material edge clipping. Export can include the water-level plane with terrain height data and optionally close terrain perimeter gaps using an extruded skirt below bottom level with editable downward depth and outward distance. Keep source terrain and water settings non-destructive.
+
+
+## D-020 — Vegetation is a future phase, not current scope
+
+**Status:** Accepted owner clarification (2026-12-07).  
+Retain `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` as the future-phase specification, but exclude vegetation from the current task and current implementation acceptance tests. Future distribution may use procedural vegetation or GLB alternatives; GLB instances are limited to position/scale/rotation jitter. Manual spray strokes consolidate after a configurable idle delay (10 seconds default) into editable particle/layer groups with density and visibility controls. Export groups by GLB source type or procedural vegetation type. The grass-card editor/template technology remains separately deferred.
+
+## D-021 — Independent Water Level animation toggles
+
+**Status:** Accepted owner clarification (2026-12-07).  
+Water Level controls contain separate Wave Animation and Texture Animation toggles. Plane mode remains flat and supports texture animation only. Ocean modifier mode supports independent wave and texture animation. Neither toggle belongs in general Settings.
+
+## D-022 — Four-sided clay perimeter fill export
+
+**Status:** Accepted owner clarification (2026-12-07).  
+The optional perimeter closure is a separate four-sided land-fill/depth geometry extruded below the landscape. Use the pure-clay base texture as a dedicated material for this extruded depth alone, outside the landscape surface-material environment. Downward depth and outward extension are independently adjustable. Export terrain height, water plane and clay perimeter fill as separate components.
