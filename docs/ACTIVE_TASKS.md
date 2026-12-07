@@ -135,9 +135,9 @@
     - Remain blocked only on receipt of the actual owner GLB/model files.
     - Do not invent replacements. When supplied, catalogue, preview, integrate into scatter/manual placement and package for native.
 
-21. **General vegetation/scatter workflow**
-    - Continue specified scatter painting, placement, instancing, density controls, LOD and asset-gallery integration independently of the deferred grass-card editor.
-    - Do not use the grass-card editor deferral as a reason to pause unrelated scatter work.
+21. **Vegetation distribution and layers — FUTURE PHASE / NOT CURRENT TASK**
+    - Keep the two distribution modes, GLB alternatives, configurable 10-second post-stroke grouping delay, Particle System windows, accordion layers and type-based export grouping documented in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
+    - Do not implement or include vegetation work in the current task execution. Reactivate only when the owner explicitly schedules this phase.
 
 ### E. Native Windows and release-quality parity
 
@@ -190,3 +190,10 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
 - **Vegetation:** Two active grass modes: whole-field distribution (count/density, positive and inverse clumping, positional variation, scale/rotation randomisation, deterministic seed and exclusion brush) and manual spray scatter like rock/GLB distribution. Each grass distribution layer owns its own Particle System window, direct or indirect. Each manually sprayed/placed set owns a separate layer/window. Use collapsible accordion groups by layer type; support hide/preview and preserve settings. Instances share source assets but instance records/GPU buffers still consume memory.
 - **Ocean:** Animation toggle belongs in Water Level controls, not general Settings. Ocean modifier belongs in modifier stack and controls subdivision/wave distortion. Plane mode remains flat without wave subdivision. Add opacity, manually entered distance radius capped by Landscaper distance, edge-clipping repair, water-plane + terrain-height export and optional perimeter extrusion below bottom level with editable downward depth/outward distance.
 - Detailed specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Grass-card editor/template technology remains deferred.
+
+
+## Owner clarification — 2026-12-07 scope and export corrections
+
+- Vegetation distribution is a **future phase and not part of the current task**. Retain its complete requirements in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`, including alternative GLB sources (position/scale/rotation jitter only), 10-second configurable post-spray idle grouping, density adjustment/hide controls, and export grouping by GLB source type or procedural vegetation type. Do not implement it now.
+- The ocean Water Level window has separate **Wave Animation** and **Texture Animation** toggles. Plane mode stays geometrically flat; only Texture Animation can run there. Ocean mode supports independently toggled wave and texture animation.
+- Export perimeter closure is four-sided land-fill geometry with editable downward depth, using the pure-clay base texture as a dedicated material for the extruded depth only, outside the landscape surface-material environment. Water plane, terrain height and clay perimeter fill remain separate export components.
