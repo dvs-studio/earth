@@ -206,7 +206,7 @@ Add a discoverable application Settings window with these owner-requested contro
 |---|---|
 | Texture optimisation | Checkbox, explicitly off by default. When on, reveal fixed Maximum Texture Width choices (2048 / 1024 / 512 / 256 px). |
 | Maximum texture width | Caps only the runtime texture copy, preserving source aspect ratio. It does not resize project layers, paint canvases, UVs, source files or exports. |
-| Animated Ocean | Checkbox. On enables decorative continuous ocean material/texture animation; off keeps the existing static water presentation. Use a low-cost flat-material animation on capable devices and a safe fallback where needed. |
+| Water Level animation | Not a general Settings control. Separate Wave Animation and Texture Animation toggles live in the Water Level window. Plane mode permits texture animation only; Ocean mode permits independent wave and texture animation. |
 | N-panel background opacity | Subtle opacity slider for panel backgrounds only. Text, icons, focus rings and controls remain fully opaque/readable. |
 
 Texture optimisation is opt-in; the user has not prohibited downscaling. The setting must not be confused with a paint-layer size setting. Source assets and original export dimensions remain intact.
@@ -254,3 +254,11 @@ The Ocean animation toggle belongs in the **Water Level control window**, not ge
 
 ### Water and terrain export
 Allow the water-level plane to export alongside terrain height data. Optionally close terrain perimeter gaps with a skirt extruded below bottom level; expose downward depth and outward distance independently. Preview and validate closure without modifying source terrain. The owner's phrase “head” is interpreted as “height” (terrain height data).
+
+
+## 2026-12-07 — final owner correction: Water Level animation and perimeter fill
+
+- Water Level window has two independent toggles: **Wave Animation** and **Texture Animation**. Plane mode remains geometrically flat and permits only texture/material animation. Ocean modifier mode permits both wave and texture animation independently. Neither toggle belongs in general Settings.
+- Optional export closure is four-sided perimeter land-fill geometry extruded below the landscape. Use pure-clay base texture as a dedicated material on the extruded depth alone, outside the landscape surface-material environment. Expose downward depth and outward extension separately; keep fill, water plane and terrain height separate.
+- Keep tool shelf horizontal with horizontal scrolling. Minimum button size defaults to 60px and remains editable in Settings; Interface Scale remains independently editable there.
+- Vegetation is a future phase and not current implementation scope. Its future requirements are in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
