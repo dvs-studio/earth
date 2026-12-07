@@ -236,3 +236,21 @@ The Ocean toggle does not open a modifier editor. A randomised seed is chosen on
 
 
 **Current UI task status:** All other UI requirements in this document remain active; only the grass-card main editor/template workflow is deferred pending owner input.
+
+
+## 2026-12-07 — owner clarification: vegetation layers, shelf sizing and ocean controls
+
+### Tool shelf and Interface Scale
+Keep the shelf horizontal in one row and preserve horizontal slide/scroll when width is insufficient. Minimum tool-button size defaults to **60×60 CSS px**, editable in Settings; this supersedes earlier 44px guidance. Add an independent Interface Scale setting that scales panels, labels, icons, controls and spacing coherently without clipping.
+
+### Material Mixer and Material Fill
+Place Material Mixer and Material Fill together in the same material-tools group/window area. They remain distinct actions: mixer edits the material stack; Material Fill performs texture-aware fill.
+
+### Vegetation distribution and layers
+Provide whole-field grass distribution (count/density, positive clumping, inverse/negative clumping, position variation, scale/rotation randomisation and exclusion brush) and separate manual spray scatter like rock/GLB scatter. Every grass distribution layer owns its own Particle System window, direct or indirect. Every manually sprayed/placed set has its own independent layer/window. Use collapsible accordion groups by layer type. Layers support visibility, preview, rename, reorder, selection and undoable removal. Hidden layers retain settings and instance data. Instances share mesh/material assets; instance records and GPU buffers still consume memory and must be budgeted.
+
+### Ocean modifier and Water Level controls
+The Ocean animation toggle belongs in the **Water Level control window**, not general Settings. The **Ocean modifier** belongs in the modifier stack and controls wave displacement and water-plane subdivision/resolution. Plane mode is flat with no wave-driven subdivision; Ocean mode adds controlled subdivision and physical-looking wave distortion. Add opacity and manual ocean distance radius capped by available Landscaper distance. Diagnose and fix material/UV edge clipping outside the water surface.
+
+### Water and terrain export
+Allow the water-level plane to export alongside terrain height data. Optionally close terrain perimeter gaps with a skirt extruded below bottom level; expose downward depth and outward distance independently. Preview and validate closure without modifying source terrain. The owner's phrase “head” is interpreted as “height” (terrain height data).
