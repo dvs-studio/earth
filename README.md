@@ -39,7 +39,7 @@ The uploaded research specification proposes:
 
 The updated engineering direction retains those ideas but treats **WebGPU as the preferred browser GPU path when available, WebGL 2 as a compatibility renderer, and Direct3D 11 as the first native Windows renderer**. Direct3D 9 is not a target for the initial product. Renderer capabilities must be detected at runtime, rather than assumed.
 
-See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CAVE_AND_TUNNEL_WORKFLOW.md](docs/CAVE_AND_TUNNEL_WORKFLOW.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Status
 
