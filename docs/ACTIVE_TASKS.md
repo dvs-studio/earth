@@ -181,3 +181,12 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
   - Item `20`: Owner-provided GLB asset integration (**Blocked on external input**).
   - Item `22–23`: Windows MSVC x64 CI (`windows-2022`) D3D11 host & Dear ImGui docking stage UI.
   - **Deferred / On Hold:** Procedural grass-card main editor & templating technology (`DBG-0009`).
+
+
+## Owner clarification — 2026-12-07 (supersedes conflicting earlier wording)
+
+- **Tool shelf:** Keep it horizontal and horizontally scrollable when space is insufficient. Minimum button size defaults to 60×60 CSS px and is editable in Settings; this supersedes the earlier 44px minimum. Add a separate Interface Scale setting.
+- **Material tools:** Place Material Mixer and Material Fill together visually while retaining separate operations.
+- **Vegetation:** Two active grass modes: whole-field distribution (count/density, positive and inverse clumping, positional variation, scale/rotation randomisation, deterministic seed and exclusion brush) and manual spray scatter like rock/GLB distribution. Each grass distribution layer owns its own Particle System window, direct or indirect. Each manually sprayed/placed set owns a separate layer/window. Use collapsible accordion groups by layer type; support hide/preview and preserve settings. Instances share source assets but instance records/GPU buffers still consume memory.
+- **Ocean:** Animation toggle belongs in Water Level controls, not general Settings. Ocean modifier belongs in modifier stack and controls subdivision/wave distortion. Plane mode remains flat without wave subdivision. Add opacity, manually entered distance radius capped by Landscaper distance, edge-clipping repair, water-plane + terrain-height export and optional perimeter extrusion below bottom level with editable downward depth/outward distance.
+- Detailed specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Grass-card editor/template technology remains deferred.
