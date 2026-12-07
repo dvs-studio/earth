@@ -177,3 +177,13 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `DBG-0008`: Owner-supplied GLB assets remain blocked on external files (no placeholder GLBs invented).
   - `DBG-0009`: Procedural grass-card main editor & templating remain strictly DEFERRED / ON HOLD.
   - Windows MSVC x64 D3D11 (`windows-2022` workflow) & live ImGui window test await GitHub Actions Windows runner.
+
+
+### DBG-0024 — Two-mode grass distribution and independent vegetation layers (2026-12-07)
+**Status: Accepted requirements; implementation/visual QA pending.** Add whole-field distribution with count/density, positive and inverse clumping, position/scale/rotation randomisation and exclusion brush; add separate manual spray scatter. Each grass distribution layer gets its own Particle System window regardless of direct/indirect mode. Manual placed/sprayed sets get independent layer windows. Use accordion groups by layer type, hide/preview and persistent settings. Reuse geometry/materials; instance buffers and per-instance records still consume memory. Test deterministic seeds, exclusion, save/reopen, LOD and memory budgets. Grass-card editor/template remains deferred.
+
+### DBG-0025 — Tool shelf sizing, Interface Scale and material-control grouping (2026-12-07)
+**Status: Accepted requirements; implementation/visual QA pending.** Keep shelf horizontal with horizontal slide/scroll when constrained. Minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. This supersedes prior 44px minimum guidance. Group Material Mixer and Material Fill visually without merging semantics. Test narrow/medium/wide and touch layouts, scaling, focus and overflow.
+
+### DBG-0026 — Ocean modifier, Water Level animation, edge clipping and export closure (2026-12-07)
+**Status: Accepted requirements; implementation/visual QA pending.** Animation toggle belongs in Water Level controls, not Settings. Ocean modifier belongs in modifier stack and controls wave subdivision/distortion; Plane mode stays flat and unsubdivided. Add opacity and manually entered distance radius capped by Landscaper distance. Diagnose water material/UV clipping outside the surface. Export water-level plane with terrain height data and optionally close terrain perimeter gaps using an extruded skirt below bottom level with editable downward depth and outward distance. Verify no destructive source edits and test exported bounds.
