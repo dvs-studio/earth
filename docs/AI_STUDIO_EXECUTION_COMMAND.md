@@ -295,3 +295,176 @@ Next path improvements after current interaction priorities:
 - Add cut/fill, slope limits, terrain-follow/absolute elevation, bank material and deterministic material assignment.
 - Separate **Bake to Terrain** from **Generate Path Mesh**. Mesh generation should support thickness, UVs, side faces, collision proxy, LOD and GLB export.
 - Keep spline source editable after either operation; output is non-destructive by default.
+
+
+---
+
+## Owner-requested cave material, texturing, settings, ocean and startup programme — 2026-12-07
+
+**Authority:** This section records the owner's latest product decisions. Implement in the browser reference first and carry the same document semantics and controls into the native Windows client. The distinct systems below must not be collapsed into one generic material-layer stack.
+
+### 1. Settings window: opt-in texture-size optimisation
+
+Add a proper application Settings window/dialog with a Graphics & Performance section.
+
+- Add an explicit **Texture optimisation** checkbox. It is a user-controlled preference, not an automatic quality downgrade.
+- When unchecked, load textures at their original/source resolution, subject only to actual hardware format limits. This is the default for existing projects and must preserve the accepted 1K artwork.
+- When checked, reveal a fixed-choice **Maximum texture width** selector with predefined widths such as 2048, 1024, 512 and 256 px. Use the selected width as the maximum width of the runtime texture copy; preserve aspect ratio and calculate height proportionally. Never upscale a source image.
+- This setting is a per-device/application rendering preference. It must not resize, rewrite or destructively replace source image files; must not alter a texturing layer's dimensions, UV coordinates, layer bounds, paint resolution, SDF voxel size or project-document data; and must not silently reduce export resolution.
+- Prefer cached runtime downsampled derivatives, keyed by source asset ID/revision plus selected maximum width. Keep the original asset reference and invalidate the derivative cache when the source changes. Exports use original or explicitly chosen export resolution unless the user explicitly chooses an optimised export.
+- Show the active setting clearly. If a renderer has a lower hard texture limit, report that limit rather than silently changing the saved preference.
+- Persist the setting locally per device and test restart, source preservation, aspect ratio, cache invalidation, and export independence.
+- Do not present this control as "layer size". It controls runtime texture sampling/loading only.
+
+Do not reinterpret the previous instruction to retain 1K textures as a ban on optimisation. The owner's actual decision is: keep source and paint-layer resolution intact; provide an opt-in setting that creates smaller runtime copies for weaker devices.
+
+### 2. New Cave workflow and cave-owned Material Mixer
+
+Create a dedicated **New Cave** dialog before adding a cave volume. This is where the initial cave settings are decided. Include cave name, location/extent, voxel-quality preset, initial chamber/tunnel template, and initial material choices. Make the cave's **Material Mixer active by default**.
+
+Every newly created cave receives its own unique random seed. Use that seed to generate a reproducible, varied material distribution for that cave, with the mixer enabled. The randomisation should affect the initial material blend/masks and their spatial variation, not unexpectedly distort the cave's shape. Provide a visible reroll action and seed lock/edit control; after save, the seed and generated distribution must remain stable on reopen. New caves must not all receive an identical material pattern.
+
+A cave owns its own mixer configuration and material references. Do not accidentally reuse the global terrain mixer state or overwrite the user's existing terrain material layers.
+
+#### Cave surface targeting
+
+The cave Material Mixer must let the user select exactly which cave surface regions receive a material or blend. Provide selectable targets for:
+- cave floor;
+- side walls;
+- roof/ceiling;
+- underside of overhangs;
+- entrance/rim;
+- tunnel interior;
+- exterior rock surface, where the same SDF object exposes it.
+
+Allow multiple targets, per-target enable/disable, and direct viewport surface picking. Region classification should use SDF surface normals relative to world-up, local curvature/overhang information and distance to cave entrances/tunnel centreline. Do not classify an overhang solely by height. A viewport-picked region must override automatic classification until cleared.
+
+The mixer should expose selected material packs, blend amount/weight, procedural mask scale, edge softness and the cave seed/randomisation controls. Its job is to distribute and blend material sources across selected cave surface regions. It is not the paint-layer editor.
+
+### 3. Keep three material/texturing concepts separate
+
+Implement and name these as separate systems:
+
+**A. Cave Surface Material Mixer**
+- Assigns/blends chosen material sources to cave surface classes (floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior).
+- Owns per-cave distribution masks and deterministic seed.
+- Its role is spatial assignment and blending, not storing the artist's colour-paint history.
+
+**B. Texturing Layers / Colour Paint Stack**
+- Stores the artist's colour painting and paint opacity.
+- Supports create, select, reorder, hide/show, opacity, merge and delete. Merge and delete must be undoable. Deleting a layer must not corrupt cave mixer assignments or the displacement-detail layer.
+- Erasing lowers the paint layer's alpha/opacity. When every paint layer is fully transparent at a texel, show the procedural Sand-to-Clay base underneath, not a checkerboard. A checkerboard is only an editor transparency diagnostic when explicitly requested; it is not the cave's default substrate.
+- Preserve the existing photorealistic colour appearance. Do not make normal, roughness, metallic or specular source maps mandatory inputs to achieve the current live appearance.
+
+**C. Procedural Displacement Detail Layer**
+- This is a separate scalar influence layer placed immediately underneath the colour texturing stack and above the base substrate in the evaluation order.
+- It has its own eye/visibility control and is **hidden by default**. It is not another colour-paint layer and must not be merged into the colour stack by ordinary layer-merge operations.
+- Painting on it increments or decrements its displacement influence relative to the existing value and current brush/paint influence. Support add and reduce/erase behaviour, clamp the stored influence safely, and make strokes undoable.
+- It exists for fine detail only; it must not replace the cave's main SDF shape or the colour layer. Keep its visibility independent from whether its data participates in an explicitly requested export bake.
+- A separate preview command may reveal its grayscale influence and resulting relief in the viewport without turning on the normal colour-layer eye state.
+
+#### Procedural Sand-to-Clay base
+
+Place a generated, tileable Sand-to-Clay surface as the bottom colour substrate for cave texturing. It appears anywhere the overlying colour layers have zero total alpha/opacity, including areas cleared by the eraser.
+
+Keep its controls deliberately simple:
+- one randomisation amount/strength control and a reproducible per-cave seed/reroll;
+- one absolute Sand-to-Clay mixer from 0 to 1;
+- a cloud/noise procedural mask that spatially blends sand and clay.
+
+The endpoint behaviour is strict: 0.0 means only sand; 1.0 means only clay; intermediate values blend the two. Randomisation changes the spatial pattern, not the meaning of the endpoints. The base is covered by opaque paint and is included in the evaluated/merged colour output on export. Persist the seed and settings with the cave.
+
+### 4. Cave texture export and derived map workflow
+
+Add a cave-aware texture export panel. It must display a live viewport preview of the evaluated result and an influence preview before baking.
+
+1. Evaluate the highest/strongest valid SDF-derived height influence for each exported texel from the selected cave volume(s). Resolve overlapping SDF sources deterministically; do not sum arbitrary volumes in a way that causes uncontrolled height inflation.
+2. Combine that SDF height influence with the hidden procedural displacement-detail influence. Provide a clear 0–100% SDF-height contribution slider and a separate detail contribution if needed. Changing the slider updates the viewport preview immediately without modifying the source SDF or paint layers.
+3. Show a dedicated influence visualisation (grayscale/false colour) and a normal-lit preview. The artist must be able to judge the amount of relief before committing the bake.
+4. On bake, derive a tangent-space normal map from the combined height field using finite differences at the chosen export resolution. Declare and preserve the normal convention. The normal map is an export derivative, not a required source material input.
+5. Produce an RGB/albedo texture from the evaluated colour stack: merge visible colour layers by their alpha/opacity over the Sand-to-Clay substrate. Never export a checkerboard as the base colour.
+6. Produce separate standard grayscale roughness, specular and metallic outputs using the actual merged colour signal multiplied by the merged painted influence/coverage. Provide deterministic channel/luminance selection and remap controls for each generated map; label them as derived-from-colour/influence maps rather than scanned source PBR maps. Do not invent map detail unrelated to the evaluated colour and influence.
+7. Where the target material format supports it, also pack the appropriate channels into its standard packed texture while retaining the requested separate files. Do not silently discard the specular output just because a target format does not use a standalone specular map.
+8. Export the merged RGB/albedo and generated maps with documented resolution, UV origin, dimensions, normal convention, SDF contribution, detail contribution, seed and derivation metadata. Preserve the editable cave, colour layers and displacement layer by default.
+
+The live photorealistic colour pipeline remains valid without external normal/roughness/etc. assets. The generated export maps are optional derived outputs from the cave's own SDF/paint influence; they are not a new mandatory dependency for every material pack.
+
+### 5. Path tool: generate editable cave tunnels
+
+Extend the current road/river spline system with a **Cave Tunnel** path type. It must be a true volumetric tunnel operation, not a heightfield road bake.
+
+- Draw a 3D tunnel centreline through/under the terrain. Support placing and editing control points, moving points in 3D, inserting/deleting points, tangent/smoothing controls, close/open path, reverse, and undo/redo.
+- Expose an editable cross-section profile: circular, elliptical, arched/rounded, and user-adjustable width, height, roof curvature and floor shape. Support per-point width/height, variable radius, roll where useful, entrance/exit treatment, and grade/slope limits.
+- Provide a live ghost/preview of the swept tunnel before committing. The preview must show the tunnel envelope and expected terrain intersections.
+- Build the void by sweeping the selected cross-section along a resampled spline and evaluating a continuous signed-distance field; subtract that void from the solid terrain SDF using the documented sign convention. Smooth joins at bends and between connected segments. Do not make a sequence of overlapping round brush dents.
+- Keep the path as editable source data after tunnel generation. The generated SDF is a derived result that can be rebuilt from the path and settings; provide explicit update/rebuild and remove operations.
+- Allow multiple tunnel branches and junctions with deterministic blending, and prevent self-intersections or warn before commit.
+- Support a chamber/room expansion at selected control points so a path can design a tunnel with wider cave rooms. Expose an entrance opening and portal/rim profile.
+- Connect cave Material Mixer surface targeting to the generated tunnel interior, walls, roof and overhang underside.
+- Keep **Bake to Terrain**, **Generate Path Mesh**, and **Generate SDF Tunnel** as separate commands. A path that creates a tunnel must not be represented as a mesh-only tube or a heightfield depression.
+- Upgrade the current fixed small SDF bounds into chunked/streamed volume coverage for paths that exceed the current prototype volume. Preserve border/ghost-voxel consistency and chunk seam tests.
+
+The browser path editor and native path editor must use the same spline/profile semantics and deterministic SDF test fixtures. See the new detailed design in docs/CAVE_AND_TUNNEL_WORKFLOW.md.
+
+### 6. Animated ocean preference
+
+Add an **Animated Ocean** toggle in Settings. No user-facing ocean modifier stack or large set of wave parameters is requested.
+
+- When enabled, replace the static flat-water appearance with a visibly animated ocean presentation while preserving the current water material's overall colour/reflection/transparency character.
+- For a flat-ocean presentation, keep the plane geometry flat and animate the existing material appearance using a continuously advancing procedural ocean texture/normal pattern. This is the preferred minimal mode.
+- If the richer animated-ocean presentation is supported on a capable device, it may add subtle visible surface wave motion, but must remain decorative and must not deform or edit the landscape, terrain heightfield, cave SDF, paths or collision document.
+- Generate a stable random seed once per project/session for the ocean pattern, then animate continuously from time plus that seed. Do not rerandomise every frame.
+- The option may be unavailable or automatically use a low-cost fallback on devices that cannot sustain it. It must never make the landscape editor unresponsive. Respect the user's explicit off state.
+- No interaction with sculpting/material tools, no water physics, no shoreline terrain edits and no ocean modifier controls are required.
+- When disabled, retain the existing static water appearance. When enabled in flat mode, animate only the material/texture; do not add expensive geometry displacement.
+
+### 7. Animated startup preloader
+
+Add an application startup preloader before entering the main workspace. It must be a genuine readiness gate rather than a decorative delay.
+
+- Show the Landscaper 3D identity, a restrained looping animation, progress phases and a readable loading state.
+- Initialise device/renderer capabilities, load per-device preferences, validate/read the asset manifest, load essential UI and initial workspace assets, open the selected project or recovery state, prepare required scene resources and compile essential shaders/materials.
+- Enter the main window when all essential readiness checks complete. Do not wait for every optional gallery thumbnail or every nonessential texture; those can stream after startup.
+- Show meaningful phases/progress without pretending to know exact percentages when work is indeterminate.
+- Provide recoverable error states for unavailable GPU features, failed assets and corrupt project data, with retry/fallback/open-recovery actions as appropriate.
+- Respect reduced-motion preferences and low-power devices with a static/simpler preloader. Avoid a blank window or an infinite loading animation.
+- Measure startup time and ensure the preloader does not hide a deadlock or postpone actionable error reporting.
+
+### 8. Workspace visual language
+
+- Apply a consistent rounded border/radius to every button, tool button and N-panel surface, including nested action buttons and panel triggers. Use shared design tokens rather than individually inconsistent values.
+- Add a subtle N-panel background-opacity control in Settings, with a sensible restrained default and a range that never sacrifices readable text, borders, focus indicators or touch hit areas.
+- Persist the selected panel opacity per device. Apply it to the panel background only; keep text, icons, controls, active states and tooltips fully legible.
+- Preserve 44×44 CSS px minimum interactive hit areas even where the tool shelf's visual button/icon/font scale is 65% of its previous size.
+- Test all visual states with both light and dark viewport content behind translucent panels, including overlapping popovers and mobile safe areas.
+
+### 9. Grass-card generator — completed design detail, not an implementation claim
+
+The conversation history contains an explicit request for a procedural grass-card generator. The exact original parameter-level prompt was not recovered in the prior conversation search, so the following is the now-authorised implementation specification rather than a claim that these exact controls were all in the original message.
+
+Generate transparent RGBA grass blade and clump card atlases, not ordinary opaque grass ground textures. Include:
+- blade count/density per clump;
+- blade height and width distributions;
+- blade taper, tip shape, lean, curvature and bend variation;
+- clump radius and clustering;
+- colour gradient/palette with seasonal or dry/green variation;
+- alpha edge softness and alpha threshold;
+- output atlas dimensions, card count and deterministic seed;
+- mip-safe spacing, alpha dilation and padding to prevent fringes.
+
+Support three distinct outputs: a single card, a variation atlas of multiple cards, and a separate seamless ground-cover tile. Do not confuse the tile with a grass card. Provide alpha preview on light/dark checker backgrounds, a crossed-card preview and a terrain scatter preview. Support deterministic regeneration, gallery manifest/provenance, scatter integration, instancing, distance LOD and billboard/cross-fade budgets. Do not bake a ground, shadow or lighting background into the transparent cards.
+
+### 10. Delivery order and required verification
+
+1. Settings schema and Settings window: texture optimisation, maximum width, ocean toggle and N-panel opacity. Verify source files and paint-layer dimensions remain unchanged.
+2. Startup readiness/preloader and global rounded visual tokens.
+3. Cave document model and New Cave dialog; persist per-cave seed and default-active Material Mixer.
+4. Cave surface-class targeting and cave-owned Material Mixer, separate from the colour stack.
+5. Sand-to-Clay substrate, editable colour texturing layers and dedicated hidden displacement-detail layer.
+6. SDF influence viewport preview and derived texture-map export pipeline.
+7. Cave Tunnel spline editor and swept-SDF generation, with chunk/ghost-cell tests.
+8. Animated ocean flat-material mode, then optional richer surface animation only where supported.
+9. Grass-card generator, asset/gallery integration and scatter LOD.
+10. Native parity, save/reopen, undo/redo, export validation and device performance acceptance.
+
+For each task add tests before marking complete. Update docs/IMPLEMENTATION_STATUS.md, docs/CLIENT_PARITY_MATRIX.md, docs/DEBUG_LOG.md and docs/CONVERSATION_HANDOVER.md with actual evidence. Do not claim any of these features is implemented merely because this document specifies them.
