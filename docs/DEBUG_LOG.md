@@ -187,3 +187,13 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 
 ### DBG-0026 — Ocean modifier, Water Level animation, edge clipping and export closure (2026-12-07)
 **Status: Accepted requirements; implementation/visual QA pending.** Animation toggle belongs in Water Level controls, not Settings. Ocean modifier belongs in modifier stack and controls wave subdivision/distortion; Plane mode stays flat and unsubdivided. Add opacity and manually entered distance radius capped by Landscaper distance. Diagnose water material/UV clipping outside the surface. Export water-level plane with terrain height data and optionally close terrain perimeter gaps using an extruded skirt below bottom level with editable downward depth and outward distance. Verify no destructive source edits and test exported bounds.
+
+
+### DBG-0027 — Vegetation future-phase scope boundary (2026-12-07)
+**Status: Explicitly out of current task.** Preserve future distribution requirements in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. Alternative GLB vegetation uses only position/scale/rotation jitter. Manual spray stroke grouping uses configurable 10-second default idle delay, then forms editable particle/layer group with density and visibility controls. Export groups by GLB source type or procedural vegetation type. Do not implement vegetation in current phase.
+
+### DBG-0028 — Independent Water Level wave and texture animation (2026-12-07)
+**Status: Accepted requirement; implementation/visual QA pending.** Water Level controls have separate Wave Animation and Texture Animation toggles. Flat Plane mode supports texture animation only and must not subdivide or deform. Ocean modifier mode supports independently toggled wave and texture animation.
+
+### DBG-0029 — Four-sided clay perimeter land-fill export (2026-12-07)
+**Status: Accepted requirement; implementation/visual QA pending.** Correct previous wording: “head” was a typo for terrain height. Optional fill is four-sided perimeter geometry extruded below landscape bottom level, with editable downward depth and outward extension. Assign pure-clay base texture as dedicated material for extruded depth alone, separate from landscape surface material environment. Export as separate component from terrain height and water plane.
