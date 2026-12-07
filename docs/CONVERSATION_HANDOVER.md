@@ -257,7 +257,7 @@ Detailed implementation and acceptance instructions are in docs/AI_STUDIO_EXECUT
 
 ## 2026-12-07 — grass cards, compact tool shelf, N-panels, touch gestures, texture selection and path audit
 
-Historical conversation search recovered an explicit request for a procedural grass-card texture generator, plus alpha-mask stamps/repeating tiles across sculpting, material painting, SDF and scatter. It did not recover a complete grass-card generator parameter list, so the current execution command records a detailed proposed generator specification and clearly labels it as not yet implemented.
+Historical conversation search recovered an explicit request for a procedural grass-card texture generator, plus alpha-mask stamps/repeating tiles across sculpting, material painting, SDF and scatter. Owner clarification now places the **grass-card main editor and templating technology ON HOLD** because the editor workflow and template-authoring/generation approach are not yet specified. Existing blade/atlas notes are provisional only; do not implement or prototype the editor until the owner provides the missing decisions. This pause does not block unrelated vegetation/scatter or other Landscaper 3D tasks.
 
 The owner also requested:
 - 65% visual scale for tool shelf buttons/icons/fonts while retaining accessible touch hit areas;
@@ -289,4 +289,13 @@ The owner also requested a Settings toggle for Animated Ocean. Prefer a flat pla
 
 Source audit for cave explanation: the browser model stores an SDF volume and supports add-solid, carve-void and smooth-SDF brush operations. It has a fixed prototype volume of 49×29×49 samples at 1 m spacing, with origin (-24,-4,-24). The document also contains a deterministic organic stone-arch generator that creates a passable tunnel-like opening; the viewport meshes the zero isosurface using Surface Nets. This is a useful prototype, not yet a scalable path-driven cave/tunnel builder. The current path UI exposes only road and river splines. See docs/CAVE_AND_TUNNEL_WORKFLOW.md for the detailed proposed upgrade.
 
-Grass-card clarification: prior history search recovered the explicit procedural grass-card generator request, but not the complete original parameter-by-parameter prompt. The new execution command now contains an expanded implementation spec. This is a recovery limitation, not a claim that the idea itself lacked detail or importance.
+Grass-card clarification: the request itself is confirmed. The remaining gap is specifically the main editor and templating technology. The owner has placed that editor/generator task on hold pending further input. Keep all other outstanding tasks active.
+
+
+---
+
+## 2026-12-07 — current task queue decision
+
+The procedural grass-card main editor and its template-authoring/generation technology are deferred pending owner input. Do not build that editor, invent its template system or schedule it as an active milestone. Retain the historical request and provisional notes for later continuation.
+
+Every other outstanding task remains in the active queue according to docs/FEATURE_ROADMAP.md and docs/AI_STUDIO_EXECUTION_COMMAND.md. This includes UI shelf/N-panels, texture bucket/selection, touch navigation, responsiveness, path and cave work, settings, texturing/export, ocean, preloader, visual styling, asset work and browser/native parity/testing. The grass-card deferral must not block these tasks.
