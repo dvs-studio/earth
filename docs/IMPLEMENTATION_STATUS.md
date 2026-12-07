@@ -196,3 +196,25 @@ The repository has substantial new browser and native C++20 source, and the pari
 - Orbit: remove forced polar/vertical axis lock (source currently clamps OrbitControls.maxPolarAngle near horizon); retain world-up and avoid camera inversion only if required.
 - Performance intent: faster perceived interaction is the goal, not diagnostics alone. Keep accepted 1K texture resolution unless measured evidence identifies it as a bottleneck.
 - Path source audit: road/river spline types only; point placement by viewport clicks; global width, shoulder/bank and depth offset controls; delete/select/new spline; Bake to Mesh label currently calls bakePathsToTerrain() and changes heightfield/material weights with undo. It is not an independent path-mesh generator. See execution command for limitations and extension plan.
+
+
+---
+
+## Owner-requested cave, texturing, settings and ocean requirements — 2026-12-07
+
+**Status note:** The following entries are specification/documentation updates only. The features remain pending implementation and verification unless a later source/test entry explicitly changes their status.
+
+- **Texture optimisation setting:** Not implemented/verified. Required explicit checkbox, off by default; when enabled choose a predefined maximum runtime texture width (2048/1024/512/256). Must create cached runtime derivatives only. No source, paint-layer, UV or export downscaling.
+- **New Cave dialog:** Not verified. Initial cave template/extent/quality/material settings must be decided before creation. The cave-owned Material Mixer is active by default.
+- **Per-cave randomisation:** Not verified. Every new cave gets a unique persistent seed and reproducibly randomised initial material distribution; geometry does not randomly change unless a future explicit geometry option is added.
+- **Cave Surface Material Mixer:** Existing generic terrain texture mixer is not sufficient evidence. Required cave-owned target selection for floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior, with direct viewport pick support.
+- **Texturing Layers:** Separate colour-paint layer stack. Merge/delete with undo. Fully transparent paint must reveal the procedural Sand-to-Clay substrate rather than a checkerboard.
+- **Sand-to-Clay base:** Not implemented/verified. Deterministic cloud/noise blend with absolute endpoints 0=pure sand and 1=pure clay; simple randomisation; included in merged export.
+- **Displacement-detail layer:** Not implemented/verified. Separate scalar influence layer immediately below colour layers, eye off by default; additive/reductive painting; not a normal colour layer.
+- **Cave export maps:** Not implemented/verified. Live SDF-height/detail influence preview and contribution slider, combined-height normal bake, RGB/albedo composite, and derived roughness/specular/metallic from merged colour multiplied by painted influence. No requirement for imported normal/etc source maps.
+- **Cave Tunnel path:** Not implemented/verified. Existing path tool is road/river only. Required editable 3D centreline, variable swept cross-section, ghost preview and SDF void subtraction; preserve source spline and separate from heightfield bake or mesh-only generation.
+- **Animated Ocean:** Not implemented/verified. Settings toggle, continuously animated seeded material/texture, flat plane preferred, optional richer device-capable motion, decorative only and no terrain interaction.
+- **Startup preloader:** Not implemented/verified. Must gate entry on essential renderer, preferences, manifest/assets, project/recovery and scene readiness; optional gallery assets may stream later.
+- **Rounded controls/N-panels:** Not verified. Apply shared rounded visual tokens to all buttons and N-panels; configurable subtle background opacity without reducing foreground readability.
+- **Grass-card generator:** The historical explicit request is confirmed, but the original parameter-level specification was not recovered in the prior search. A detailed accepted implementation specification is now in docs/AI_STUDIO_EXECUTION_COMMAND.md; no generator implementation is claimed.
+
