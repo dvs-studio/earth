@@ -326,3 +326,14 @@ Workspace decisions: keep the tool shelf horizontal and horizontally scrollable 
 Ocean decisions: remove animation toggle from general Settings and put it in Water Level controls. Add an Ocean modifier in modifier stack to control plane subdivision and physical-looking wave distortion. Plane mode stays flat without wave subdivision; Ocean mode enables controlled subdivision/displacement. Add opacity and manual distance radius capped by available Landscaper distance. Investigate existing water material edge clipping. Export may include the water-level plane alongside terrain height data and optionally close terrain perimeter using downward extrusion below bottom level with separately editable depth and outward distance. “Head” is interpreted as “height” (terrain height data).
 
 Focused specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Grass-card editor/template-authoring/generation remain DEFERRED / ON HOLD; distribution requirements are active independently. This update changes documentation only; source implementation and visual QA remain unverified.
+
+
+## 2026-12-07 — latest owner corrections: vegetation scope and water export
+
+Vegetation is **not part of the current task**. Preserve its future-phase design in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` only as a specification for later scheduling. It may use procedural vegetation or alternative GLB sources; GLB instances expose position/scale/rotation jitter only. Manual spray strokes consolidate into particle/layer groups after a configurable idle delay (10 seconds default); grouped layers remain density-adjustable and hideable/previewable. Vegetation export groups instances by GLB source type or procedural vegetation type, not per instance. Do not implement vegetation now.
+
+Water Level owns two separate animation toggles: Wave Animation and Texture Animation. Plane mode stays flat and only texture animation can run; Ocean modifier mode supports independent wave and texture animation. Both controls are outside general Settings.
+
+The export fill clarification: “head” was a typo for terrain **height**. The optional fill is a separate four-sided perimeter land-fill/depth geometry extruded below the landscape. Use the existing pure-clay base texture as a dedicated material for the extruded depth only, outside the normal landscape surface-material environment. Depth and outward extension are independently editable. Keep terrain height, water plane and clay perimeter fill distinct in export.
+
+The horizontal tool shelf and horizontal scroll behaviour remain required. Minimum button size defaults to 60px and is configurable; Interface Scale remains a separate Settings control. This update is documentation/scope clarification only.
