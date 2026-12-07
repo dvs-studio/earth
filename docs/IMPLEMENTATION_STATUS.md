@@ -243,3 +243,18 @@ The repository has substantial new browser and native C++20 source, and the pari
 The procedural grass-card main editor and its templating technology are the sole newly deferred item in this update. They are awaiting owner decisions about the editor workflow and template-authoring/generation technology. Existing provisional blade, atlas and output notes must not be treated as an implementation contract.
 
 All other outstanding roadmap and execution-command items remain active and pending their own implementation/verification evidence. This includes the UI interaction tasks, texture fill and pixel selection, camera/touch controls, responsiveness, path work, Settings, cave creation/material/texturing/export, Cave Tunnel generation, Animated Ocean, startup preloader, rounded controls/N-panel opacity, asset work, browser/native parity and CI/device acceptance. This status entry changes priority only; it does not mark those tasks complete.
+
+
+---
+
+## 2026-12-07 — vegetation distribution, workspace sizing and ocean modifier clarification
+
+**Status: Accepted requirements documented; implementation and visual verification not established by this documentation update.**
+
+- Grass has two separately specified modes: whole-field procedural distribution (count/density, positive and inverse clumping, position/scale/rotation variation, exclusion brush) and manual spray scatter.
+- Each grass distribution layer has its own Particle System window, direct or indirect. Manual placement layers are independent. Layer types use collapsible accordion groups; layers support hide/preview and preserve source assets/settings.
+- Instance data references shared geometry/materials rather than duplicating assets. Instance records and GPU buffers still consume memory and must be budgeted.
+- Tool shelf remains horizontal and scrollable. Minimum button size defaults to 60px and is configurable; Interface Scale is added to Settings. Material Mixer and Material Fill are grouped visually but remain separate operations.
+- Ocean animation toggle moves to Water Level controls. Ocean modifier in modifier stack controls subdivision and wave deformation; Plane mode remains flat without wave subdivision. Add opacity, manually entered radius capped by Landscaper distance, edge-clipping repair, water-plane/height export and optional perimeter extrusion with editable depth/distance.
+
+No source implementation or visual verification is claimed. The grass-card editor/template technology remains DEFERRED / ON HOLD.
