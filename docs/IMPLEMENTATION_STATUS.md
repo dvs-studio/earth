@@ -258,3 +258,13 @@ All other outstanding roadmap and execution-command items remain active and pend
 - Ocean animation toggle moves to Water Level controls. Ocean modifier in modifier stack controls subdivision and wave deformation; Plane mode remains flat without wave subdivision. Add opacity, manually entered radius capped by Landscaper distance, edge-clipping repair, water-plane/height export and optional perimeter extrusion with editable depth/distance.
 
 No source implementation or visual verification is claimed. The grass-card editor/template technology remains DEFERRED / ON HOLD.
+
+
+## 2026-12-07 — vegetation future scope and water export correction
+
+**Status: Requirements clarified; source implementation not changed or verified in this documentation update.**
+
+- Vegetation distribution is explicitly **not part of the current task**. Its full future requirements remain in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. Future GLB alternatives use position/scale/rotation jitter only; manual spray strokes group after a configurable idle delay (10 seconds default), with density/hide/preview controls; export groups by GLB source type or procedural vegetation type. Do not implement in the current phase.
+- Water Level has separate Wave Animation and Texture Animation controls. Plane mode is flat and supports texture animation only. Ocean mode supports independent wave and texture animation.
+- Export closure is a four-sided perimeter land-fill/depth component. It uses pure-clay base texture as a dedicated material for extruded depth only, outside the landscape surface-material environment. Downward depth is editable; outward extension is separately controllable. Water plane, terrain height and clay fill remain distinct export components.
+- The earlier “head” wording was a typo for terrain “height”; the clay perimeter fill is an additional separate output.
