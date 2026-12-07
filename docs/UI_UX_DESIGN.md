@@ -185,9 +185,9 @@ Texture export must support rectangle/lasso pixel selection, add/subtract/inters
 
 On touch, defer single-finger brush activation for 800ms. If a second finger arrives during that grace window, cancel pending paint and temporarily override the selected tool with Hand/navigation for two-finger pan/pinch. Restore the exact previous tool only after every finger is released. Never resume painting when one finger remains. Mouse input remains immediate. Remove forced polar/vertical axis lock in orbit; retain world-up and only prevent camera inversion if technically necessary.
 
-## 21. Procedural grass-card generator
+## 21. Procedural grass-card editor — DEFERRED / ON HOLD
 
-The earlier conversation explicitly named a procedural grass-card texture generator, but no complete parameter-level specification was recovered. Implement an editable deterministic generator for transparent grass blade/clump atlases and crossed-card preview, with blade density/shape/height/lean/curvature, clump composition, palette, alpha, seed, output resolution, mip-safe padding and scatter integration. Distinguish card atlases from seamless brush tiles and ground-cover textures. Store provenance/parameters and support vegetation instancing and LOD.
+The historical request is confirmed, but the owner has identified missing information for the main editor workflow and card-templating technology. Do not design, prototype or implement this editor until the owner supplies those decisions. Existing blade/atlas/output notes are provisional discussion material only, not an approved editor specification. This deferral does not block unrelated vegetation/scatter UI.
 
 ## 22. Responsiveness-first optimisation
 
@@ -233,3 +233,6 @@ Use an animated, branded preloader as an application readiness gate. Show render
 
 The Ocean toggle does not open a modifier editor. A randomised seed is chosen once and the material animation advances continuously. The preferred flat-ocean mode keeps the plane geometry and animates its existing material/normal/texture while retaining its current design. Optional richer surface motion is capability-gated and decorative; it must never edit or collide with the landscape. No terrain deformation, fluid simulation or ocean physics.
 
+
+
+**Current UI task status:** All other UI requirements in this document remain active; only the grass-card main editor/template workflow is deferred pending owner input.
