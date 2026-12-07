@@ -62,3 +62,10 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 | Water export and perimeter extrusion | Pending | Planned | Shared water-plane/height data, editable extrusion depth/distance and matching exported bounds. |
 
 These are requirements, not implementation claims. Grass-card editor/template technology remains deferred independently of grass distribution. The 60px button default supersedes the former 44px minimum.
+
+
+## 2026-12-07 — owner scope correction
+
+Vegetation rows above describe **future requirements only** and are excluded from the current implementation phase. Preserve the future specification but do not count vegetation as current parity work until the owner reactivates it. Future parity includes GLB source variants (position/scale/rotation jitter only), 10-second configurable spray-idle grouping, density/hide/preview controls, and export grouping by GLB source type or procedural vegetation type.
+
+Ocean parity must include separate Water Level Wave Animation and Texture Animation toggles. Plane mode is flat and supports texture animation only; Ocean modifier mode supports independent wave and texture animation. Export parity includes separate terrain-height, water-plane and four-sided clay perimeter-fill components; the fill uses pure-clay base texture as a depth-only material outside the landscape surface environment, with independent downward depth and outward extension.
