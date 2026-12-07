@@ -39,7 +39,7 @@ The uploaded research specification proposes:
 
 The updated engineering direction retains those ideas but treats **WebGPU as the preferred browser GPU path when available, WebGL 2 as a compatibility renderer, and Direct3D 11 as the first native Windows renderer**. Direct3D 9 is not a target for the initial product. Renderer capabilities must be detected at runtime, rather than assumed.
 
-See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CAVE_AND_TUNNEL_WORKFLOW.md](docs/CAVE_AND_TUNNEL_WORKFLOW.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ACTIVE_TASKS.md](docs/ACTIVE_TASKS.md), [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md), [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md), [docs/TEXTURE_LIBRARY_AND_MIXER.md](docs/TEXTURE_LIBRARY_AND_MIXER.md), [docs/CAVE_AND_TUNNEL_WORKFLOW.md](docs/CAVE_AND_TUNNEL_WORKFLOW.md), [docs/CLIENT_PARITY_MATRIX.md](docs/CLIENT_PARITY_MATRIX.md), and [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Status
 
@@ -61,12 +61,13 @@ Google AI Studio should follow [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs
 ## Start here
 
 1. Read [AGENTS.md](AGENTS.md) before making repository changes.
-2. Read [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for the product vision and scope.
-3. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before choosing or changing engine technology.
-4. Read [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md) before implementing features.
-5. Use the relevant skill under [.agents/skills/](.agents/skills/) when performing specialised work.
-6. Review [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the latest prototype ledger and known verification gaps.
-7. Use [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) and .github/workflows/windows-build.yml for the native Windows build path. Use `.github/workflows/web-check.yml` for browser CI.
+2. Read [docs/ACTIVE_TASKS.md](docs/ACTIVE_TASKS.md) for the consolidated active queue and deferred items.
+3. Read [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for the product vision and scope.
+4. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before choosing or changing engine technology.
+5. Read [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md) before implementing features.
+6. Use the relevant skill under [.agents/skills/](.agents/skills/) when performing specialised work.
+7. Review [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the latest prototype ledger and known verification gaps.
+8. Use [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) and .github/workflows/windows-build.yml for the native Windows build path. Use `.github/workflows/web-check.yml` for browser CI.
 
 ## Important status language
 
