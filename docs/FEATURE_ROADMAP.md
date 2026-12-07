@@ -155,7 +155,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 
 ## Owner UI refinements — 2026-12-07
 
-- [ ] Procedural grass-card generator: transparent blade/clump atlases, crossed-card preview, deterministic shape/palette/alpha/seed controls, scatter integration and LOD.
+- [ ] ⏸ **DEFERRED — Procedural grass-card main editor and templating technology:** awaiting owner specification of the editor workflow and how card templates are authored/generated. Do not implement or prototype until supplied; this does not block unrelated vegetation/scatter work.
 - [ ] Reduce tool shelf visual button/icon/font scale to 65%, preserving 44px touch hit areas.
 - [ ] Double tap/click tool opens right contextual N-panel flyout; single tap selects; long-press help remains functional.
 - [ ] Split left N-panel into upper asset/brush preset selector and lower sample/example project browser.
@@ -163,7 +163,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Add pixel/rectangle/lasso selection and non-destructive selected-region texture export.
 - [ ] Remove forced orbit polar/vertical axis lock without allowing unstable camera inversion.
 - [ ] Implement 800ms touch brush-start grace period and temporary two-finger Hand override for pan/pinch; restore prior tool after all fingers release.
-- [ ] Optimise perceived responsiveness (brush latency, frame pacing, navigation, texture preview, asset loading, panel response); keep 1K textures unless profiling proves a bottleneck.
+- [ ] Optimise perceived responsiveness (brush latency, frame pacing, navigation, texture preview, asset loading, panel response); preserve source and paint-layer dimensions, with runtime texture downscaling available only through the explicit user-controlled Settings option.
 - [ ] Expand path editor after interaction work: editable nodes/handles, path types/profiles, and separate terrain bake from actual path mesh generation.
 
 
@@ -186,6 +186,13 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Bake normal from combined height and export RGB/albedo plus derived roughness/specular/metallic maps from merged colour × painted influence; keep source maps optional.
 - [ ] Cave Tunnel path type: editable 3D spline, variable cross-section, preview and non-destructive swept-SDF subtraction; not a heightfield path bake.
 - [ ] Animated Ocean flat-material mode with continuous seeded texture/normal animation and low-cost/device fallback; optional richer motion remains decorative only.
-- [ ] Grass-card generator detailed design now recorded in AI Studio execution command; transparent RGBA blade/clump atlases, deterministic controls, crossed-card preview, scatter and LOD.
+- [ ] ⏸ Grass-card main editor and template-generation technology remain on hold pending owner input; provisional feature notes are not an implementation contract.
 - [ ] Browser/native parity, project persistence, undo/redo, deterministic fixtures and measured device testing for every item above.
 
+
+
+---
+
+## Current active to-do status — 2026-12-07 owner clarification
+
+All unchecked roadmap items remain active unless explicitly marked **DEFERRED / ON HOLD**. The only task explicitly paused by this clarification is the procedural grass-card main editor and its templating technology, pending owner input. Do not let it block the compact shelf/N-panels, texture fill/selection, touch navigation, responsiveness, path/cave, settings, material/texturing, ocean, startup, asset integration, native parity or verification tasks. Keep source assets and paint-layer sizes intact; the opt-in runtime texture-width setting remains active work.
