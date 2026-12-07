@@ -80,3 +80,11 @@ No software licence has been selected yet. Do not assume that the repository is 
 ## Browser prototype commands
 
 Run `npm install`, then `npm run dev` for local development. `npm run assets:scan` rebuilds the image gallery index from the predefined `public/assets/` folders. `npm run lint` and `npm run build` run TypeScript validation and the Vite production build.
+
+
+## Current subsystem specifications
+
+- [Active task queue](docs/ACTIVE_TASKS.md)
+- [Vegetation distribution and layer systems](docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md)
+- [Ocean modifier, Water Level and export](docs/OCEAN_MODIFIER_AND_EXPORT.md)
+- [AI Studio execution command](docs/AI_STUDIO_EXECUTION_COMMAND.md)
