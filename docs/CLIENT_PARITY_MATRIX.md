@@ -57,3 +57,25 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 | Responsiveness-first optimisation | Basic diagnostics/cache exist; measurable interaction improvements not yet established | Pending |
 | Road/river spline | Point creation, global width/shoulder/depth, list/delete and terrain bake exist | Partial |
 | Independent path mesh generation | Bake to Mesh currently calls terrain height/material bake | Pending |
+
+
+---
+
+## 2026-12-07 cave, settings, texturing and ocean parity additions
+
+| Capability | Browser current finding | Native current finding | Required acceptance |
+|---|---|---|---|
+| Texture optimisation preference | Not implemented/verified | Not implemented/verified | User toggle; predefined runtime max-width; source/layer/UV/export unchanged |
+| New Cave setup | Not verified | Not implemented | Initial settings chosen before creation; cave mixer active by default |
+| Per-cave mixer randomisation | Not verified | Not implemented | Unique persisted seed and repeatable distinct material distribution per cave |
+| Cave surface targeting | Not verified | Not implemented | Floor/wall/ceiling/overhang/entrance/tunnel/exterior target selection and viewport pick |
+| Texturing Layer colour stack | Not verified as separate cave system | Not implemented | Merge/delete, alpha-aware paint and undo; separate from surface mixer |
+| Sand-to-Clay base | Not implemented/verified | Not implemented | Noise/cloud blend; exact 0=sand and 1=clay; shows below transparent paint |
+| Procedural displacement-detail layer | Not implemented/verified | Not implemented | Hidden default, own eye, scalar add/reduce influence |
+| SDF-derived export maps | Not implemented/verified | Not implemented | Viewport preview/slider, combined-height normal, RGB and derived roughness/specular/metallic |
+| Cave Tunnel spline | Not implemented; path UI is road/river only | Not implemented | Editable 3D centreline, variable cross-section, swept-SDF carve and retained source spline |
+| Animated Ocean | Static water plane; no verified setting | Not implemented | Seeded continuous material animation, flat fallback, no terrain edits |
+| Startup preloader | Not verified | Not implemented | Essential-resource readiness gate and recoverable failure state |
+| Rounded buttons/N-panels | Not verified as global tokens | Not implemented | Shared rounded style; opacity applies to panel background only |
+
+Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. A row remains pending until both clients have actual test evidence; documentation is not implementation.
