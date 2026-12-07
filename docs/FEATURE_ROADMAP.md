@@ -208,3 +208,10 @@ Active requirements now include whole-field grass distribution with positive/inv
 Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Material Mixer and Material Fill grouped visually but operationally distinct.
 
 Ocean refinements: animation toggle in Water Level controls; Ocean modifier in modifier stack for subdivision/wave distortion; flat non-subdivided Plane mode; opacity; manual radius capped by Landscaper distance; material edge-clipping repair; water-plane + terrain-height export; optional perimeter extrusion with editable depth/distance. See focused specifications.
+
+
+## 2026-12-07 — owner scope correction
+
+Vegetation distribution/layers are retained as a future-phase specification and are **not part of the current task**. Do not schedule implementation until explicitly reactivated. The future spec includes GLB alternatives with position/scale/rotation jitter only, configurable 10-second default post-spray idle grouping, density/hide/preview controls, and export grouping by GLB source type or procedural vegetation type. Grass-card editor/template technology remains separately on hold.
+
+Ocean Water Level controls have two independent toggles: Wave Animation and Texture Animation. Flat Plane mode supports texture animation only; Ocean modifier mode supports both independently. Export closure is an optional four-sided land-fill extrusion below landscape bottom level, using pure-clay base texture as a dedicated depth-only material separate from the landscape surface environment. Downward depth and outward extension are separately adjustable; water plane, terrain height and clay fill remain separate outputs.
