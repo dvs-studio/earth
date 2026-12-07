@@ -9,8 +9,9 @@ Before implementing or changing anything, read this file and the relevant projec
 3. docs/DECISIONS.md
 4. docs/ARCHITECTURE.md
 5. docs/FEATURE_ROADMAP.md
-6. The focused specification for the subsystem being changed
-7. The relevant skill under .agents/skills/
+6. docs/ACTIVE_TASKS.md (current consolidated active queue and deferred items)
+7. The focused specification for the subsystem being changed
+8. The relevant skill under .agents/skills/
 
 When a task crosses several systems, read every affected specification. Do not assume that an old conversation summary overrides current repository documents.
 
@@ -92,7 +93,7 @@ For renderer or algorithm work, compare at least one deterministic test fixture 
 
 ## Current owner-directed execution command
 
-Before starting the next AI Studio implementation session, read and execute `docs/AI_STUDIO_EXECUTION_COMMAND.md`. It is the current consolidated command for the two-ZIP feature reconciliation, Google Nano Banana 2.1 gallery generation, responsive floating-control collision repair, browser verification and native Windows stages. The model requirement is specifically Google Nano Banana 2.1; do not substitute another generator.
+Before starting the next AI Studio implementation session, read `docs/ACTIVE_TASKS.md` and execute `docs/AI_STUDIO_EXECUTION_COMMAND.md`. It is the current consolidated command for the two-ZIP feature reconciliation, Google Nano Banana 2.1 gallery generation, responsive floating-control collision repair, browser verification and native Windows stages. The model requirement is specifically Google Nano Banana 2.1; do not substitute another generator.
 
 
 ## Current deferred task
