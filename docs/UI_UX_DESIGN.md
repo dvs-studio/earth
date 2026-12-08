@@ -334,3 +334,33 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 
 ### Owner correction — Fill semantics (2026-12-08)
 The Fill action shown alongside Material Mixer is **Displacement Influence Fill only**. It writes scalar influence data and combines with the highest valid SDF surface-height sample during Cave export. It does not fill RGB/albedo/texture pixels or material weights. Material Mixer Target dropdown determines Surface/Cave context and the topmost Surface layer or active Cave layer, according to the resolved target. Do not retain Material Fill/TextureFillBucket as an alternate interpretation of this Fill action.
+
+
+## 2026-12-08 owner correction — separate Manual Paint and Material Mixer
+
+The existing Material Tools inspector makes it difficult to distinguish what the user is painting from what the application is procedurally mixing. Redesign the tool/panel experience around two explicit modes while keeping the one shared Surface/Cave layer manager accessible.
+
+### Manual Paint inspector
+Show brush radius, strength, falloff, mask/stamp/tile, selected paint channel/material, sampling and stroke-specific options only. It writes deliberate strokes to the manual-paint payload of the selected active layer. It does not launch full-layer auto-tile and does not edit the Mixer recipe.
+
+### Material Mixer inspector
+Open a dedicated contextual inspector/flyout only while Material Mixer is the active tool. Show:
+1. The exact active layer name, Surface/Cave badge, owning Cave where applicable, and locked/available status.
+2. Gallery source selection and concise internal source entries owned by this active layer.
+3. Automatic tile scale/repeat, triplanar/world mapping and seam/anti-repeat controls.
+4. Surface slope and world altitude/elevation masks, applicable weight/noise masks; Cave SDF orientation/slope, surface classes, curvature and entrance/distance masks.
+5. Per-source mix amount/blend, mask thresholds/ranges, feather/transition softness and deterministic seed/randomisation.
+6. Live viewport preview, explicit **Apply Mix to Active Layer** and **Cancel** actions.
+
+Do not show brush radius/strength in Mixer mode as though they paint the generated material. Mixer pointer movement must not dispatch normal paint strokes. Manual Paint must not edit Mixer recipes or Layer Fill. Keep the shared layer panel accessible so the user can deliberately select another layer target.
+
+Use distinct icons, tooltips/help cards, keyboard hints, labels and status messages for Manual Paint and Material Mixer. If the Mixer preview has uncommitted changes, require Apply or Cancel before switching tools or targets.
+
+### Property naming
+- **Opacity** = visible layer contribution.
+- **Layer Fill** = this layer's grayscale-displacement contribution.
+- **Layer Blend Mode** = composite the visible layer with compatible layers beneath it.
+- **Material Source Mix** = blend sources inside the active layer's Mixer recipe.
+- **Cave Opening Blend** = separate cave-mouth transition.
+
+Surface and Cave have consistent layer-row controls but remain separate data domains. Mixed-domain or cross-Cave-owner flattening must be blocked and explained. Full interaction and acceptance tests are in docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md.
