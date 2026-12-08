@@ -49,7 +49,7 @@ jobs:
       - name: Generate and validate the local asset index
         run: |
           npm run assets:scan
-          node -e "const m=require('./public/assets/asset-manifest.json'); if(m.version!==1 || !Array.isArray(m.assets) || m.assets.length===0) process.exit(1); console.log('Indexed',m.assets.length,'assets')"
+          node -e "const m=require('./public/assets/asset-manifest.json'); const count=Object.values(m.categories ?? {}).reduce((n, items) => n + (Array.isArray(items) ? items.length : 0), 0); if(m.version!==2 || !m.categories || count===0 || count!==m.totalCount) process.exit(1); console.log('Indexed',count,'assets across',Object.keys(m.categories).length,'categories')"
       - name: Type-check
         run: npm run lint
       - name: Build browser prototype
