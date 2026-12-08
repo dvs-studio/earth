@@ -221,7 +221,7 @@ Ocean Water Level controls have two independent toggles: Wave Animation and Text
 
 The non-volumetric sky/environment system is now a current browser implementation task: mutually exclusive cube, left-cross, HDRI, procedural atmosphere, gradient and space modes; layered flat-plane clouds; shared environment animation; and a Settings master disable switch. Volumetric clouds are explicitly excluded.
 
-Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation on the selected Surface Material Layer, never a layer itself; Displacement Influence Fill is the only Fill action in this workflow; legacy Material Fill/TextureFillBucket must not be presented as the product Fill.
+Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation, never a layer itself, and Surface target always resolves to the topmost Surface layer; Displacement Influence Fill is the only Fill action in this workflow; legacy Material Fill/TextureFillBucket must not be presented as the product Fill.
 
 Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; The complete card-template authoring/editor is ACTIVE. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
