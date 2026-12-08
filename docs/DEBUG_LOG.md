@@ -252,3 +252,15 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Current `applyTextureFillBucket` and Material Fill button are legacy code/UI. Audit consumers and retire or repurpose them; they are not the approved Fill feature.
 - The Mixer Surface/Cave target dropdown determines the domain and relevant active/topmost layer. Scalar influence is stored as a special hidden-by-default layer/payload with independent preview and undo.
 - Status: Active; source implementation pending. No new code/tests were run for this documentation correction.
+
+
+### DBG-0033 — Material Mixer / Manual Paint ambiguity and Fill terminology correction (2026-12-08)
+
+- **Owner problem:** Mixer, painting and old bucket-fill controls are too close conceptually and visually. The user must be able to distinguish what is manually painted from what is procedurally mixed/auto-tiled.
+- **Source inspected:** src/engine/types.ts, src/engine/TextureMixer.ts, src/engine/CaveSystem.ts, src/components/RightInspector.tsx and src/App.tsx at main 627e45305cc8f7587ba648de75a08e17491e8eb7.
+- **Findings:** CPU mixer already supports weight-channel, slope, height and noise masks with deterministic world-space variation. Inspector shows a Surface-only active Mixer record. Gallery selection assigns a material ID to that record. Composite bake exists. The legacy Material Fill (Bucket) panel remains. Cave has separate surface assignments, colour layers and displacement-detail UI; no shared Surface/Cave layer manager or complete active-Cave Mixer was verified.
+- **Owner correction:** Material Mixer is procedural gallery-texture mixing/auto-tile over the selected active layer, with live preview and Apply/Cancel. It is not a layer or paint brush. Manual Paint remains a distinct brush tool. Layer Fill is a Photoshop-style per-layer grayscale-displacement contribution slider; all eligible grayscale maps combine into one final result. Opacity and Layer Blend Mode are independent.
+- **Layer safety:** Surface may blend/flatten only with Surface. Cave may blend/flatten only with compatible Cave layers in the same owner. Reject cross-domain merges. Cave–Landscape Opening Blend is a separate geometry/material transition which preserves SDF geometry.
+- **Additional accepted scope:** two Volcanic virtual-pin types defined in docs/VOLCANIC_FEATURE_PINS.md.
+- **Documentation updated:** authoritative Material Mixer/paint specification, shared-layer audit, active task queue, execution command, decision record, roadmap, UI, architecture, cave workflow, parity, implementation status and handover.
+- **Verification:** documentation only. No source modifications, build, unit tests, browser visual tests or native Windows tests were run. All implementation tasks remain pending/partial as listed in status and parity documents.
