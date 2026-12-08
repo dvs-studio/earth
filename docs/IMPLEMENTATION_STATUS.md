@@ -149,7 +149,7 @@ These are repository/documentation/source integration changes only. No Nano Bana
   - Shared rounded panel/button tokens, configurable N-panel background opacity, readiness-gated `StartupPreloader`, and persistent `SettingsModal` (`textureOptimizationEnabled` default OFF, `animatedOcean`, FPV/touch navigation preferences).
   - Compact 65% visual `LeftToolShelf` preserving `>= 44×44` px touch hit targets, double-tap contextual right N-panel flyout (`Pin` / `Close`), `560ms` long-press help, split `LeftScenePanel` (upper brush/tool presets + lower sample templates with `SampleConfirmModal`), `TouchNavigationStateMachine` (`800ms` brush-start grace + 2-finger Hand override), and unlocked polar orbit.
   - First-person `Orbit / FPV` mode with pointer-lock + `WASD`/`Space`/`Shift`, dual touch pads (`FpvTouchControls`), terrain-following eye height + SDF collision, and orbit pose restoration.
-  - Complete `TextureMixer` CRUD (add/delete/duplicate/rename/lock/reorder), gallery `Add as New Layer`, manual numeric seed/offset/rotation/scale/color randomisation across TS/GLSL/C++20/`TerrainPS.hlsl`, non-destructive `bakeCompositeMixerMaps`, confirmed Flatten, undoable `applyTextureFillBucket`, and non-destructive `TextureSelectionModal` (`Rect`/`Lasso`/`Wand` + crop + UV metadata).
+  - Complete `TextureMixer` CRUD (add/delete/duplicate/rename/lock/reorder), gallery `Add as New Layer`, manual numeric seed/offset/rotation/scale/color randomisation across TS/GLSL/C++20/`TerrainPS.hlsl`, non-destructive `bakeCompositeMixerMaps`, confirmed Flatten, legacy undoable `applyTextureFillBucket` implementation (not the currently approved Fill action), and non-destructive `TextureSelectionModal` (`Rect`/`Lasso`/`Wand` + crop + UV metadata).
   - Depth-tinted shoreline water readability shader + decorative `Animated Ocean` time/seed controls, and expanded GPU/cache `DiagnosticsModal`.
   - Sparse `ChunkedSdfVolume` (`16³` blocks with 1-voxel ghost border halo), `NewCaveModal` (geometry-invariant material seed), 7-class cave surface mixer + viewport pick, separate `CaveColourLayer` stack + exact `0..1` `Sand-to-Clay` substrate, hidden-by-default `displacementDetail`, `CaveExportModal` 7-map live preview & derivative export, and swept-SDF `cave-tunnel` carving separated from `Bake to Terrain` and standalone `Generate Path Mesh`.
 - **Verification Executed:**
@@ -206,7 +206,7 @@ The repository has substantial new browser and native C++20 source, and the pari
 - Tool shelf: requested visual size 65% of current buttons/icons/fonts; keep 44px touch hit area.
 - Tool interaction: single tap selects; double tap opens the right tool-specific N-panel; long-press help remains available.
 - Left N-panel: upper 3D asset/brush preset selector; lower sample/example project preset browser.
-- Texture Fill Bucket: current MaterialTool includes a fill option and shelf has an onFillMaterial callback, but this is material-channel fill and does not establish a UV/pixel-aware texture bucket. Dedicated texture bucket remains pending.
+- Historical Texture Fill Bucket task superseded 2026-12-08: the approved Fill action is scalar Displacement Influence Fill only. Existing `applyTextureFillBucket` / Material Fill UI is legacy and must be audited, removed or repurposed; it is not evidence that Displacement Influence Fill exists.
 - Texture export: pixel/rectangle/lasso selection and selected-region export with UV offset/crop metadata remain pending.
 - Touch navigation: requested 800ms brush-start grace period; second finger within grace cancels pending stroke and temporarily switches to Hand for two-finger pan/pinch; restore previous tool only after all fingers release.
 - Orbit: remove forced polar/vertical axis lock (source currently clamps OrbitControls.maxPolarAngle near horizon); retain world-up and avoid camera inversion only if required.
@@ -242,7 +242,7 @@ The repository has substantial new browser and native C++20 source, and the pari
 
 Historical 2026-12-07 queue interpretation superseded by owner confirmation on 2026-12-08: grass-card authoring/template generation is now active and fully specified in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
-All other outstanding roadmap and execution-command items remain active and pending their own implementation/verification evidence. This includes the UI interaction tasks, texture fill and pixel selection, camera/touch controls, responsiveness, path work, Settings, cave creation/material/texturing/export, Cave Tunnel generation, Animated Ocean, startup preloader, rounded controls/N-panel opacity, asset work, browser/native parity and CI/device acceptance. This status entry changes priority only; it does not mark those tasks complete.
+All other outstanding roadmap and execution-command items remain active and pending their own implementation/verification evidence. This includes the UI interaction tasks, Displacement Influence Fill and pixel selection, camera/touch controls, responsiveness, path work, Settings, cave creation/material/texturing/export, Cave Tunnel generation, Animated Ocean, startup preloader, rounded controls/N-panel opacity, asset work, browser/native parity and CI/device acceptance. This status entry changes priority only; it does not mark those tasks complete.
 
 
 ---
@@ -254,7 +254,7 @@ All other outstanding roadmap and execution-command items remain active and pend
 - Grass has two separately specified modes: whole-field procedural distribution (count/density, positive and inverse clumping, position/scale/rotation variation, exclusion brush) and manual spray scatter.
 - Each grass distribution layer has its own Particle System window, direct or indirect. Manual placement layers are independent. Layer types use collapsible accordion groups; layers support hide/preview and preserve source assets/settings.
 - Instance data references shared geometry/materials rather than duplicating assets. Instance records and GPU buffers still consume memory and must be budgeted.
-- Tool shelf remains horizontal and scrollable. Minimum button size defaults to 60px and is configurable; Interface Scale is added to Settings. Material Mixer and Material Fill are grouped visually but remain separate operations.
+- Tool shelf remains horizontal and scrollable. Minimum button size defaults to 60px and is configurable; Interface Scale is added to Settings. Material Mixer and Displacement Influence Fill are grouped visually; Fill modifies scalar influence only.
 - Ocean animation toggle moves to Water Level controls. Ocean modifier in modifier stack controls subdivision and wave deformation; Plane mode remains flat without wave subdivision. Add opacity, manually entered radius capped by Landscaper distance, edge-clipping repair, water-plane/height export and optional perimeter extrusion with editable depth/distance.
 
 No source implementation or visual verification is claimed. The full grass-card editor/template technology is ACTIVE; the earlier hold is superseded.
@@ -275,7 +275,7 @@ No source implementation or visual verification is claimed. The full grass-card 
 
 - **Browser Client (`src/`):**
   - Removed `Animated Ocean` from `SettingsModal.tsx` / `AppPreferences` (`types.ts`, `preferences.ts`) and added editable `toolButtonMinSize` (default `60` CSS px, clamp `44..88`) and `interfaceScale` (default `1.0`, clamp `0.8..1.35`) bound to `--tool-btn-min` / `--ui-scale` (`index.css`, `LeftToolShelf.tsx`, `LeftScenePanel.tsx`, `RightInspector.tsx`).
-  - Enforced horizontal single-row scrollable `LeftToolShelf` (`flex-nowrap overflow-x-auto`) with `>=60×60` default hit sizing and visually grouped `Material Fill` + `Material Mixer` in both `LeftToolShelf.tsx` and `RightInspector.tsx` while keeping operations separate.
+  - Enforced horizontal single-row scrollable `LeftToolShelf` (`flex-nowrap overflow-x-auto`) with `>=60×60` default hit sizing and visually grouped legacy `Material Fill` + `Material Mixer` controls (rename/repurpose Fill as Displacement Influence Fill) in both `LeftToolShelf.tsx` and `RightInspector.tsx` while keeping operations separate.
   - Refactored water into `src/engine/WaterAndExport.ts` + `TerrainViewportController.ts`: moved controls into **Water Level Controls** with independent `Wave Animation` (active in Ocean mode, disabled in Plane mode) & `Texture Animation` (runs in both Plane and Ocean modes), independent opacity, manual `waterRadius` clamped to `MAX_WATER_RADIUS = 64m`, bounded `PlaneGeometry(effectiveRadius * 2, ...)` + inset `[0.004, 0.996]` UVs + shader bounds discard (`DBG-0026` edge-clipping fix), and added **Modifier Stack · Ocean Modifier** (`Plane` flat `1×1` vs `Ocean` capability-capped subdivision & wave displacement).
   - Implemented `exportConfiguredSceneAsGlb` (`src/engine/persistence.ts`) with separate export checkboxes (`TerrainHeightSurface`, `WaterSurface`, `PerimeterClayFill`), live viewport perimeter preview (`syncPerimeterPreview`), isolated `PureClayPerimeterDepth` material (`RGB(158, 92, 62)` outside terrain mixer stack), independent `bottomLevel`, `downwardDepth`, and `outwardExtension`, and `validatePerimeterFillMesh`.
 - **Native Windows C++20 & HLSL (`native/`, `CMakeLists.txt`, `tests/unit/test_core.cpp`):**
@@ -315,7 +315,7 @@ No source implementation or visual verification is claimed. The full grass-card 
 - Added src/components/CubeCrossAssignmentModal.tsx for left-cross image fit, right-click face assignment, 90° rotation and missing/duplicate validation.
 - Added environment data types/defaults and the Settings master skySystemEnabled toggle; wired sky lifecycle into TerrainViewportController.
 - Improved the browser water fragment shader with layered directional ripples, micro-normal detail, Fresnel response, subtle wave-crest foam and shallow-water fade; added Texture Flow Speed and Detail Scale controls while preserving independent Wave Animation and Texture Animation.
-- Added a Mixer tool selection and descriptor. Material Mixer controls now target a selected persistent Surface Material Layer, its viewport input is not routed through paint-weight strokes, and Material Fill controls are gated to the Material Fill tool. The surface-material stack has been renamed and made collapsible.
+- Added a Mixer tool selection and descriptor. Material Mixer controls now target a selected persistent Surface Material Layer, its viewport input is not routed through paint-weight strokes, and legacy Material Fill controls are gated to the old Fill tool (this UI must be renamed/replaced with scalar Displacement Influence Fill). The surface-material stack has been renamed and made collapsible.
 - Corrected the owner-approved vegetation distribution/layer scope back to **ACTIVE** in task and feature documentation. The complete grass-card template/editor authoring system is ACTIVE.
 
 **Not yet verified:** TypeScript/Vite build, engine verification, runtime import/face orientation, sky/cloud visual quality, low-power performance, water edge regressions, material tool interaction tests and browser responsive UI. Native Windows sky parity and water-shader parity remain pending. Do not mark the sky/water/layer work fully implemented until these gates pass.
@@ -357,3 +357,8 @@ No source implementation or visual verification is claimed. The full grass-card 
 ### Current verification status
 
 These are documentation/instruction updates only. No source code was changed by the 2026-12-08 architecture reconciliation, and no new tests/builds were run for these tasks. The shared layer refactor, path type behaviours, open-ended tunnel/depth-base integration, flat transparent water export and full procedural vegetation system remain **Active / implementation pending**. Browser visual QA and native parity are also pending where specified in the relevant subsystem documents.
+
+
+### Fill semantics correction — 2026-12-08
+
+The existing source contains `applyTextureFillBucket` and an old Material Fill tool. These are legacy implementation artefacts and do **not** satisfy the current owner-approved Fill requirement. The Fill action alongside Material Mixer must write scalar Displacement Influence only, under the Mixer Surface/Cave target context. It must not fill RGB/albedo/texture pixels or terrain material weights. The code/UI must be audited, removed or repurposed without confusing old project data or other texture-paint functionality. Implementation and tests for this scalar Fill remain pending.
