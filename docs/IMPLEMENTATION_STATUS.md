@@ -335,7 +335,7 @@ No source implementation or visual verification is claimed. The full grass-card 
    - Migrate old projects without losing IDs, order, visibility, lock, opacity, material references, masks, seeds or paint bytes.
 2. **One contextual Material Mixer — ACTIVE, partial legacy UI only.**
    - Current source has surface-only Mixer controls and separate Cave Surface Material Mixer controls; no Surface/Cave dropdown or automatic active-Cave target.
-   - Show one dedicated Mixer window only while the Mixer tool is active. Auto-select Cave when a Cave layer is active; otherwise Surface. Surface targets selected/topmost Surface layer; Cave targets the active/selected Cave layer.
+   - Show one dedicated Mixer window only while the Mixer tool is active. Auto-select Cave when a Cave layer is active; otherwise Surface. Surface always targets the topmost Surface layer; Cave targets the active Cave layer.
    - Cave surface classes and direct picking are controls within this same Mixer window, not a separate mixer or layer group.
 3. **Displacement Influence — ACTIVE, partial legacy cave scalar foundation only.**
    - Reuse the existing cave scalar displacement stamp and highest-valid-SDF-height export calculation.
