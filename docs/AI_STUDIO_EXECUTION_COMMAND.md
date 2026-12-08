@@ -302,7 +302,7 @@ Next path improvements after current interaction priorities:
 
 ## Owner-requested cave material, texturing, settings, ocean and startup programme — 2026-12-07
 
-**Authority:** This section records the owner's latest product decisions. Implement in the browser reference first and carry the same document semantics and controls into the native Windows client. The distinct systems below must not be collapsed into one generic material-layer stack.
+**Authority:** This section records the owner's latest product decisions. Implement in the browser reference first and carry the same document semantics and controls into the native Windows client. Keep domain-specific backing data and payloads, but use the one shared Photoshop-style Surface/Cave layer workspace and one contextual Surface/Cave Material Mixer defined in the 2026-12-08 authority section below.
 
 ### 1. Settings window: opt-in texture-size optimisation
 
@@ -325,7 +325,7 @@ Create a dedicated **New Cave** dialog before adding a cave volume. This is wher
 
 Every newly created cave receives its own unique random seed. Use that seed to generate a reproducible, varied material distribution for that cave, with the mixer enabled. The randomisation should affect the initial material blend/masks and their spatial variation, not unexpectedly distort the cave's shape. Provide a visible reroll action and seed lock/edit control; after save, the seed and generated distribution must remain stable on reopen. New caves must not all receive an identical material pattern.
 
-A cave owns its own mixer configuration and material references. Do not accidentally reuse the global terrain mixer state or overwrite the user's existing terrain material layers.
+Cave-target mixer settings and material references remain cave/domain-aware, but the user interacts with one contextual Mixer window and the shared Photoshop-style layer manager. Never overwrite another domain's layer payload.
 
 #### Cave surface targeting
 
@@ -342,23 +342,15 @@ Allow multiple targets, per-target enable/disable, and direct viewport surface p
 
 The mixer should expose selected material packs, blend amount/weight, procedural mask scale, edge softness and the cave seed/randomisation controls. Its job is to distribute and blend material sources across selected cave surface regions. It is not the paint-layer editor.
 
-### 3. Keep three material/texturing concepts separate
+### 3. Shared Surface/Cave layers, contextual Mixer and scalar Displacement Influence
 
-Implement and name these as separate systems:
-
-**A. Cave Surface Material Mixer**
-- Assigns/blends chosen material sources to cave surface classes (floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior).
-- Owns per-cave distribution masks and deterministic seed.
-- Its role is spatial assignment and blending, not storing the artist's colour-paint history.
-
-**B. Texturing Layers / Colour Paint Stack**
-- Stores the artist's colour painting and paint opacity.
+Use one Photoshop-style layer manager for Surface material/paint layers and Cave colour/paint layers. Preserve their domain-specific payloads/coordinates and target ownership; do not corrupt them by merging unlike buffers. A single contextual Material Mixer is shown only while the Mixer tool is active and contains a Surface/Cave target dropdown. Cave surface classes and viewport-picked overrides are controls inside the Cave mode of that Mixer, not a separate Cave Surface Mixer panel/list. The scalar Displacement Influence layer is a special hidden-by-default layer and its fill modifies scalar influence only.
 - Supports create, select, reorder, hide/show, opacity, merge and delete. Merge and delete must be undoable. Deleting a layer must not corrupt cave mixer assignments or the displacement-detail layer.
 - Erasing lowers the paint layer's alpha/opacity. When every paint layer is fully transparent at a texel, show the procedural Sand-to-Clay base underneath, not a checkerboard. A checkerboard is only an editor transparency diagnostic when explicitly requested; it is not the cave's default substrate.
 - Preserve the existing photorealistic colour appearance. Do not make normal, roughness, metallic or specular source maps mandatory inputs to achieve the current live appearance.
 
-**C. Procedural Displacement Detail Layer**
-- This is a separate scalar influence layer placed immediately underneath the colour texturing stack and above the base substrate in the evaluation order.
+**B. Scalar Displacement Influence Layer**
+- This is the special scalar influence layer managed in the shared Photoshop-style layer workspace; it is not an ordinary RGB colour layer.
 - It has its own eye/visibility control and is **hidden by default**. It is not another colour-paint layer and must not be merged into the colour stack by ordinary layer-merge operations.
 - Painting on it increments or decrements its displacement influence relative to the existing value and current brush/paint influence. Support add and reduce/erase behaviour, clamp the stored influence safely, and make strokes undoable.
 - It exists for fine detail only; it must not replace the cave's main SDF shape or the colour layer. Keep its visibility independent from whether its data participates in an explicitly requested export bake.
@@ -439,35 +431,23 @@ Add an application startup preloader before entering the main workspace. It must
 - Preserve 44×44 CSS px minimum interactive hit areas even where the tool shelf's visual button/icon/font scale is 65% of its previous size.
 - Test all visual states with both light and dark viewport content behind translucent panels, including overlapping popovers and mobile safe areas.
 
-### 9. Grass-card editor and templating technology — DEFERRED / ON HOLD
+### 9. Procedural grass/flower card authoring and vegetation runtime — ACTIVE
 
-The historical request is confirmed, but the owner has clarified that the missing information is specifically the main editor workflow and the card-templating technology. The following earlier notes must not be treated as an approved build specification. Keep them for context only.
+The complete procedural card authoring workflow is owner-approved. Implement two transparent PNG inputs (grass blade/tuft and flower blossom/petal), live alpha preview, grid/weight/rotation and related card controls, reusable 1-unit grouped output, WebGL2 instanced rendering, whole-field distribution, manual spray and per-layer Particle System windows. Use the full detailed contract in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. Do not defer the editor or templating stage.
 
-Generate transparent RGBA grass blade and clump card atlases, not ordinary opaque grass ground textures. Include:
-- blade count/density per clump;
-- blade height and width distributions;
-- blade taper, tip shape, lean, curvature and bend variation;
-- clump radius and clustering;
-- colour gradient/palette with seasonal or dry/green variation;
-- alpha edge softness and alpha threshold;
-- output atlas dimensions, card count and deterministic seed;
-- mip-safe spacing, alpha dilation and padding to prevent fringes.
+### 10. Delivery order and required verification
 
-Support three distinct outputs: a single card, a variation atlas of multiple cards, and a separate seamless ground-cover tile. Do not confuse the tile with a grass card. Provide alpha preview on light/dark checker backgrounds, a crossed-card preview and a terrain scatter preview. Support deterministic regeneration, gallery manifest/provenance, scatter integration, instancing, distance LOD and billboard/cross-fade budgets. Do not bake a ground, shadow or lighting background into the transparent cards.
+1. Shared Photoshop-style Surface/Cave layer manager with versioned project migration and common CRUD/undo.
+2. One contextual Material Mixer with automatic Surface/Cave target resolution and Cave surface-class controls inside the same window.
+3. Scalar Displacement Influence layer/fill with highest-SDF-height + scalar influence export.
+4. Shared spline editor and type-specific road, bridge, river and cave/tunnel operations.
+5. Open-ended tunnel SDF coverage and optional perimeter/depth-base aperture geometry.
+6. Flat transparent water-plane GLB/glTF export independent of animated Ocean preview.
+7. Complete PNG procedural grass/flower card authoring and 1-unit grouped source output.
+8. Whole-field and manual-spray vegetation, 10-second default idle grouping and per-layer Particle System controls.
+9. Remaining settings, startup, asset provenance, native parity, save/reopen, undo/redo, export validation and device acceptance.
 
-### 10. Delivery order and required verification (grass-card editor excluded while deferred)
-
-1. Settings schema and Settings window: texture optimisation, maximum width, ocean toggle and N-panel opacity. Verify source files and paint-layer dimensions remain unchanged.
-2. Startup readiness/preloader and global rounded visual tokens.
-3. Cave document model and New Cave dialog; persist per-cave seed and default-active Material Mixer.
-4. Cave surface-class targeting and cave-owned Material Mixer, separate from the colour stack.
-5. Sand-to-Clay substrate, editable colour texturing layers and dedicated hidden displacement-detail layer.
-6. SDF influence viewport preview and derived texture-map export pipeline.
-7. Cave Tunnel spline editor and swept-SDF generation, with chunk/ghost-cell tests.
-8. Animated ocean flat-material mode, then optional richer surface animation only where supported.
-9. Native parity, save/reopen, undo/redo, export validation and device performance acceptance.
-
-**Vegetation status:** The complete procedural grass-card editor/generator and the vegetation runtime pipeline are ACTIVE. The required inputs, output grouping, interaction and rendering contracts have been supplied. Implement them from docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md; do not defer template authoring.
+**Vegetation status:** The complete procedural card authoring/editor/generator and runtime distribution pipeline are ACTIVE.
 
 For each task add tests before marking complete. Update docs/IMPLEMENTATION_STATUS.md, docs/CLIENT_PARITY_MATRIX.md, docs/DEBUG_LOG.md and docs/CONVERSATION_HANDOVER.md with actual evidence. Do not claim any of these features is implemented merely because this document specifies them.
 
@@ -480,7 +460,7 @@ For each task add tests before marking complete. Update docs/IMPLEMENTATION_STAT
 
 **No vegetation deferral:** the procedural grass/flower card editor, template generation, whole-field distribution, manual spray and Particle System layers are active. The 2026-12-08 owner confirmation supersedes every earlier hold note.
 
-Do not let this deferred item block any other active task. Update this status when the owner supplies the missing editor and template decisions.
+Do not reintroduce the superseded grass-card deferral. See the 2026-12-08 owner architecture correction at the end of this file.
 
 
 **Current queue authority:** Read `docs/ACTIVE_TASKS.md` before selecting work. It is the consolidated current active to-do list. The full procedural card authoring and vegetation pipeline are active.
@@ -488,7 +468,7 @@ Do not let this deferred item block any other active task. Update this status wh
 
 ## Owner-requested vegetation distribution, UI sizing and ocean modifier — 2026-12-07
 
-**Historical scope correction from 2026-12-07, superseded by the owner's 2026-12-08 clarification:** At that time, vegetation distribution was marked as a future phase. It is now active current work. Implement procedural and GLB sources (GLB jitter limited to position/scale/rotation), whole-field and manual spray modes, configurable 10-second idle grouping, per-layer Particle System controls, density/hide/preview and export grouping by source type. Only the separate grass-card editor/template-authoring technology remains ON HOLD.
+**Historical scope correction from 2026-12-07, superseded by the owner's 2026-12-08 clarification:** At that time, vegetation distribution was marked as a future phase. It is now active current work. Implement procedural and GLB sources (GLB jitter limited to position/scale/rotation), whole-field and manual spray modes, configurable 10-second idle grouping, per-layer Particle System controls, density/hide/preview and export grouping by source type. The grass-card editor/template-authoring technology is also ACTIVE.
 
 Keep the shelf horizontal and horizontally scrollable. Minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. This supersedes the previous 44px minimum. Group Material Mixer and Material Fill visually but preserve separate semantics.
 
@@ -505,7 +485,7 @@ Verify shelf scrolling/sizing, Interface Scale, mixer/fill grouping, Plane/Ocean
 1. Complete/validate browser non-volumetric Sky & Cloud environment system. Support mutually exclusive six-face cube, Blender 4×3 left-cross, HDRI/equirectangular panorama, procedural atmospheric, gradient and space backgrounds. Left-cross importer must support auto-fit, manual grid fit, right-click face assignment, face rotation and missing/duplicate validation. Add flat procedural cloud layers only; no volumetric clouds. Integrate cloud speed and sun/day-night cycle into Environment Animation. Add Settings master disable switch.
 2. Finish water shader and texture-flow rework without changing Plane/Ocean contract. Plane remains flat and supports Texture Animation only. Ocean supports independent Wave Animation and Texture Animation. Improve directional wave detail, Fresnel/reflection and shallow-edge fade; do not produce a white shoreline. Keep Texture Flow Speed/Detail Scale independent from Ocean modifier wave speed/amplitude.
 3. Continue the full layer/material audit. TextureMixerLayer[] is the persistent Surface Material Layers stack, not a Mixer layer. Mixer is an operation/tool visible only while selected and targets the selected Surface Material Layer. Its pointer handler must not paint terrain weights. Material Fill is a separate gallery-texture bucket tool, visible only while active. Make the surface stack and all other real layer categories clear, independently collapsible accordions, with correct ownership and save/undo/export rules.
-4. Maintain a distinct category for Terrain/Height, Surface Material Layers, Cave Surface Assignments, Cave Colour Layers, Cave Displacement Detail, Scatter/Particle (including vegetation), Paths/Road/River/Tunnel, Water/Ocean and export-only perimeter closure. Do not put Material Mixer in any persistent layer list.
+4. Maintain distinct data ownership for Terrain/Height, the shared Surface/Cave Photoshop-style layer workspace (including scalar Displacement Influence), Scatter/Particle, Paths/Construction, Water/Ocean and export-only perimeter/depth base. Cave Surface Assignment belongs inside the Cave mode of the shared Mixer; do not expose it as a separate layer/mixer subsystem.
 5. Vegetation distribution/runtime layers are **ACTIVE**, following the owner's 2026-12-08 correction. Implement procedural grass/flower cards, alternative GLB vegetation, whole-field generation, manual spray with configurable 10-second idle grouping, per-layer Particle System windows, hide/preview/density, memory-aware instancing and export grouped by source type. Only the separate grass-card template/editor authoring technology remains ON HOLD pending owner input.
 
 **Verification discipline:** documentation does not equal implementation. Run TypeScript/Vite build, lint, npm run test:engine, interaction tests, screenshot QA, and relevant Windows C++/D3D11 checks. State clearly which platform is implemented, which checks ran, and which remain open. Do not claim native parity based only on browser code.
