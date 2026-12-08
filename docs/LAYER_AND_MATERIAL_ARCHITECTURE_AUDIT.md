@@ -1,74 +1,115 @@
-# Landscaper 3D — Layer & Material Architecture Audit
+# Shared Layer Workspace and Material Mixer Architecture — Landscaper 3D
 
-**Owner status:** Active investigation and UI correction (2026-12-08).  
-**Audit result:** The project currently has several distinct persistent data owners, but the Material Mixer name and inspector layout blur tools and layers. This document defines their separation and the remaining refactor requirements.
+**Status:** Active owner-approved correction, 2026-12-08. This document supersedes the earlier design that placed the cave colour stack and surface material stack in separate layer windows and treated Cave Surface Assignments as a separate mixer.
 
-## 1. Source findings
+## 1. Correct product model
 
-### Terrain height data
-Terrain heights/chunks and their undo deltas are core terrain document data. They are not paint layers and should not be presented as generic texture layers.
+The landscape Surface layers and Cave paint layers must use one shared Photoshop-style layer workspace and layer-management experience. They are not two unrelated layer UIs with different behaviour. The workspace uses the same layer rows, controls, ordering interactions, visibility, lock, rename, duplicate, delete, merge, mask, opacity, blend and undo conventions.
 
-### Surface Material Layers
-The persistent doc.textureMixerLayers array is a stack of TextureMixerLayer records. It stores material assignments and composition parameters used by the surface shader and composite export. These are real persistent material layers. The former inspector label "Texture Mixer" made them look like an instance of the Mixer tool. The current UI patch renames this stack "Surface Material Layers", adds an active-target selection and places it in a collapsible accordion.
+The backing data must still retain target ownership because a surface material layer and a cave paint layer do not share identical coordinate spaces or rendering inputs. A shared UI does not mean blindly combining incompatible texture buffers or writing cave UV data into terrain material weights.
 
-### Material Mixer tool
-The Mixer is a contextual tool selected from the material toolbar. Its controls should appear only while that tool is active. It edits mix parameters on the selected Surface Material Layer; it is not itself a persistent layer and must not be serialized as one. Viewport pointer events while Mixer is selected must not fall through to ordinary material weight painting. The initial browser UI patch implements this tool-only separation and routes Mixer viewport input to a no-op.
+The layer window may show the current target by default and provide an All/Surface/Cave filter where useful. Make target/domain visible on each row. When switching between surface and cave editing, the same panel and operations remain in use and select the correct target stack; never show two competing layer windows.
 
-The initial operation UI targets an existing layer's blend mode, mask source, opacity and height influence. It does not create an additional TextureMixerLayer. The actual texture/weight blending remains performed by the existing surface material pipeline. The separate composite bake/flatten operations remain explicit actions and are not implicit Mixer behavior.
+## 2. What belongs in the shared Photoshop-style stack
 
-### Material Fill tool
-Material Fill is a separate gallery-texture bucket operation. Its options and controls should appear only while Material Fill is selected. It must remain distinct from Paint Weight and from Material Mixer. Keep the Material Fill and Material Mixer buttons adjacent in the material toolbar.
+- Surface paint/material layers: editable landscape surface material/texture layers.
+- Cave paint/colour layers: editable cave colour/albedo paint layers, represented in the same layer window and using the same interaction model.
+- Displacement Influence: a special scalar influence layer, not an ordinary RGB colour or material layer. This is the only layer/fill operation that writes displacement influence. It starts hidden by default, has its own eye/preview toggle and independent undo/redo, and must be clearly labelled as scalar data.
+- Sand-to-Clay substrate: where cave painting has no painted coverage, the cave base substrate remains visible underneath. Represent it as a clearly labelled, protected base entry or base-layer control; do not let deleting an ordinary paint layer remove it.
 
-### Cave and volumetric data
-The cave system includes:
-- Cave Surface Assignments / surface classification and target selection.
-- Cave Colour Layers, which paint albedo/colour data.
-- Cave Displacement Detail, a separate scalar height-influence layer.
-- Cave SDF geometry and tunnel/path source data.
+Layer operations must be explicit, target-aware, undoable and serialised. Reorder/merge only within valid compatible target groups; do not merge Cave paint pixels into Surface material weights. A layer's source texture reference remains distinct from the composited preview.
 
-These systems must not be collapsed into one generic mixer stack. Their visibility and editability controls should be in separate labelled accordions.
+## 3. The Material Mixer is one dedicated contextual window
 
-### Scatter and vegetation
-The document has scatter instances and rule-based scatter settings. Procedural grass/flower distribution, whole-field distribution and manual spray sets are active requirements. Each distribution layer/manual placed set requires its own Particle System controls and independent visibility/density/preview. GLB source variation is limited to position/scale/rotation jitter. Group export by GLB source type or procedural vegetation type. Instance data still consumes memory even when source assets are shared.
+Material Mixer is a tool/function, never a layer and never a second layer stack. Its dedicated mixer window/panel appears only while the Material Mixer tool is active. It must not remain as a permanent independent Cave mixer panel or as a fake layer entry.
 
-### Paths and water
-Paths are persistent spline sources (road, river and cave tunnel kinds), not texture paint layers. Water is its own surface with a Plane/Ocean mode and Ocean modifier parameters; it must not be blended into the terrain material stack. The four-sided pure-clay perimeter extrusion is export closure geometry, not a paint layer.
+The Mixer has a Target dropdown with only:
+- Surface
+- Cave
 
-## 2. Required inspector accordion taxonomy
+Target-selection rules:
+1. When the current active layer belongs to Cave, automatically select Cave.
+2. Otherwise automatically select Surface.
+3. With Surface selected and no explicit compatible target layer selected, apply the operation to the topmost Surface layer.
+4. With Cave selected, apply to the currently active Cave layer. If no Cave layer is active, require an explicit Cave layer selection; never redirect the operation silently to Surface.
+5. A user may deliberately change the dropdown. Changing scope must update the visible controls and target summary immediately.
+6. Switching workspaces/tools must not retain a stale target that points at a deleted, locked, hidden or incompatible layer. Validate the target before every operation.
 
-Use independently collapsible sections with unambiguous ownership:
+The Mixer edits the currently resolved target layer's mix/fill influence settings. It creates no layer, does not flatten/bake implicitly and must not route pointer events into the ordinary material-weight-paint path.
 
-1. **Terrain & Height** — heightfield/chunk operations and displacement preview.
-2. **Surface Material Layers** — persistent landscape texture/material composition.
-3. **Cave Surface Assignments** — surface-class target selection and mixer controls for cave surfaces.
-4. **Cave Colour Layers** — albedo painting stack.
-5. **Cave Displacement Detail** — scalar height influence, visibility and bake preview.
-6. **Scatter & Vegetation** — rule-based scatter, GLB/procedural distribution layers and manual placement layers.
-7. **Paths & Structures** — roads, rivers and cave tunnel splines/meshes.
-8. **Water Surface & Ocean Modifier** — independent water surface, animation and modifier controls.
-9. **Export Components** — terrain height, water plane and optional clay perimeter closure.
+## 4. Cave Surface Assignment is part of the shared Mixer
 
-Do not display unrelated categories as one flat sequence of collapsible cards. Keep each data owner editable from its natural workspace while making the category name and layer count visible.
+Cave Surface Assignment is not a separate persistent layer system and must not have a separate always-visible inspector stack.
 
-## 3. Behaviour contract for Material Mixer and Material Fill
+When the Mixer target is Cave, expose cave surface classification and target selection inside the same Mixer window. The available semantic targets remain:
+- floor;
+- side wall;
+- ceiling/roof;
+- overhang underside;
+- entrance/rim;
+- tunnel interior;
+- exterior rock surface, where applicable.
 
-- Mixer and Fill are toolbar tools, not layer types.
-- Their control panels are contextual and hidden when their respective tool is inactive.
-- Selecting Mixer requires an active Surface Material Layer target; clearly highlight the selected target.
-- Mixer changes only the target layer's composition parameters; it does not create a new layer or silently flatten the stack.
-- Mixer must not route pointer strokes into Paint Weight.
-- Fill uses the selected gallery texture/material and the existing bucket options. It must not be confused with the Mixer.
-- The explicit Bake Composite and Flatten Mixer Stack actions remain distinct, named, undoable operations.
-- Save/reopen preserves all true layer records and their layer order/visibility/lock state. No Mixer tool-state object is serialized as a layer.
+Automatic classification uses SDF surface normals, curvature/overhang information and distance to entrances/tunnel centreline. A viewport-picked surface can override automatic classification until cleared. These selections are Mixer masks/targets, not additional colour layers. Keep per-target enable/blend parameters as mixer settings owned by the active cave and selected layer.
 
-## 4. Remaining engineering work
+When the Mixer target is Surface, expose the corresponding surface mask controls (height/elevation, slope, material mask, noise or other accepted surface selectors) without showing cave-only classes.
 
-- Finish the accordion taxonomy across cave, scatter/vegetation, paths and water workspaces; the current source patch only establishes the Surface Material Layers accordion and contextual Mixer/Fill controls.
-- Audit serialization, undo commands, visibility, reorder rules and export behavior for every actual layer owner.
-- Confirm whether future Mixer controls should additionally support an explicit "Apply/Bake to active layer" destructive operation. Do not add a destructive bake or overwrite source textures without explicit owner approval.
-- Test Mixer active/inactive state, active target changes, locked target behavior, pointer no-op behavior, and undo/redo of each composition parameter.
-- Keep vegetation runtime requirements active; the separate grass-card template/editor authoring technology alone remains ON HOLD.
+## 5. Displacement Influence and export calculation
 
-## 5. Verification status
+The displacement influence is a scalar field/layer, not a colour fill and not a substitute for the Photoshop-style paint layers.
 
-The browser source change separates Mixer from the persistent Surface Material Layers stack, adds a target selector and gates Fill settings by active tool. It is **not yet fully verified**. Full accordion reorganization for all layer categories is still pending. Native Windows layer UI parity remains pending.
+- Painting/filling this layer modifies only scalar displacement influence. It must not write albedo, RGB colour, surface material weights or cave assignment records.
+- Keep it hidden by default while retaining its data.
+- The live preview may visualise the influence independently.
+- On cave export, combine the highest/outermost valid SDF surface-height sample in each output column with the painted displacement influence according to explicit contribution controls. The highest SDF value/surface selection must be deterministic and tested; do not average arbitrary SDF samples or select a lower internal wall by accident.
+- Derive the final height from the selected SDF height plus scalar influence using documented units, scale, clamping and normal derivation. Preserve the editable SDF and influence field; export is a non-destructive derivative.
+- This replaces the earlier instruction to treat the displacement detail as a separate cave-only paint window or to fold it into ordinary RGB layer operations.
+
+The current CaveSystem.deriveCaveExportMaps() already scans the SDF vertically and combines an SDF height influence with a scalar displacement-detail field. Reuse and generalise this deterministic logic rather than inventing a second unrelated formula. The current influence is cave-specific and must be integrated with the shared layer architecture.
+
+## 6. Keep these separate from the shared layer stack
+
+- Material Mixer: contextual operation window described above; not a layer.
+- Material Fill / Texture Fill Bucket: separate gallery-texture bucket operation, if invoked. It is not the scalar Displacement Influence operation.
+- Terrain Height/SDF geometry: authoritative geometry data, not Photoshop paint layers.
+- Paths, roads, rivers, bridge structures and tunnel source splines: separate editable path/construction data.
+- Water Surface/Ocean Modifier: separate surface/modifier data.
+- Perimeter/depth-base geometry: export-only derived geometry, not a paint layer.
+- Procedural Sand-to-Clay substrate: protected base beneath cave colour coverage, not an ordinary user paint layer.
+
+Do not reuse the UI label “Fill” ambiguously. Name the scalar operation Displacement Influence Fill or Paint Displacement Influence. Keep the gallery bucket named Material Fill / Texture Fill Bucket.
+
+## 7. Verified current source versus unfinished work
+
+Current source observations at main commit c2cf381e20bb5086b7b64344c970328f9c0a4386:
+- src/engine/types.ts has TextureMixerLayer[] for surface materials and a separate CaveColourLayer[], surfaceAssignments[] and displacementDetail in CaveDocumentData.
+- src/components/RightInspector.tsx renders a Surface Material Layers accordion and surface-only Mixer controls; the Volumetric workspace separately renders Cave Surface Material Mixer, Cave Colour Layers and Displacement Detail.
+- The active surface layer selection defaults to the first mixerLayers record. The Mixer has no Surface/Cave target dropdown and cannot automatically resolve the active Cave layer.
+- src/engine/CaveSystem.ts already contains cave colour compositing, a scalar displacement-detail stamp function and highest-SDF-height + detail combination for derived export maps.
+- The source therefore has useful foundations, but the shared Photoshop-style layer manager and single contextual Mixer have not been implemented.
+
+## 8. Required implementation sequence
+
+1. Define a typed shared layer envelope with id, name, visible, locked, opacity, blend mode, order, target domain, target owner ID, layer kind, mask/source reference and versioned payload reference.
+2. Preserve existing project compatibility: migrate textureMixerLayers and caveData.colourLayers into the shared layer model without losing IDs, order, visibility, opacity, material IDs, blend settings, seeds, masks or paint bytes. Keep domain-specific payloads and serializers.
+3. Create one Photoshop-style layer panel component reused by Surface and Cave workspaces; support add, select, rename, visibility, lock, duplicate, delete, reorder, merge and undo. Add type/target badges, thumbnails, per-layer expand/collapse, independent panel scrolling and selected-row feedback.
+4. Move the scalar Displacement Influence entry into this same layer manager as a special non-RGB layer; keep it hidden by default and do not allow ordinary colour merge/delete to destroy it.
+5. Replace the separate cave mixer panel and surface mixer block with one contextual Mixer window gated by the active Mixer tool.
+6. Implement automatic Target dropdown resolution and explicit target validation exactly as §3. Surface fallback is the topmost Surface layer; Cave requires the active/selected Cave layer.
+7. Move the seven Cave Surface Assignment controls into the Cave target section of that same Mixer window. Preserve viewport pick override and per-class data; do not render them as a separate layer accordion.
+8. Route Mixer edits to the selected target layer only. Add locked/hidden/invalid target guards, undo/redo, save/reopen tests and pointer-routing tests.
+9. Reuse the current highest-SDF-height + scalar influence calculation for export; expose live preview and contribution controls in the right target context.
+10. Update browser/native shared project schema, migration tests, parity fixtures and handover. Do not mark the refactor complete from UI-only work.
+
+## 9. Acceptance tests
+
+- Surface and Cave layers appear in the same Photoshop-style component with consistent operations and no duplicate layer windows.
+- Switching target context selects the correct domain without corrupting the other domain's payload.
+- Mixer is visible only while its tool is active and contains exactly the Surface/Cave target dropdown.
+- Cave active layer auto-selects Cave; otherwise Surface is selected; Surface fallback targets the topmost Surface layer.
+- Cave surface classification and direct-pick override exist only inside the Cave target section of the shared Mixer.
+- No Cave Surface Assignment appears as a separate layer or separate permanent mixer workspace.
+- Displacement Influence Fill modifies scalar influence only; no RGB/material weights change.
+- Displacement Influence is hidden by default, independently undoable and survives colour-layer merge/reorder/delete.
+- Highest valid SDF surface level + displacement influence yields deterministic export height/normal output.
+- Existing projects migrate and round-trip without lost paint, material IDs, visibility, ordering, seeds or references.
