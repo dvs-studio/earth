@@ -35,7 +35,7 @@ Target-selection rules:
 5. A user may deliberately change the dropdown. Changing scope must update the visible controls and target summary immediately.
 6. Switching workspaces/tools must not retain a stale target that points at a deleted, locked, hidden or incompatible layer. Validate the target before every operation.
 
-The Mixer edits the currently resolved target layer's mix/fill influence settings. It creates no layer, does not flatten/bake implicitly and must not route pointer events into the ordinary material-weight-paint path.
+The Mixer edits the currently resolved target layer's material-mix settings. Its Fill action writes only the scalar Displacement Influence associated with the selected Surface/Cave target; it does not fill RGB, albedo, texture pixels or material weights. It creates no colour layer, does not flatten/bake implicitly and must not route pointer events into ordinary material-weight painting.
 
 ## 4. Cave Surface Assignment is part of the shared Mixer
 
@@ -70,14 +70,14 @@ The current CaveSystem.deriveCaveExportMaps() already scans the SDF vertically a
 ## 6. Keep these separate from the shared layer stack
 
 - Material Mixer: contextual operation window described above; not a layer.
-- Material Fill / Texture Fill Bucket: separate gallery-texture bucket operation, if invoked. It is not the scalar Displacement Influence operation.
+- Fill: in this layer/material workflow, Fill means **Displacement Influence Fill only**. Do not implement or present a gallery-texture Material Fill / Texture Fill Bucket as this tool's Fill operation. Existing TextureFillBucket source/UI is legacy and must be reviewed/removed or repurposed so it cannot contradict this contract.
 - Terrain Height/SDF geometry: authoritative geometry data, not Photoshop paint layers.
 - Paths, roads, rivers, bridge structures and tunnel source splines: separate editable path/construction data.
 - Water Surface/Ocean Modifier: separate surface/modifier data.
 - Perimeter/depth-base geometry: export-only derived geometry, not a paint layer.
 - Procedural Sand-to-Clay substrate: protected base beneath cave colour coverage, not an ordinary user paint layer.
 
-Do not reuse the UI label “Fill” ambiguously. Name the scalar operation Displacement Influence Fill or Paint Displacement Influence. Keep the gallery bucket named Material Fill / Texture Fill Bucket.
+Name the action **Displacement Influence Fill** (or **Fill Influence**) and show its scalar-only effect clearly. Do not reuse the old Material Fill gallery-bucket label for it.
 
 ## 7. Verified current source versus unfinished work
 
