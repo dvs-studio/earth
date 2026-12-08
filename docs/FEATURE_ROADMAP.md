@@ -205,7 +205,7 @@ All unchecked roadmap items remain active unless explicitly marked **DEFERRED / 
 
 Active requirements now include whole-field grass distribution with positive/inverse clumping and exclusion brush; manual spray scatter; independent per-distribution Particle System windows; separate manual-placement layers; accordion layer groups; hide/preview; and shared-asset instance memory budgeting. The grass-card editor/template technology is active alongside these distribution tasks.
 
-Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Material Mixer and Displacement Influence Fill grouped visually; Fill modifies scalar displacement influence only.
+Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Manual Paint and Material Mixer appear as clearly distinct tool modes with separate contextual inspectors.
 
 Ocean refinements: animation toggle in Water Level controls; Ocean modifier in modifier stack for subdivision/wave distortion; flat non-subdivided Plane mode; opacity; manual radius capped by Landscaper distance; material edge-clipping repair; water-plane + terrain-height export; optional perimeter extrusion with editable depth/distance. See focused specifications.
 
