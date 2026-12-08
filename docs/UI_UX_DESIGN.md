@@ -261,7 +261,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - Water Level window has two independent toggles: **Wave Animation** and **Texture Animation**. Plane mode remains geometrically flat and permits only texture/material animation. Ocean modifier mode permits both wave and texture animation independently. Neither toggle belongs in general Settings.
 - Export terrain height, water plane and clay perimeter fill remain separate components.
 - Keep tool shelf horizontal with horizontal scrolling. Minimum button size defaults to 60px and remains editable in Settings; Interface Scale remains independently editable there.
-- Vegetation is a future phase and not current implementation scope. Its future requirements are in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
+- Vegetation card authoring and distribution are active current implementation scope. See `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
 
 ## 2026-12-07 — Viewport controls slider, split touch/PC FPV, Settings toggles & outward ocean distance
 
@@ -300,6 +300,33 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 ### Material tool and layer distinction
 - **Material Fill** and **Material Mixer** are adjacent, visually grouped tools with different behavior.
 - Material Fill shows only its gallery-texture bucket controls while selected.
-- Material Mixer shows only its operation controls while selected and targets the selected Surface Material Layer. It is not a persistent layer and must not appear in the layer list.
-- The persistent surface stack is labelled **Surface Material Layers** and is a collapsible accordion.
-- Other categories remain distinct: cave surface assignments, cave colour layers, cave displacement detail, scatter/particle layers, paths, water surfaces/modifiers, terrain height data and export-only closure geometry. Do not combine unrelated data owners into a generic layer.
+- Material Mixer shows one dedicated contextual window only while selected. Its Target dropdown contains Surface and Cave. An active Cave layer automatically selects Cave; otherwise select Surface. Surface targets the selected or topmost Surface layer; Cave targets the active/selected Cave layer only.
+- Cave surface classification and direct viewport pick override are controls inside the Cave target of this same Mixer; do not create a separate Cave Surface Mixer panel/list.
+- Surface paint/material layers and Cave colour/paint layers appear in one shared Photoshop-style layer window with common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend/undo conventions. Show each row's target domain and preserve its domain-specific payload/coordinates.
+- The scalar **Displacement Influence** is a special non-RGB layer in that same layer manager, hidden by default. Its fill operation modifies scalar influence only and contributes with the highest valid SDF surface height during export. It is independent of ordinary colour-layer merge/delete.
+- Sand-to-Clay is a protected cave substrate/base beneath colour coverage. Material Fill / Texture Fill Bucket remains a separate gallery-texture operation.
+- Keep truly separate data owners separate: Terrain/Height, Scatter/Particle layers, Paths/Construction, Water/Ocean surface/modifier and export-only perimeter/depth-base geometry. Shared layer UI does not mean merging incompatible data buffers.
+
+
+## 2026-12-08 — Shared layer workspace and contextual Mixer window
+
+### Photoshop-style layer manager
+- Provide one shared Surface/Cave layer window. Do not split Surface Material Layers and Cave Colour Layers into competing windows.
+- Each layer row shows its target domain and layer type while using consistent Photoshop-like selection, visibility, lock, name, reorder, duplicate, delete, merge, mask, opacity and blend controls.
+- Preserve domain-specific payloads and coordinate spaces. Migrate existing surface material layers and cave colour layers without losing paint or metadata.
+- Include Displacement Influence as a special scalar layer type, not RGB paint; default visibility is off. Keep the Sand-to-Clay cave base protected beneath colour coverage.
+
+### Material Mixer
+- The Mixer is a dedicated contextual window, not a layer, and appears only while its tool is active.
+- Target dropdown: Surface or Cave. Auto-select Cave if the active layer is Cave; otherwise Surface.
+- Surface acts on the selected Surface layer or topmost Surface layer fallback. Cave acts on the active/selected Cave layer and never silently falls back to Surface.
+- Cave floor/wall/ceiling/overhang/entrance/tunnel/exterior classifications and direct viewport picking belong inside the Cave mode of the same Mixer window.
+- Gallery Material Fill remains its own separate bucket operation; it is not Displacement Influence Fill.
+
+### Path tool presentation
+- All path types share one editable spline editor with common point selection/drag/insertion/deletion/smoothing controls.
+- Use accessible type colours plus icons/text labels: Road amber, River blue, Footpath green, Shoreline cyan, Bridge violet, Cave/Tunnel magenta-red.
+- Road/Bridge are construction technologies, River is a local Apply operation, Cave/Tunnel is an SDF void. The UI must explain the operation type before committing.
+- River controls include a visible channel/bank cross-section curve editor with bed, left/right banks and shoulder parameters.
+- Tunnel smoothness/roughness reveals opt-in cave formation controls above the configured threshold; open boundary exits are visibly represented and must not show a cap.
+
