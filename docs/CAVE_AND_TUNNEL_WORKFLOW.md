@@ -24,24 +24,26 @@ There is one contextual Material Mixer window, shown only while the Material Mix
 
 - An active Cave layer automatically selects Cave.
 - Otherwise the dropdown defaults to Surface.
-- Surface always applies to the topmost Surface layer, irrespective of lower selected Surface layers.
+- The exact selected active layer is the target, whether Surface or Cave. Never fall back to the topmost Surface layer or silently redirect to a different layer.
 - Cave applies to the active/selected Cave layer; never silently redirect a missing Cave target to Surface.
 - Cave surface assignment (floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) lives inside this same Mixer window as classification/selection masks. Direct viewport picking overrides automatic classification until cleared.
 - Cave surface assignment is not an independent persistent layer list or a second cave mixer window.
 
 See the full target-routing rules in docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md.
 
-## 4. Displacement Influence Fill (scalar only)
+## 4. Per-layer Layer Fill and combined displacement
 
-The fill intended for displacement is a scalar influence layer. It is not RGB paint, not a surface-material layer and not a second colour stack.
+Layer Fill is a Photoshop-style property on every layer that has applicable grayscale displacement information. It is not a separate scalar layer, brush or fill operation.
 
-- It starts hidden by default, with an independent visibility/preview toggle.
-- Paint/fill and erase/reduce operations change only the scalar influence values.
-- It must remain distinct from colour-layer merge/delete operations.
-- The exported cave height uses the highest valid SDF surface-height sample for each output column, combined with this scalar influence and the user contribution controls.
-- Derive the final normal map from the combined height. Preserve original SDF and scalar influence; export is non-destructive.
+- 0% means that layer contributes no displacement.
+- 100% means that layer contributes its full configured grayscale displacement.
+- Intermediate values scale only that layer's displacement contribution.
+- All eligible grayscale displacement sources combine into one final deterministic displacement result. Do not export one independent displacement surface per layer.
+- Layer Fill does not change visual Opacity, paint coverage or material source mix.
+- Preserve existing Cave displacement-detail data as a migratable grayscale payload where appropriate; it must not force a separate user-facing scalar paint tool.
+- For Cave export, resolve the highest valid SDF surface height and combine it with the one final grayscale displacement result using documented units and contribution rules. Derive normals from the combined result.
 
-The current CaveSystem.deriveCaveExportMaps() provides a partial CPU reference; tests must verify that the highest SDF surface is selected, not an arbitrary internal cave surface.
+CaveSystem.deriveCaveExportMaps() is only a partial Cave-specific foundation. Verify the unified layer result, deterministic surface selection and migration with tests.
 
 ## 5. New Cave setup and surface classification
 
@@ -76,7 +78,7 @@ This behaviour is required independently of whether the user includes the option
 ## 8. Export maps and scene components
 
 - Cave albedo/colour is the composited Cave paint stack over its Sand-to-Clay substrate.
-- Displacement height combines the highest valid SDF surface-height sample and scalar Displacement Influence using explicit contribution controls.
+- Displacement height combines the highest valid SDF surface-height sample with the single final grayscale displacement result derived from eligible layers and their Layer Fill values.
 - Derive normals from finite differences of that combined height using documented normal convention.
 - Derived roughness/specular/metallic are labelled estimates with explicit remapping; never claim they are scanned measurements.
 - Export preserves the editable path source, SDF and layers in the project. Generated meshes/maps are non-destructive outputs.
@@ -89,7 +91,7 @@ This behaviour is required independently of whether the user includes the option
 3. Implement open-boundary and depth-base aperture geometry with regression fixtures for side exit, downward exit, both ends outside and crossing a chunk boundary.
 4. Implement smoothness/roughness and seeded formations without blocking the tunnel or changing unrelated terrain.
 5. Complete shared layer migration and Material Mixer target routing per the layer architecture audit.
-6. Integrate scalar influence with highest-SDF export, preview and save/reopen.
+6. Integrate per-layer grayscale Layer Fill with highest-SDF export, preview and save/reopen.
 7. Validate GLB topology, intended open boundaries, normals, materials and browser/native parity.
 
 ## 10. Acceptance tests
@@ -98,7 +100,7 @@ This behaviour is required independently of whether the user includes the option
 - A cave layer is managed by the same Photoshop-style layer window as Surface layers.
 - The single Mixer auto-selects Cave when a Cave layer is active and otherwise Surface.
 - Cave surface target classes are controlled inside that Mixer only.
-- Displacement Influence Fill modifies scalar data only and is combined with the highest SDF surface height on export.
+- Per-layer Layer Fill scales grayscale displacement contribution; all eligible data combines into one final result with the highest valid SDF surface height.
 - A tunnel exits the landscape without a cap and cuts through an enabled depth base.
 - Disabling depth base does not cause the tunnel exit to become capped.
 - Rebuild/undo/save/reopen preserve source splines, SDF, influence and generated formations.
