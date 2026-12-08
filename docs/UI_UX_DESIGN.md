@@ -185,7 +185,7 @@ Texture export must support rectangle/lasso pixel selection, add/subtract/inters
 
 On touch, defer single-finger brush activation for 800ms. If a second finger arrives during that grace window, cancel pending paint and temporarily override the selected tool with Hand/navigation for two-finger pan/pinch. Restore the exact previous tool only after every finger is released. Never resume painting when one finger remains. Mouse input remains immediate. Remove forced polar/vertical axis lock in orbit; retain world-up and only prevent camera inversion if technically necessary.
 
-## 21. Procedural grass-card editor — DEFERRED / ON HOLD
+## 21. Procedural grass-card editor — ACTIVE (owner clarification 2026-12-08)
 
 The historical request is confirmed, but the owner has identified missing information for the main editor workflow and card-templating technology. Do not design, prototype or implement this editor until the owner supplies those decisions. Existing blade/atlas/output notes are provisional discussion material only, not an approved editor specification. This deferral does not block unrelated vegetation/scatter UI.
 
@@ -235,7 +235,7 @@ The Ocean toggle does not open a modifier editor. A randomised seed is chosen on
 
 
 
-**Current UI task status:** All other UI requirements in this document remain active; only the grass-card main editor/template workflow is deferred pending owner input.
+**Current UI task status:** The complete grass-card main editor/template workflow is active following the owner's 2026-12-08 clarification; no part of its authoring scope remains deferred.
 
 
 ## 2026-12-07 — owner clarification: vegetation layers, shelf sizing and ocean controls
