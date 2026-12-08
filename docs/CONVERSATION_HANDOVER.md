@@ -321,7 +321,7 @@ Every other outstanding task remains in the active queue according to docs/FEATU
 
 The owner expanded Landscaper 3D grass without reopening the deferred card editor. Two active modes: whole-field fill with count/density, positive and inverse/negative clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement like rock/GLB distribution. Each grass distribution layer has its own Particle System window, including direct and indirect placement. Each manually sprayed/placed set has its own layer/window. Organise layer types in collapsible accordion groups. Layers are hideable and previewable. Instances share reusable geometry/materials; they still consume memory for instance records and GPU buffers, so budget/profile them rather than claiming zero memory.
 
-Workspace decisions: keep the tool shelf horizontal and horizontally scrollable when space is insufficient; minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale; group Material Mixer and Displacement Influence Fill visually; Fill is scalar-only. This 60px default supersedes earlier 44px minimum guidance.
+Workspace decisions: keep the tool shelf horizontal and horizontally scrollable when space is insufficient; minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. Manual Paint and Material Mixer require visually distinct modes and contextual panels. Layer Fill is a per-layer grayscale displacement contribution property. This 60px default supersedes earlier 44px minimum guidance.
 
 Ocean decisions: remove animation toggle from general Settings and put it in Water Level controls. Add an Ocean modifier in modifier stack to control plane subdivision and physical-looking wave distortion. Plane mode stays flat without wave subdivision; Ocean mode enables controlled subdivision/displacement. Add opacity and manual distance radius capped by available Landscaper distance. Investigate existing water material edge clipping. Export may include the water-level plane alongside terrain height data and optionally close terrain perimeter using downward extrusion below bottom level with separately editable depth and outward distance. “Head” is interpreted as “height” (terrain height data).
 
@@ -385,7 +385,7 @@ The current task is to implement and validate the non-volumetric sky/environment
 Current code change set (validation pending):
 - Environment renderer: six-face cube skybox, left-cross 4×3 import/assignment, HDRI panorama, procedural atmosphere, gradient and starfield; three flat procedural cloud layers; unified environment animation; Settings master enable switch.
 - Water: layered directional shader ripples, Fresnel/micro-normal/foam and shallow fade; separate water wave and texture animation controls retained.
-- Historical Material tool note superseded 2026-12-08: Mixer is a contextual tool; Surface Fill always targets the topmost Surface layer and Cave Fill targets the active Cave layer. The only Fill action is scalar Displacement Influence Fill, not a gallery-texture bucket.
+- Historical Material tool note superseded 2026-12-08: Material Mixer is contextual and targets the exact selected active layer. It auto-tiles/mixes gallery materials; Layer Fill is the per-layer grayscale-displacement contribution slider. Manual Paint is a separate brush-driven mode.
 - The complete vegetation scope is active as of the owner's 2026-12-08 correction, including PNG card-template authoring/editor and runtime distribution.
 
 **Validation and push status:** do not report the code as verified until the commit's GitHub Actions checks complete. Native D3D11 parity, responsive screenshots, interaction regression tests and visual tuning remain open. Record exact commit and check results when this work is pushed.
@@ -407,7 +407,7 @@ This section supersedes earlier dated handover passages where they conflict. In 
 - Preserve target-domain labels and payload/coordinate ownership; do not merge incompatible buffers. Version-migrate existing Surface `TextureMixerLayer` and Cave `CaveColourLayer` data with no loss.
 - The scalar Displacement Influence is the only displacement fill layer/operation. It is a special scalar layer in the shared manager, hidden by default, independently undoable and separate from RGB colour paint.
 - Sand-to-Clay remains a protected Cave substrate beneath colour coverage.
-- There is one contextual Material Mixer window, shown only while the Mixer tool is active. Its Target dropdown selects Surface or Cave: auto-Cave if the active layer is Cave, otherwise Surface. Surface always applies to the topmost Surface layer, regardless of lower selected Surface layers; Cave applies only to the active Cave layer.
+- There is one contextual Material Mixer window, shown only while the Mixer tool is active. The exact selected active layer is the target, whether Surface or Cave. No implicit topmost-layer fallback or silent target redirection is permitted.
 - Cave Surface Assignment (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) is classification/masking inside the Cave mode of that same Mixer, with viewport pick override. It is not a separate layer set or mixer window.
 
 ### Shared spline/path technology with distinct behaviours
@@ -443,7 +443,7 @@ Detailed active instructions are in:
 
 ### Fill-control clarification — 2026-12-08 (latest owner correction)
 
-The Fill control next to Material Mixer means **Displacement Influence Fill only**. It writes the scalar influence layer/payload for the current Mixer Surface/Cave target. It is not a gallery-texture or RGB bucket fill. On Cave export, this influence is combined with the highest valid SDF surface-height sample, with a contribution control and normal derivation from the combined height. The old `Material Fill` / `TextureFillBucket` button and `applyTextureFillBucket` implementation are legacy and must be audited, removed or repurposed; do not present them as the requested Fill. This correction supersedes older handover passages that describe a gallery Material Fill bucket.
+Material Mixer is the automatic gallery-texture operation: it tiles and blends selected sources over the exact active layer with slope/altitude masks on Surface and SDF/classification masks on Cave. It provides live preview and Apply/Cancel, and remains separate from Manual Paint. **Layer Fill** is a Photoshop-style per-layer slider controlling how much the layer's grayscale displacement contributes to the single combined final displacement result. Opacity and Layer Blend Mode are independent. Legacy Material Fill/TextureFillBucket must be audited separately and must not be repurposed as Layer Fill.
 
 
 ## Latest owner handoff — active-layer Mixer, Layer Fill and Volcanic Pins (2026-12-08)
