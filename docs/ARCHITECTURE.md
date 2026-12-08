@@ -175,3 +175,10 @@ Users must be able to lower quality manually. Do not silently reduce terrain dat
 The browser source is the current interaction reference. The native C++20/Win32/D3D11 client is a separate runtime target in this repository and must implement the same logical terrain document, edit-command semantics, material stack, brush influence, project persistence and export expectations. Use `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md` for the fixed development order and `docs/CLIENT_PARITY_MATRIX.md` for acceptance evidence. The initial native UI direction is a customised Dear ImGui docking workspace; keep UI state separate from core terrain/document logic.
 
 The asset source of truth is `public/assets/`. The browser fetches its generated manifest; the Windows installer copies the same directory tree into `Assets/` and loads the same stable IDs and relative paths. Do not create a second hand-maintained Windows texture library.
+
+
+## 12. Active-layer material workflow and domain-safe layers
+
+Use docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md as the controlling material/layer contract. The logical layer model separates manual-paint payloads, procedural Material Mixer recipes and optional grayscale displacement payloads. Material Mixer applies its previewed gallery-texture auto-tile/mix to the selected active layer; it is not a layer and never routes into brush paint. Surface masks use world slope/elevation and applicable weights/noise; Cave masks use SDF orientation/classes/curvature/distance.
+
+Opacity, per-layer grayscale-displacement Fill and layer-to-layer Blend Mode are independent properties. All eligible grayscale displacement sources combine into one deterministic output. Surface and Cave share a layer-panel component but retain distinct data owners and coordinate systems. Layer compositing and flattening are domain-limited: Surface with Surface, Cave with compatible Cave of the same owner; never Surface with Cave. Cave-mouth transition blending is a separate derived boundary subsystem, not a cross-domain layer operation. Keep semantics in renderer-independent document commands and shared test fixtures for browser/native parity.
