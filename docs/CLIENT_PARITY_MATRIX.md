@@ -103,3 +103,20 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 ### Fill clarification — 2026-12-08
 
 The prior Texture Fill Bucket parity row described a legacy code path, not the current approved Fill operation. Fill is scalar Displacement Influence only. The Mixer Surface/Cave target determines the domain; Cave export combines the influence with the highest valid SDF surface-height sample. RGB/texture bucket filling is not part of this Fill tool. See D-031 and docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md.
+
+
+## 2026-12-08 — latest owner correction: active-layer Mixer and per-layer Fill
+
+This section supersedes prior parity text saying Surface Mixer always targets the topmost layer or scalar Displacement Influence Fill is the only Fill operation.
+
+| Capability | Browser status at source audit | Native Windows status | Required acceptance evidence |
+|---|---|---|---|
+| Shared Surface/Cave layer manager | Not implemented as one shared component; separate Surface TextureMixerLayer and Cave CaveColourLayer UI/data remain | Not implemented | One shared panel, lossless migration, domain badges, common row operations, active-layer selection, save/reopen and undo/redo. |
+| Manual Paint / Material Mixer separation | Partial foundation; surface mixer controls and manual paint paths exist, separation is incomplete | Not implemented | Separate tools/inspectors/commands; Mixer pointer movement cannot paint and Paint cannot change Mixer recipes. |
+| Material Mixer active-layer auto-tile | Partial foundation: CPU mixer, slope/height/weight/noise masks, selected Surface Mixer record and composite bake exist; complete live active-layer auto-fill and Cave target are not verified | Not implemented | Gallery source(s), seam-aware auto-tile, active Surface/Cave target, domain-aware masks, live preview, Apply/Cancel and one undoable edit to exact active layer. |
+| Per-layer Layer Fill | Not implemented with approved semantics; Cave scalar displacement-detail foundation exists | Not implemented | Per-layer 0–100% contribution; 0 means no displacement; all grayscale sources combine to one final displacement result; Opacity independent. |
+| Layer Blend and domain-safe flatten | Partial Cave colour merge exists; shared manager and complete Surface/Cave merge guards not verified | Not implemented | Surface-only and same-Cave-owner merges; cross-domain and cross-owner requests rejected; visible and displacement composites preserved. |
+| Cave–Landscape Opening Blend | Not implemented/verified | Not implemented | Smooth adjustable opening transition based on distance, normals/curvature, slope/height and material continuity; preserve original SDF. |
+| Volcanic Vent & Hornito / Crater pins | Not implemented | Not implemented | Two pin types as specified in docs/VOLCANIC_FEATURE_PINS.md; 1–3 cluster structures for Vent/Hornito and exactly one crater per crater pin; snap/retain editability/export correctly. |
+
+**Source audit reference:** main commit 627e45305cc8f7587ba648de75a08e17491e8eb7, inspected src/engine/types.ts, src/engine/TextureMixer.ts, src/engine/CaveSystem.ts, src/components/RightInspector.tsx and src/App.tsx. This is a source inventory, not a test pass. Documentation-only changes do not alter implementation status.
