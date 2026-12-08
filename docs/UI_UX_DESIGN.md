@@ -333,4 +333,4 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 
 
 ### Owner correction — Fill semantics (2026-12-08)
-The Fill action shown alongside Material Mixer is **Displacement Influence Fill only**. It writes scalar influence data and combines with the highest valid SDF surface-height sample during Cave export. It does not fill RGB/albedo/texture pixels or material weights. Material Mixer Target dropdown determines Surface/Cave context and the applicable active/topmost layer. Do not retain Material Fill/TextureFillBucket as an alternate interpretation of this Fill action.
+The Fill action shown alongside Material Mixer is **Displacement Influence Fill only**. It writes scalar influence data and combines with the highest valid SDF surface-height sample during Cave export. It does not fill RGB/albedo/texture pixels or material weights. Material Mixer Target dropdown determines Surface/Cave context and the topmost Surface layer or active Cave layer, according to the resolved target. Do not retain Material Fill/TextureFillBucket as an alternate interpretation of this Fill action.
