@@ -295,6 +295,6 @@ See docs/ACTIVE_TASKS.md for the execution queue and the subsystem specification
 
 - [ ] The material-tools Fill control is **Displacement Influence Fill only**.
 - [ ] Fill writes scalar influence associated with the selected Surface/Cave target and never writes RGB, albedo, texture pixels, material weights or cave assignment data.
-- [ ] It uses the Material Mixer target context and applies to the selected/topmost Surface layer or active Cave layer as specified in the layer architecture.
+- [ ] It uses the Material Mixer target context: Surface always targets the topmost Surface layer; Cave targets the active Cave layer.
 - [ ] On Cave export, combine this influence with the highest valid SDF surface-height sample and derive normals from the combined height.
 - [ ] Audit existing `TextureFillBucket` / `applyTextureFillBucket` code; remove or repurpose its current Material Fill tool UI. Do not silently route old texture-fill writes into scalar influence.
