@@ -155,7 +155,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 
 ## Owner UI refinements — 2026-12-07
 
-- [ ] ⏸ **DEFERRED — Procedural grass-card main editor and templating technology:** awaiting owner specification of the editor workflow and how card templates are authored/generated. Do not implement or prototype until supplied; this does not block unrelated vegetation/scatter work.
+- [ ] **ACTIVE — Procedural grass/flower PNG-card authoring and template generator:** owner supplied the complete authoring and output contract on 2026-12-08; no part of card authoring is deferred. See docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 - [ ] Reduce tool shelf visual button/icon/font scale to 65%, preserving 44px touch hit areas.
 - [ ] Double tap/click tool opens right contextual N-panel flyout; single tap selects; long-press help remains functional.
 - [ ] Split left N-panel into upper asset/brush preset selector and lower sample/example project browser.
@@ -186,7 +186,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Bake normal from combined height and export RGB/albedo plus derived roughness/specular/metallic maps from merged colour × painted influence; keep source maps optional.
 - [ ] Cave Tunnel path type: editable 3D spline, variable cross-section, preview and non-destructive swept-SDF subtraction; not a heightfield path bake.
 - [ ] Animated Ocean flat-material mode with continuous seeded texture/normal animation and low-cost/device fallback; optional richer motion remains decorative only.
-- [ ] ⏸ Grass-card main editor and template-generation technology remain on hold pending owner input; provisional feature notes are not an implementation contract.
+- [ ] Full procedural grass-card editor and template-generation system (ACTIVE; two transparent PNG inputs, alpha preview, reusable 1-unit grouping).
 - [ ] Browser/native parity, project persistence, undo/redo, deterministic fixtures and measured device testing for every item above.
 
 
@@ -195,15 +195,15 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 
 ## Current active to-do status — 2026-12-07 owner clarification
 
-All unchecked roadmap items remain active unless explicitly marked **DEFERRED / ON HOLD**. The only task explicitly paused by this clarification is the procedural grass-card main editor and its templating technology, pending owner input. Do not let it block the compact shelf/N-panels, texture fill/selection, touch navigation, responsiveness, path/cave, settings, material/texturing, ocean, startup, asset integration, native parity or verification tasks. Keep source assets and paint-layer sizes intact; the opt-in runtime texture-width setting remains active work.
+All unchecked roadmap items remain active unless explicitly marked **DEFERRED / ON HOLD**. The earlier grass-card pause was cancelled by the owner's 2026-12-08 clarification. The full card editor/template generator is active, alongside the runtime vegetation tasks. Keep source assets and paint-layer sizes intact; the opt-in runtime texture-width setting remains active work.
 
 
-**Current queue:** See [ACTIVE_TASKS.md](ACTIVE_TASKS.md) for the consolidated active queue and deferred-item rules. The grass-card main editor/template technology is deferred; other outstanding roadmap work remains active.
+**Current queue:** See [ACTIVE_TASKS.md](ACTIVE_TASKS.md) for the consolidated active queue and deferred-item rules. The full grass-card main editor/template technology is active; other outstanding roadmap work remains active.
 
 
 ## Owner clarification — vegetation distribution, workspace and ocean export (2026-12-07)
 
-Active requirements now include whole-field grass distribution with positive/inverse clumping and exclusion brush; manual spray scatter; independent per-distribution Particle System windows; separate manual-placement layers; accordion layer groups; hide/preview; and shared-asset instance memory budgeting. The grass-card editor/template technology remains deferred and does not block these tasks.
+Active requirements now include whole-field grass distribution with positive/inverse clumping and exclusion brush; manual spray scatter; independent per-distribution Particle System windows; separate manual-placement layers; accordion layer groups; hide/preview; and shared-asset instance memory budgeting. The grass-card editor/template technology is active alongside these distribution tasks.
 
 Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Material Mixer and Material Fill grouped visually but operationally distinct.
 
@@ -212,7 +212,7 @@ Ocean refinements: animation toggle in Water Level controls; Ocean modifier in m
 
 ## 2026-12-07 — owner scope correction
 
-**Historical scope note superseded on 2026-12-08:** The owner reactivated vegetation distribution/layers as active scope. Implement the preserved GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. Only the standalone grass-card template/editor authoring remains on hold.
+**Historical scope note superseded on 2026-12-08:** The owner reactivated vegetation distribution/layers as active scope. Implement the preserved GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. No part of the grass-card template/editor authoring remains on hold.
 
 Ocean Water Level controls have two independent toggles: Wave Animation and Texture Animation. Flat Plane mode supports texture animation only; Ocean modifier mode supports both independently. Export closure is an optional four-sided land-fill extrusion below landscape bottom level, using pure-clay base texture as a dedicated depth-only material separate from the landscape surface environment. Downward depth and outward extension are separately adjustable; water plane, terrain height and clay fill remain separate outputs.
 
@@ -223,4 +223,69 @@ The non-volumetric sky/environment system is now a current browser implementatio
 
 Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation on the selected Surface Material Layer, never a layer itself; Material Fill remains the separate gallery-texture bucket tool.
 
-Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; only the standalone card-template authoring/editor stays ON HOLD. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
+Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; The complete card-template authoring/editor is ACTIVE. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
+
+
+---
+
+## Owner architecture implementation programme — 2026-12-08 (authoritative)
+
+The following are active pending implementation tasks and supersede conflicting earlier roadmap descriptions. Full coding contracts and acceptance tests are in the linked subsystem documents.
+
+### A. Shared Photoshop-style Surface/Cave layer manager
+- [ ] Replace separate Surface Material Layers and Cave Colour Layers windows with one shared Photoshop-style layer-management component.
+- [ ] Preserve target-domain badges and payload/coordinate ownership; version-migrate legacy Surface TextureMixerLayer and Cave CaveColourLayer records.
+- [ ] Implement common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend and undo operations, while preventing cross-domain destructive merges.
+- [ ] Include a protected Sand-to-Clay Cave substrate and a special scalar Displacement Influence layer, hidden by default and independent from RGB paint operations.
+
+### B. One contextual Material Mixer
+- [ ] Show the dedicated Mixer window only when the Mixer tool is active; never serialize it as a layer.
+- [ ] Add Surface/Cave Target dropdown. Auto-select Cave when a Cave layer is active, otherwise Surface.
+- [ ] Surface acts on selected Surface layer or topmost Surface fallback; Cave acts only on active/selected Cave layer.
+- [ ] Put cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override inside the Cave mode of this same Mixer.
+- [ ] Keep Material Fill / Texture Fill Bucket separate from scalar Displacement Influence Fill.
+
+### C. Displacement Influence and SDF export
+- [ ] Make Displacement Influence a scalar-only special layer/fill; it must not write albedo, RGB or terrain material weights.
+- [ ] Reuse highest-valid-SDF-surface selection and combine it with scalar influence using explicit contribution controls.
+- [ ] Keep export non-destructive; derive normals from combined height and validate deterministic output.
+
+### D. Shared path editor with type-specific execution
+- [ ] Use one editable 3D spline editor for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel; type-coded lines also carry labels/icons.
+- [ ] Road remains a standalone editable construction; do not terrain-bake. Generate/attach its construction mesh only in export preparation.
+- [ ] Bridge/overhang generates independent structure meshes with deck, underside, span, clearance, cantilever/overhang and optional supports.
+- [ ] River is explicitly previewed/applied after construction tasks; configure bed, bank and cross-section curves. Apply changes only the river corridor, removes its guide path, and one Undo restores both path and terrain.
+- [ ] Cave/Tunnel uses the same spline technology and generates a true SDF void.
+- [ ] Add optional entry points to reuse existing path data in Texture Painting and Road Levelling, not duplicate editors or path records.
+
+### E. Open-ended Cave/Tunnel and perimeter/depth-base
+- [ ] Extend/stream SDF coverage beyond the fixed prototype so tunnels can exit landscape boundaries.
+- [ ] Preserve a true open end across landscape and chunk boundaries; never add a tunnel end cap.
+- [ ] When optional four-sided depth-base geometry is enabled, subtract matching tunnel apertures through intersected walls/closure geometry. When disabled, the exit remains open without a replacement cap.
+- [ ] Add intentional-open-boundary metadata and export topology tests.
+
+### F. Cave roughness and procedural formations
+- [ ] Add Smoothness ↔ Geological Roughness control to tunnel/cave profiles.
+- [ ] Above a configurable threshold, reveal optional dike/intrusion and stalactite configurators with density, clustering, size, taper, orientation, location mask, clearance and deterministic seeds.
+- [ ] Keep generation opt-in, previewable, undoable and non-blocking to the tunnel cross-section.
+
+### G. Water preview/export split
+- [ ] Preserve animated Ocean only as editor preview behaviour.
+- [ ] Always export a flat water-level plane with export-compatible transparent/alpha-blended water material, independent from Ocean preview mode, phase or time.
+- [ ] Keep exported water separate from terrain and optional perimeter/depth-base components.
+
+### H. Full procedural vegetation card authoring and distribution
+- [ ] Implement transparent PNG blade/tuft and blossom/petal inputs, live alpha preview, authoring controls and reusable 1-unit grouped output.
+- [ ] Add WebGL2 instanced rendering with D3D11-compatible data contract; no physics engine or node shader graph.
+- [ ] Add whole-field count/density, positive/inverse clumping, jitter, exclusion brush and deterministic seeds.
+- [ ] Add manual spray with configurable 10-second default idle grouping, per-stroke layer consolidation, force-commit and undo.
+- [ ] Add independent collapsible Particle System controls for every whole-field/manual layer, including density, hide/preview and source metadata.
+- [ ] Retain GLB alternatives with position/scale/rotation jitter only and export groups by procedural or GLB source type.
+
+### Shared implementation gates
+- [ ] Browser CPU reference, typed project schema and migration tests.
+- [ ] Unit/regression tests for undo, save/reopen, deterministic seeds, isolation between subsystems, SDF boundaries, open apertures and flat alpha water export.
+- [ ] Browser responsive and visual QA, then Windows C++20/D3D11 parity with shared fixtures.
+- [ ] Update implementation status, debug log, parity matrix and handover only with actual source/test evidence.
+
+See docs/ACTIVE_TASKS.md for the execution queue and the subsystem specifications for file-level sequencing.
