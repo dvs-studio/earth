@@ -37,7 +37,7 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 | Water surface readability & Animated Ocean | Implemented (depth-tinted shoreline shader + optional `Animated Ocean` toggle/seed) | Planned (Stage 5 HLSL water pass) | Browser shader & Settings preference verified statically; live WebGL visual screenshots open. |
 | Opt-in Texture Optimisation & Diagnostics | Implemented (`SettingsModal`, `textureOptimizer.ts` LRU cache, `DiagnosticsModal` stats) | Planned (D3D11 SRV mip cache) |Verified in `verify-engine.mjs` (default OFF preserves native size; ON downsamples preserving aspect ratio). |
 | Nano Banana 2.1 asset provenance | Pending (not relabelled) | Shared asset source | Existing 6 Gemini primary + derived/procedural PNGs remain indexed; Nano Banana 2.1 batch pending. |
-| Grass-card main editor and templating | DEFERRED / ON HOLD | DEFERRED / ON HOLD | Strictly held pending owner editor workflow and template-generation decisions (`DBG-0009`). |
+| Procedural grass/flower PNG-card authoring and template generator | Active specification / implementation pending | Planned | Owner supplied the complete authoring and output contract on 2026-12-08; no card authoring deferral remains (`DBG-0009`). |
 | 65% compact tool shelf, flyouts & split Left N-panel | Implemented | Planned (Dear ImGui Stage 5) | Compact shelf (`>= 44px` hit target), double-tap flyouts, `560ms` long press & split N-panel compiled cleanly. |
 | Texture fill bucket & Pixel export selection | Implemented (`applyTextureFillBucket` contiguous/global + `TextureSelectionModal` Rect/Lasso/Wand) | Planned (Stage 5 tool panel) | Verified undo/redo flood-fill & crop/UV metadata selection math in `verify-engine.mjs`. |
 | 800ms touch brush grace, 2-finger override & polar unlock | Implemented (`TouchNavigationStateMachine`, `maxPolarAngle = PI - 0.04`) | Planned (WM_POINTER touch) | Verified state machine (`mouse` bypass, `800ms` grace, `activePointers.size === 0` restore) in `verify-engine.mjs`. |
@@ -47,7 +47,7 @@ Status vocabulary follows `AGENTS.md`: **Proposed**, **Accepted**, **Prototype**
 
 Parity must be proven with shared project fixtures, deterministic seeds, map output checks and identical control semantics. Windows MSVC x64 D3D11 builds (`windows-2022`) and headless browser screenshot sweeps remain required before full production release sign-off.
 
-**Queue rule (2026-12-07):** The grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending.
+**Historical queue rule superseded 2026-12-08:** Grass-card editor/template technology is active under `DBG-0009`; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending.
 
 
 ## Owner clarification — 2026-12-07 parity requirements (updated with verified source/test evidence)
@@ -63,7 +63,7 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 | Split Touch vs. PC FPV navigation + dual-gradient edge indicators | Implemented (`FpvTouchControls.tsx`, `TerrainViewportController.ts`, `SettingsModal.tsx`) | Pending UI host (Stage 5) | Touch-only full left-half move (retained circular indicator) + right-half look + configurable 2-gradient edge shadow/glow; PC direct mouse drag-look + Mouse Wheel / `Shift+Wheel` strafe compiled & verified in TS. |
 | Separated Water/Terrain/4-Sided Pure-Clay Perimeter Fill export | Implemented (`exportConfiguredSceneAsGlb`, `buildFourSidedPerimeterFillMesh`) | Implemented (`native/core/WaterAndExport.*` + `validatePerimeterFillMesh`) | Distinct `TerrainHeightSurface`, `WaterSurface`, and `PerimeterClayFill` (`PureClayPerimeterDepth` `RGB(158, 92, 62)` outside terrain mixer), downward depth + outward extension + corner continuity verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. |
 
-**Queue rule (2026-12-08):** Vegetation distribution/runtime layers (`D-026`, `DBG-0027`) are active current scope. Only the separate grass-card editor/template-authoring technology (`DBG-0009`) remains ON HOLD pending owner input. The sky environment and water shader work is browser-side in progress; native D3D11 parity and headless browser screenshot sweeps remain required before release sign-off.
+**Queue rule (2026-12-08):** The complete procedural grass-card editor/authoring and vegetation runtime layers (`D-026`, `DBG-0009`, `DBG-0027`) are active. No part of the grass-card system remains ON HOLD. The sky environment and water shader work is browser-side in progress; native D3D11 parity and headless browser screenshot sweeps remain required before release sign-off.
 
 
 
@@ -75,6 +75,26 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 | Flat procedural cloud layers + shared environment animation | Source implementation added; CI/visual QA pending | Not implemented | Per-layer speed/wind/coverage/altitude; Animation master/sub-toggles. |
 | Settings master sky/environment disable | Source implementation added; CI pending | Not implemented | Must suppress visible background/cloud/sun environment without disabling terrain/material rendering. |
 | Water shader Fresnel/ripple/shallow-fade refinement | Source implementation added; CI/visual QA pending | Existing HLSL baseline; parity pending | Browser changes do not imply native HLSL implementation. |
-| Material Mixer as tool-only operation | Partial browser UI/controller implementation; CI/interaction QA pending | Not implemented | Mixer targets active Surface Material Layer; not a layer of its own. |
-| Surface Material Layers accordion | Partial browser UI implementation; remaining category accordion audit pending | Planned | Other categories stay separate and need ownership/persistence/undo/export review. |
-| Vegetation distribution/runtime | Active specification; implementation pending | Planned | Grass-card template/editor remains ON HOLD; source-type export grouping required. |
+| Single Surface/Cave Material Mixer with automatic target dropdown | Legacy partial browser UI; required shared-target refactor pending | Not implemented | Current code is Surface-only and separate Cave panel remains; one contextual Mixer is required, with Cave classes inside its Cave target. |
+| Shared Photoshop-style Surface/Cave layer workspace | Not implemented; legacy split stacks remain | Not implemented | Versioned migration required for TextureMixerLayer and CaveColourLayer payloads; scalar Displacement Influence is special hidden-by-default layer. |
+| Full procedural grass/flower cards + vegetation distribution/runtime | Active specification; implementation pending | Planned | Two transparent PNG inputs, 1-unit group authoring, whole-field/manual spray, 10-second idle grouping, per-layer Particle System and GLB/procedural source-type export. No card-editor deferral. |
+
+
+## 2026-12-08 — Corrected layer, path, cave, water and vegetation parity gates
+
+| Capability | Browser status | Native Windows status | Required acceptance evidence |
+|---|---|---|---|
+| Shared Photoshop-style Surface/Cave layer manager | Active specification; not implemented as one shared component | Not implemented | Migrate both legacy layer data owners, preserve payloads, and verify CRUD, ordering, visibility, merge/delete, undo and save/reopen. |
+| Contextual Material Mixer with Surface/Cave target | Legacy Surface-only Mixer + separate Cave Mixer UI; refactor pending | Not implemented | Auto-select Cave for active Cave layer; otherwise Surface; Surface fallback topmost; Cave routes only to active Cave layer. Cave surface classes and viewport picking stay inside Mixer. |
+| Scalar Displacement Influence Fill | Partial cave scalar data/export math exists; shared special layer and fill integration pending | Pending | Fill changes scalar data only; highest valid SDF height + scalar influence exports deterministically; hidden by default and independent from colour merges. |
+| Road construction and export attachment | Incorrectly included in generic terrain path bake; type-specific refactor pending | Pending | Road drawing/export never changes terrain height/material weights; generated road is a distinct export node; source path remains editable. |
+| Bridge/overhang construction | Basic ribbon helper only; full structure generation pending | Pending | Deck/underside/edge geometry, spans, overhang, clearance and optional supports; separate export component. |
+| River Apply and bank profile | Shared path bake currently changes height/material for river and other path types; refactor pending | Pending | Preview curve/profile; Apply only corridor after construction work; remove guide path; one undo restores both path and terrain. |
+| Shared path authoring | Prototype spline records/path tools exist | Partial prototype | All six path kinds use one editor with common point controls; type labels and colour legend; save/reopen and undo. |
+| Open-ended Cave/Tunnel + depth-base aperture | SDF carve exists, boundary/depth-base aperture not verified | Pending | Crossing landscape edge stays open; cut aperture through enabled depth-base; disabled depth-base never results in a cap. |
+| Cave roughness and formations | Not implemented/verified | Not implemented | Smoothness/roughness threshold reveals opt-in dike/intrusion or stalactite generation with seed, collision/clearance and undo. |
+| Water export | Preview water mesh exists; export path correction pending | Native water baseline exists; transparent flat export pending | Always export flat water-level plane with alpha-blended transparent material, independent from Ocean preview animation. |
+| Grass/flower PNG card authoring | Not implemented | Not implemented | Transparent blade/tuft and blossom/petal inputs, live alpha preview, 1-unit grouped item, deterministic authoring and export source IDs. |
+| Vegetation distribution and Particle System layers | Basic scatter only; requested whole-field/manual particle systems not implemented | Not implemented | Whole-field/exclusion/clumping, manual spray 10-second grouping, separate per-layer controls, GLB alternatives and type-based grouped export. |
+
+**Truth rule:** The table describes architecture and remaining parity work, not a declaration that these features have shipped. No native parity is inferred from browser specifications or documentation.
