@@ -97,7 +97,7 @@
 14. **Single contextual Material Mixer and Cave surface targeting — ACTIVE**
     - One dedicated Mixer window appears only while Material Mixer is the active tool. It is not a layer.
     - Target dropdown contains Surface and Cave. Automatically choose Cave when the active layer belongs to Cave; otherwise default to Surface.
-    - Surface target applies to the selected Surface layer, falling back to the topmost Surface layer. Cave target applies to the active/selected Cave layer and must never silently redirect to Surface.
+    - Surface target always applies to the topmost Surface layer, regardless of which lower Surface layer is selected. Cave target applies to the active Cave layer; never silently redirect to Surface.
     - Move the seven Cave Surface Assignment classes (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) into the Cave target section of this same Mixer as classification/mask targets with direct viewport pick override. Do not expose a separate Cave Surface Mixer panel/list.
     - Validate locked, hidden, deleted and incompatible layer targets. Mixer operations are undoable and never implicitly flatten the stack.
 
