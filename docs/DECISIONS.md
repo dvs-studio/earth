@@ -131,8 +131,7 @@ Provide mutually exclusive primary background modes: six-face cube map, Blender-
 
 ## D-025 — Material Mixer is a tool operation, not a layer (HISTORICAL — superseded by D-032)
 
-**Status:** Accepted owner clarification (2026-12-08); browser UI separation partially implemented, validation pending.  
-Persistent TextureMixerLayer records are actual **Surface Material Layers** used by the surface material pipeline. The **Material Mixer** is a contextual tool shown only while selected; it operates on the topmost Surface layer (target resolution is defined by D-027) and must never create a new persistent mixer layer or route viewport strokes through the weight-paint path. **Displacement Influence Fill** is the only Fill action in this workflow and writes scalar influence only. The old gallery-texture Material Fill/TextureFillBucket UI is legacy and must be removed or repurposed; it is not the approved Fill operation. Cave Surface Assignment belongs inside the Cave mode of the same Mixer. Surface and Cave paint layers share one Photoshop-style layer window.
+**Historical interim interpretation (superseded by D-032):** This correctly retained the boundary that Material Mixer is a contextual tool and not a layer, but incorrectly routed Surface to the topmost Surface layer and defined Fill as a scalar-only separate operation. The current tool operates on the selected active layer; Layer Fill is a per-layer grayscale-displacement contribution property. See D-032.
 
 ## D-026 — Vegetation runtime scope reactivated
 
@@ -142,7 +141,7 @@ Vegetation distribution and layers are active current development scope, includi
 
 ## D-031 — Fill means scalar Displacement Influence only (HISTORICAL — superseded by D-032)
 
-**Status:** Accepted owner clarification (2026-12-08). The Fill operation grouped with Material Mixer is Displacement Influence Fill only. It writes the scalar influence layer/payload, not RGB/albedo/texture pixels or terrain material weights. The Mixer target dropdown selects Surface or Cave and always resolves Surface to the topmost Surface layer, while Cave resolves to the active Cave layer. Cave export combines the influence with the highest valid SDF surface-height sample. The existing Material Fill / TextureFillBucket code and UI are legacy and must be audited, removed or repurposed; do not present them as the requested Fill tool.
+**Historical interim interpretation (superseded by D-032):** This decision temporarily described Fill as scalar Displacement Influence Fill and Surface Mixer targeting as topmost-layer routing. Both meanings have been corrected by the owner. The active-layer Material Mixer auto-tiles and mixes gallery materials; Layer Fill is a per-layer grayscale-displacement contribution slider. See D-032.
 
 
 ## D-032 — Active-layer Material Mixer, per-layer Fill and Surface/Cave domain safety
