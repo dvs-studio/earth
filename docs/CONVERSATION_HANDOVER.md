@@ -257,7 +257,7 @@ Detailed implementation and acceptance instructions are in docs/AI_STUDIO_EXECUT
 
 ## 2026-12-07 — grass cards, compact tool shelf, N-panels, touch gestures, texture selection and path audit
 
-Historical conversation search recovered an explicit request for a procedural grass-card texture generator, plus alpha-mask stamps/repeating tiles across sculpting, material painting, SDF and scatter. Owner clarification now places the **grass-card main editor and templating technology ON HOLD** because the editor workflow and template-authoring/generation approach are not yet specified. Existing blade/atlas notes are provisional only; do not implement or prototype the editor until the owner provides the missing decisions. This pause does not block unrelated vegetation/scatter or other Landscaper 3D tasks.
+**HISTORICAL NOTE — SUPERSEDED 2026-12-08:** This dated conversation snapshot recorded a temporary grass-card ON HOLD decision. The owner later supplied the full editor and template-authoring workflow and reactivated the entire procedural grass/flower system. The current active contract is docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
 The owner also requested:
 - 65% visual scale for tool shelf buttons/icons/fonts while retaining accessible touch hit areas;
@@ -296,7 +296,7 @@ Grass-card clarification: the request itself is confirmed. The remaining gap is 
 
 ## 2026-12-07 — current task queue decision
 
-The procedural grass-card main editor and its template-authoring/generation technology are deferred pending owner input. Do not build that editor, invent its template system or schedule it as an active milestone. Retain the historical request and provisional notes for later continuation.
+**HISTORICAL NOTE — SUPERSEDED 2026-12-08:** The grass-card editor/template system is now active and fully specified. Do not follow this old deferral. See docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
 Every other outstanding task remains in the active queue according to docs/FEATURE_ROADMAP.md and docs/AI_STUDIO_EXECUTION_COMMAND.md. This includes UI shelf/N-panels, texture bucket/selection, touch navigation, responsiveness, path and cave work, settings, texturing/export, ocean, preloader, visual styling, asset work and browser/native parity/testing. The grass-card deferral must not block these tasks.
 
@@ -314,23 +314,23 @@ Every other outstanding task remains in the active queue according to docs/FEATU
 ### Open External / CI Gates (Do Not Misstate)
 1. Live Chromium/Playwright screenshot sweep across `320..ultrawide` (`DBG-0002`, no Chromium installed in container) and physical touch device timing measurement (`DBG-0013`).
 2. Windows MSVC x64 CMake build (`windows-2022`), live D3D11 execution, and pinned Dear ImGui docking stage UI.
-3. Nano Banana 2.1 model image generation (`DBG-0001`), owner GLB library delivery (`DBG-0008`), and deferred grass-card editor/templating (`DBG-0009`).
+3. Nano Banana 2.1 model image generation (`DBG-0001`), owner GLB library delivery (`DBG-0008`), and active grass-card editor/templating (`DBG-0009`; implementation pending).
 
 
 ## 2026-12-07 — owner clarification: vegetation distribution, UI sizing and ocean export
 
 The owner expanded Landscaper 3D grass without reopening the deferred card editor. Two active modes: whole-field fill with count/density, positive and inverse/negative clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement like rock/GLB distribution. Each grass distribution layer has its own Particle System window, including direct and indirect placement. Each manually sprayed/placed set has its own layer/window. Organise layer types in collapsible accordion groups. Layers are hideable and previewable. Instances share reusable geometry/materials; they still consume memory for instance records and GPU buffers, so budget/profile them rather than claiming zero memory.
 
-Workspace decisions: keep the tool shelf horizontal and horizontally scrollable when space is insufficient; minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale; group Material Mixer and Material Fill visually while keeping operations separate. This 60px default supersedes earlier 44px minimum guidance.
+Workspace decisions: keep the tool shelf horizontal and horizontally scrollable when space is insufficient; minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale; group Material Mixer and Displacement Influence Fill visually; Fill is scalar-only. This 60px default supersedes earlier 44px minimum guidance.
 
 Ocean decisions: remove animation toggle from general Settings and put it in Water Level controls. Add an Ocean modifier in modifier stack to control plane subdivision and physical-looking wave distortion. Plane mode stays flat without wave subdivision; Ocean mode enables controlled subdivision/displacement. Add opacity and manual distance radius capped by available Landscaper distance. Investigate existing water material edge clipping. Export may include the water-level plane alongside terrain height data and optionally close terrain perimeter using downward extrusion below bottom level with separately editable depth and outward distance. “Head” is interpreted as “height” (terrain height data).
 
-Focused specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Grass-card editor/template-authoring/generation remain DEFERRED / ON HOLD; distribution requirements are active independently. This update changes documentation only; source implementation and visual QA remain unverified.
+Focused specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/OCEAN_MODIFIER_AND_EXPORT.md`. **Historical status superseded 2026-12-08:** Grass-card editor/template-authoring/generation are active together with vegetation distribution. This update changes documentation only; source implementation and visual QA remain unverified.
 
 
 ## 2026-12-07 — latest owner corrections: vegetation scope and water export
 
-**Historical scope note superseded by the owner on 2026-12-08:** Vegetation distribution/runtime layers are active again. Implement procedural and GLB sources, whole-field/manual spray, configurable 10-second spray grouping, per-layer Particle System controls, density/hide/preview and grouped export. The separate grass-card template/editor authoring technology alone remains ON HOLD.
+**Historical scope note superseded by the owner on 2026-12-08:** Vegetation distribution/runtime layers are active again. Implement procedural and GLB sources, whole-field/manual spray, configurable 10-second spray grouping, per-layer Particle System controls, density/hide/preview and grouped export. No part of grass-card template/editor authoring remains on hold; the complete system is active.
 
 Water Level owns two separate animation toggles: Wave Animation and Texture Animation. Plane mode stays flat and only texture animation can run; Ocean modifier mode supports independent wave and texture animation. Both controls are outside general Settings.
 
@@ -347,7 +347,7 @@ The horizontal tool shelf and horizontal scroll behaviour remain required. Minim
 - **Ocean Modifier, Water Level Controls & Edge-Clipping Fix (`src/engine/WaterAndExport.ts`, `TerrainViewportController.ts`, `native/core/WaterAndExport.*`, `native/shaders/hlsl/WaterVS.hlsl`, `WaterPS.hlsl`):** Moved water animation into **Water Level Controls** with independent `Wave Animation` (Ocean-only) and `Texture Animation` (Plane & Ocean), opacity, manual `waterRadius` clamped to `MAX_WATER_RADIUS = 64m`, bounded `PlaneGeometry(effectiveRadius * 2, ...)` + `[0.004, 0.996]` UVs + shader bounds discard eliminating edge-clipping spill, and **Modifier Stack · Ocean Modifier** (`Plane` flat `1×1` vs `Ocean` capability-capped subdivision & deterministic multi-octave wave height).
 - **Separated Water / Terrain / 4-Sided Pure-Clay Perimeter Fill Export (`src/engine/persistence.ts`, `WaterAndExport.ts`, `native/core/WaterAndExport.cpp`, `TerrainViewportController.ts`):** Added `exportConfiguredSceneAsGlb` exporting distinct GLB nodes (`TerrainHeightSurface`, `WaterSurface`, `PerimeterClayFill`) and live non-destructive viewport closure preview with dedicated `PureClayPerimeterDepth` (`RGB(158, 92, 62)` outside terrain mixer stack), independent `bottomLevel`, `downwardDepth`, and `outwardExtension`, plus `validatePerimeterFillMesh`.
 - **Verification Passed:** `npx tsc --noEmit`, `npm run test:engine` (`scripts/verify-engine.mjs` including all new assertions), `npm run assets:scan`, Linux `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` `landscaper_tests --assets public/assets` (zero warnings, all checks passed), Vite build (`compile_applet`), and ESLint/TS lint (`lint_applet`).
-- **Scope Preserved:** Vegetation distribution (`D-020`, `DBG-0027`, `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`) was NOT implemented (reserved for future phase); grass-card editor (`DBG-0009`) remains deferred.
+- **Scope Preserved:** Vegetation distribution (`D-020`, `DBG-0027`, `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`) was NOT implemented (reserved for future phase); grass-card editor (`DBG-0009`) is active as of 2026-12-08; this statement is historical.
 
 ### Remaining Open Gates
 1. Live Chromium responsive screenshot audit across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`) and touch-device verification (Playwright/Chromium unavailable in this container).
