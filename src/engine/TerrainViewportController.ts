@@ -10,6 +10,7 @@ import {
 } from './CaveSystem';
 import { buildResampledTunnelFrames } from './ChunkedSdfVolume';
 import { DEFAULT_PREFERENCES } from './preferences';
+import { SkyEnvironmentSystem } from './EnvironmentSystem';
 import { buildSurfaceNetsMesh } from './SurfaceNets';
 import {
   CELL_SIZE,
@@ -252,6 +253,7 @@ export class TerrainViewportController {
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
+  private skySystem: SkyEnvironmentSystem;
 
   private scatterGroup: THREE.Group;
   private pathsGroup: THREE.Group;
@@ -375,6 +377,7 @@ export class TerrainViewportController {
     this.rimLight = new THREE.DirectionalLight('#6da3d6', 0.55);
     this.rimLight.position.set(-70, 35, -65);
     this.scene.add(this.rimLight);
+    this.skySystem = new SkyEnvironmentSystem(this.scene, this.sunLight);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 6, 0);
@@ -639,6 +642,7 @@ export class TerrainViewportController {
       next.textureOptimizationEnabled !== this.preferences.textureOptimizationEnabled ||
       next.maxTextureWidth !== this.preferences.maxTextureWidth;
     const polarChanged = next.orbitPolarLockEnabled !== this.preferences.orbitPolarLockEnabled;
+    const skyEnabledChanged = next.skySystemEnabled !== this.preferences.skySystemEnabled;
     this.preferences = { ...next };
     if (polarChanged) {
       this.applyOrbitPolarConstraints();
@@ -648,6 +652,7 @@ export class TerrainViewportController {
     if (texChanged) {
       this.recalculateTextureCache();
     }
+    if (skyEnabledChanged) this.syncEnvironment();
     this.emitDiagnostics();
   }
 
@@ -1231,9 +1236,13 @@ export class TerrainViewportController {
           varying vec3 vWaterWorldPos;
 
           float waterWave(vec2 p, float t, float seedVal) {
-            float s1 = sin(p.x * 0.42 + t * 1.4 + seedVal * 0.03) * cos(p.y * 0.36 - t * 1.1);
-            float s2 = sin((p.x + p.y) * 0.78 - t * 1.9 + seedVal * 0.07) * 0.5;
-            return (s1 + s2) * 0.5 + 0.5;
+            vec2 flowA = vec2(t * 0.018, -t * 0.011);
+            vec2 flowB = vec2(-t * 0.013, t * 0.021);
+            float s1 = sin((p.x + flowA.x) * 0.42 + seedVal * 0.03)
+                     * cos((p.y + flowA.y) * 0.36 - t * 0.92);
+            float s2 = sin(((p.x + flowB.x) + (p.y + flowB.y)) * 0.78 - t * 1.37 + seedVal * 0.07);
+            float s3 = sin((p.x * 0.37 - p.y * 0.91) + t * 0.61 + seedVal * 0.011);
+            return (s1 * 0.48 + s2 * 0.32 + s3 * 0.20) * 0.5 + 0.5;
           }`
         )
         .replace(
@@ -1255,15 +1264,28 @@ export class TerrainViewportController {
           float depthT = clamp(waterDepth / max(0.2, uWaterShoreDepth), 0.0, 1.0);
 
           float tAnim = uWaterTexTime * uWaterWaveSpeed;
-          float rip = waterWave(vWaterWorldPos.xz * uWaterWaveScale, tAnim, uOceanSeed);
-          float shoreLine = (1.0 - smoothstep(0.0, 0.45, waterDepth)) * (1.0 - openOceanFactor);
+          vec2 waterUv = vWaterWorldPos.xz * max(0.05, uWaterWaveScale);
+          float rippleA = waterWave(waterUv, tAnim, uOceanSeed);
+          float rippleB = waterWave(waterUv * 1.83 + vec2(5.7, -3.2), tAnim * 0.73, uOceanSeed + 31.0);
+          float rip = rippleA * 0.62 + rippleB * 0.38;
+          float microHeight = (rippleA - 0.5) * 0.025 + (rippleB - 0.5) * 0.012;
+          vec3 microNormal = normalize(vec3(dFdx(microHeight) * 18.0, 1.0, dFdy(microHeight) * 18.0));
+          float shoreLine = (1.0 - smoothstep(0.05, max(0.55, uWaterShoreDepth * 0.38), waterDepth)) * (1.0 - openOceanFactor);
+          float viewFacing = clamp(dot(normalize(normal), normalize(-vViewPosition)), 0.0, 1.0);
+          float fresnel = pow(1.0 - viewFacing, 5.0);
+          float microSpecular = pow(max(0.0, dot(normalize(microNormal), normalize(vec3(0.35, 0.86, 0.22)))), 10.0);
 
           vec3 baseWater = mix(uWaterTint, uWaterDeepTint, smoothstep(0.0, 1.0, depthT));
-          baseWater += vec3(0.09, 0.14, 0.17) * (rip - 0.5) * uWaterReflectionStrength;
-          baseWater = mix(baseWater, vec3(0.84, 0.94, 0.98), shoreLine * 0.36);
+          baseWater += vec3(0.075, 0.115, 0.14) * (rip - 0.5) * uWaterReflectionStrength;
+          baseWater += vec3(0.46, 0.63, 0.72) * fresnel * uWaterReflectionStrength * 0.42;
+          baseWater += vec3(0.22, 0.30, 0.34) * microSpecular * uWaterReflectionStrength * 0.18;
+          baseWater = mix(baseWater, vec3(0.62, 0.56, 0.43), shoreLine * 0.30);
+          float crestFoam = (uWaterSurfaceMode > 0.5 ? 1.0 : 0.0) * smoothstep(0.84, 0.97, rip) * 0.075;
+          baseWater = mix(baseWater, vec3(0.78, 0.83, 0.84), crestFoam);
 
           diffuseColor.rgb = baseWater;
-          diffuseColor.a = clamp(mix(uWaterOpacity * 0.55, uWaterOpacity, depthT) + shoreLine * 0.12, 0.08, 0.98) * edgeMask;`
+          float shallowFade = mix(0.62, 1.0, smoothstep(0.0, max(0.6, uWaterShoreDepth * 0.6), waterDepth));
+          diffuseColor.a = clamp(mix(uWaterOpacity * 0.20, uWaterOpacity, depthT) * shallowFade, 0.04, 0.98) * edgeMask;`
         );
     };
   }
@@ -1897,6 +1919,7 @@ export class TerrainViewportController {
       this.scene.fog.density = env.fogDensity;
     }
     this.renderer.toneMappingExposure = env.exposure;
+    this.skySystem.sync(env, this.preferences.skySystemEnabled);
 
     const shadowOn = !this.isSoftwareGl && env.qualityTier !== 'basic';
     this.renderer.shadowMap.enabled = shadowOn;
@@ -2256,6 +2279,12 @@ export class TerrainViewportController {
       }
       this.lastBrushPos = pt;
     } else if (ctx.workspace === 'materials') {
+      if (ctx.materialTool === 'mixer') {
+        // Mixer is a parameter operation on the selected persistent surface-material layer,
+        // not a viewport paint/weight stroke and never creates a new layer.
+        this.lastBrushPos = null;
+        return;
+      }
       if (ctx.materialTool === 'texture-fill' && isFirst) {
         const dirty = this.doc.applyTextureFillBucket(
           pt.x,
@@ -2925,6 +2954,9 @@ export class TerrainViewportController {
       let keepAnimating = false;
       const env = this.doc.environment;
       const waterMode = resolveWaterSurfaceMode(env);
+      if (this.skySystem.update(dt, env, this.camera, this.preferences.skySystemEnabled)) {
+        keepAnimating = true;
+      }
       if (env.waterEnabled && waterMode === 'ocean' && env.waterWaveAnimation) {
         this.waterWaveTime += dt;
         this.waterShaderUniforms.uWaterWaveTime.value = this.waterWaveTime;
@@ -3060,6 +3092,7 @@ export class TerrainViewportController {
     clearTimeout(this.frameId);
     this.cleanupListeners();
     this.controls.dispose();
+    this.skySystem.dispose();
     this.tileMeshes.forEach((m) => m.geometry.dispose());
     this.terrainMaterial.dispose();
     this.volumetricMaterial.dispose();

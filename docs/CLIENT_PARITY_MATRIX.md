@@ -54,14 +54,27 @@ Parity must be proven with shared project fixtures, deterministic seeds, map out
 
 | Capability | Browser status | Native Windows status | Required & verified parity evidence |
 |---|---|---|---|
-| Whole-field grass distribution + exclusion (Future Phase `D-020`) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction; spec preserved in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. |
-| Manual grass spray scatter (Future Phase `D-020`) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction. |
-| Vegetation Particle System and manual-placement layers (Future Phase) | Future Phase (not active) | Planned | Excluded from current execution phase per owner scope correction. |
+| Whole-field grass/vegetation distribution + exclusion (`D-026`) | Active specification / implementation pending | Planned | Reactivated by owner 2026-12-08; procedural card and GLB sources, exclusion mask and deterministic distribution required. |
+| Manual vegetation spray scatter (`D-026`) | Active specification / implementation pending | Planned | Manual spray strokes must consolidate after configurable 10-second idle delay, with per-layer density/hide/preview controls. |
+| Vegetation Particle System and manual-placement layers (`D-026`) | Active specification / implementation pending | Planned | Instance layers and per-layer Particle System windows are active scope; keep GLB and procedural export groups distinct. |
 | Tool shelf 60px minimum + Interface Scale + Material Fill/Mixer grouping | Implemented (`SettingsModal`, `LeftToolShelf`, `RightInspector`, `preferences.ts`) | Planned (Dear ImGui Stage 5) | Default `60px` (`44..88`) & `interfaceScale 1.0` (`0.8..1.35`) verified in `verify-engine.mjs`; horizontal single-row shelf & visual Material Fill/Mixer grouping compiled; responsive browser screenshot QA open. |
 | Ocean modifier + independent Wave & Texture Animation + edge-clipping fix & outward distance | Implemented (`WaterAndExport.ts`, `TerrainViewportController.ts`, `RightInspector.tsx`) | Implemented (`native/core/WaterAndExport.*` CPU mesh + `WaterVS.hlsl`/`WaterPS.hlsl` SM 5.0) | Plane stays flat `1×1` (Texture Animation only); Ocean applies capability-capped subdivision/wave height; landscape `64m` inner floor + `0..448m` outward extension (`<= 512m`), outer open-ocean shader depth fade, bounded geometry + `[0.004, 0.996]` UVs verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. Live D3D11/WebGL visual check open. |
 | Viewport Controls Bar horizontal slider + pinned N-panels + Settings Polar Lock / Preloader toggles | Implemented (`App.tsx`, `index.css`, `SettingsModal.tsx`, `preferences.ts`) | Planned (Dear ImGui Stage 5) | Single-row `.viewport-slider-track` excludes pinned left/right N-panel toggles; `orbitPolarLockEnabled` and `diagnosticPreloaderEnabled` verified in `verify-engine.mjs` and TS compile. |
 | Split Touch vs. PC FPV navigation + dual-gradient edge indicators | Implemented (`FpvTouchControls.tsx`, `TerrainViewportController.ts`, `SettingsModal.tsx`) | Pending UI host (Stage 5) | Touch-only full left-half move (retained circular indicator) + right-half look + configurable 2-gradient edge shadow/glow; PC direct mouse drag-look + Mouse Wheel / `Shift+Wheel` strafe compiled & verified in TS. |
 | Separated Water/Terrain/4-Sided Pure-Clay Perimeter Fill export | Implemented (`exportConfiguredSceneAsGlb`, `buildFourSidedPerimeterFillMesh`) | Implemented (`native/core/WaterAndExport.*` + `validatePerimeterFillMesh`) | Distinct `TerrainHeightSurface`, `WaterSurface`, and `PerimeterClayFill` (`PureClayPerimeterDepth` `RGB(158, 92, 62)` outside terrain mixer), downward depth + outward extension + corner continuity verified in Node `verify-engine.mjs` and C++20 `test_core.cpp`. |
 
-**Queue rule (2026-12-07):** Vegetation distribution (`D-020`, `DBG-0027`) is explicitly a future phase and not part of current code. Grass-card main editor/template technology (`DBG-0009`) remains deferred pending owner input; Nano Banana 2.1 (`DBG-0001`) and owner GLBs (`DBG-0008`) remain external/pending. Windows MSVC x64 D3D11 builds (`windows-2022`) and headless browser screenshot sweeps remain required before full release sign-off.
+**Queue rule (2026-12-08):** Vegetation distribution/runtime layers (`D-026`, `DBG-0027`) are active current scope. Only the separate grass-card editor/template-authoring technology (`DBG-0009`) remains ON HOLD pending owner input. The sky environment and water shader work is browser-side in progress; native D3D11 parity and headless browser screenshot sweeps remain required before release sign-off.
 
+
+
+## 2026-12-08 — New browser capabilities and parity gates
+
+| Feature | Browser status | Native Windows status | Notes |
+|---|---|---|---|
+| Non-volumetric sky modes (cube/left-cross/HDRI/procedural/gradient/space) | Source implementation added; CI/visual QA pending | Not implemented | Keep modes mutually exclusive; no volumetric cloud path. |
+| Flat procedural cloud layers + shared environment animation | Source implementation added; CI/visual QA pending | Not implemented | Per-layer speed/wind/coverage/altitude; Animation master/sub-toggles. |
+| Settings master sky/environment disable | Source implementation added; CI pending | Not implemented | Must suppress visible background/cloud/sun environment without disabling terrain/material rendering. |
+| Water shader Fresnel/ripple/shallow-fade refinement | Source implementation added; CI/visual QA pending | Existing HLSL baseline; parity pending | Browser changes do not imply native HLSL implementation. |
+| Material Mixer as tool-only operation | Partial browser UI/controller implementation; CI/interaction QA pending | Not implemented | Mixer targets active Surface Material Layer; not a layer of its own. |
+| Surface Material Layers accordion | Partial browser UI implementation; remaining category accordion audit pending | Planned | Other categories stay separate and need ownership/persistence/undo/export review. |
+| Vegetation distribution/runtime | Active specification; implementation pending | Planned | Grass-card template/editor remains ON HOLD; source-type export grouping required. |

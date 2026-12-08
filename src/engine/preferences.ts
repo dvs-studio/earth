@@ -20,6 +20,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   fpvEdgeGlowOpacity: 0.35,
   orbitPolarLockEnabled: false,
   diagnosticPreloaderEnabled: true,
+  skySystemEnabled: true,
 };
 
 function sanitizeMaxWidth(value: unknown): MaxTextureWidthOption {
@@ -103,6 +104,10 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
       raw.diagnosticPreloaderEnabled === undefined
         ? DEFAULT_PREFERENCES.diagnosticPreloaderEnabled
         : Boolean(raw.diagnosticPreloaderEnabled),
+    skySystemEnabled:
+      raw.skySystemEnabled === undefined
+        ? DEFAULT_PREFERENCES.skySystemEnabled
+        : Boolean(raw.skySystemEnabled),
   };
 }
 

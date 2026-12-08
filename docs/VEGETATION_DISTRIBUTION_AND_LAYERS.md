@@ -1,9 +1,9 @@
 # Landscaper 3D — Vegetation Distribution and Layer Specification
 
-**Status:** Owner-approved future requirements; **OUT OF CURRENT IMPLEMENTATION SCOPE** (2026-12-07). Keep this specification for a later vegetation phase. Do not select vegetation distribution, particle-layer, GLB vegetation or vegetation export work as part of the current task queue unless the owner explicitly reactivates it.  
+**Status:** **ACTIVE CURRENT DEVELOPMENT SCOPE** (owner reconfirmed 2026-12-08). Procedural vegetation cards, flowering cards, GLB alternatives, whole-field distribution, manual spray scatter, per-layer Particle System controls and grouped export are active work. Only the separate card-template authoring/editor technology remains **ON HOLD** pending owner input.  
 **Scope boundary:** The procedural grass-card editor and its template-authoring/generation technology remain separately **DEFERRED / ON HOLD** pending owner input.
 
-## 1. Two future grass distribution workflows
+## 1. Two grass distribution workflows
 
 ### A. Whole-field distribution
 Fill the selected landscape or region with instances of a reusable vegetation source. Support both procedural vegetation assets (when their editor is authorised and defined) and alternative GLB vegetation models.

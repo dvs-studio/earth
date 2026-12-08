@@ -223,3 +223,13 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `npm run test:engine` -> exit 0 (`All JS engine & parity verification checks passed.`)
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` -> exit 0 (`All landscaper_tests checks passed.`, zero compiler warnings)
 
+
+
+## 2026-12-08 — Sky/environment integration, water shader and Material Mixer distinction
+
+- **Scope:** Owner requested implementation of the non-volumetric environment system, water shader/texture-animation improvement and a full layer/material audit. Owner separately reconfirmed vegetation runtime work is active; only the card-template editor remains on hold.
+- **Sky source work:** Added SkyEnvironmentSystem, cube-map and left-cross loading, left-cross UV assignment modal, HDRI panorama path, procedural atmospheric sky, gradient/starfield renderers, three flat procedural cloud layers, per-layer speed/wind controls, shared Environment Animation, and Settings master disable switch.
+- **Water source work:** Replaced the simple fragment ripple tint with layered directional ripples and derivative-based detail; added Fresnel response, subtle crest foam and sand-toned shallow transition/alpha fade. Existing Plane/Ocean wave rules and independent texture animation remain.
+- **Layer findings:** Prior label “Texture Mixer” confused persistent TextureMixerLayer surface-material records with the Mixer tool. UI now distinguishes Surface Material Layers from the contextual Mixer operation; Material Fill settings are shown only when the Fill tool is selected. Mixer pointer strokes are intentionally no-ops.
+- **Open issues:** Full accordions for cave colour/displacement, cave surface assignments, scatter/particle, paths, water/modifiers and terrain/height groups still require the complete layer audit. Confirm live parameter-based mixer behavior versus a destructive bake-to-active-layer operation before introducing any pixel/texture rewrite.
+- **Verification:** Pending post-push GitHub Actions build/lint/engine tests and browser visual/interaction QA. No native Windows sky renderer is included in this browser pass.

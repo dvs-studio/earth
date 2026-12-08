@@ -1,6 +1,6 @@
 # Landscaper 3D — Current Active Task List
 
-**Last reconciled:** 2026-12-07  
+**Last reconciled:** 2026-12-08  
 **Authority:** This file is the consolidated active queue for AI Studio and other implementation agents. Read it with `AGENTS.md`, `docs/AI_STUDIO_EXECUTION_COMMAND.md`, the relevant subsystem specification and `docs/FEATURE_ROADMAP.md`.
 
 ## Queue rules
@@ -135,9 +135,9 @@
     - Remain blocked only on receipt of the actual owner GLB/model files.
     - Do not invent replacements. When supplied, catalogue, preview, integrate into scatter/manual placement and package for native.
 
-21. **Vegetation distribution and layers — FUTURE PHASE / NOT CURRENT TASK**
-    - Keep the two distribution modes, GLB alternatives (position/scale/rotation jitter only), configurable 10-second default post-stroke idle grouping delay, density-adjustable/hideable Particle System layers, accordion groups and export grouping by GLB source type or procedural vegetation type documented in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
-    - Do not implement or include vegetation work in the current task execution. Reactivate only when the owner explicitly schedules this phase.
+21. **Vegetation distribution and layers — ACTIVE**
+    - IMPLEMENT in the active queue: procedural grass/flower cards, GLB alternatives (position/scale/rotation jitter only), whole-field and manual spray modes, configurable 10-second default post-stroke idle grouping, per-layer Particle System controls, visibility/density/preview and export grouping by source type.
+    - Only the separate grass-card template-authoring/editor technology remains ON HOLD pending owner input.
 
 ### E. Native Windows and release-quality parity
 
@@ -166,7 +166,7 @@ The historical request for procedural grass cards is confirmed, but the owner ha
 - Do not implement or prototype the editor.
 - Do not invent the template format, template authoring workflow, generation technology or editor UX.
 - Earlier blade, atlas, palette, alpha and output notes are provisional discussion context only, not an accepted implementation contract.
-- This deferral does not block unrelated grass/vegetation scatter, existing asset-gallery work or any active task above.
+- Vegetation runtime distribution is active under Item 21; only the separate procedural card-template editor remains on hold.
 
 ## Status vocabulary
 
@@ -179,7 +179,7 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
   - Item `6` & `24`: live headless Chromium/Playwright responsive screenshot sweep (`320..ultrawide`, `DBG-0002`, `DBG-0025`, `DBG-0026`, `DBG-0031`) and physical touch-device latency measurement.
   - Item `19`: Nano Banana 2.1 model asset generation (existing 6 Gemini + derived/procedural library remains indexed cleanly in `generation-log.json`).
   - Item `20`: Owner-provided GLB asset integration (**Blocked on external input**).
-  - Item `21`: **Vegetation distribution and layers (`DBG-0027`, `D-020`) — FUTURE PHASE / NOT CURRENT TASK** (left unimplemented as instructed).
+  - Item `21`: **Vegetation distribution and layers (`DBG-0027`, `D-026`) — ACTIVE** (runtime distribution and particle layers; card-template editor remains ON HOLD).
   - Item `22–23`: Windows MSVC x64 CI (`windows-2022`) D3D11 host & Dear ImGui docking stage UI (C++20 `WaterAndExport` & HLSL `WaterVS`/`WaterPS` added; live Windows compile/run queued for Windows runner).
   - **Deferred / On Hold:** Procedural grass-card main editor & templating technology (`DBG-0009`).
 
@@ -188,14 +188,39 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
 
 - **Tool shelf:** Keep it horizontal and horizontally scrollable when space is insufficient. Minimum button size defaults to 60×60 CSS px and is editable in Settings; this supersedes the earlier 44px minimum. Add a separate Interface Scale setting. (**Implemented in TS/CSS/UI; responsive visual screenshot QA still open.**)
 - **Material tools:** Place Material Mixer and Material Fill together visually while retaining separate operations. (**Implemented in `LeftToolShelf` & `RightInspector`.**)
-- **Vegetation:** Reserved for future phase (`docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`) — **not implemented in current phase**.
+- **Vegetation:** Active current scope (docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md). Procedural card distribution, flowering cards, alternative GLB vegetation, whole-field distribution and manual spray systems proceed; only separate template/editor authoring remains ON HOLD.
 - **Ocean & Export:** Animation toggles (`Wave Animation` and `Texture Animation`) live in Water Level controls (removed from general Settings). Ocean modifier belongs in modifier stack and controls subdivision/wave distortion. Plane mode stays strictly flat `1×1`; Ocean mode supports independent wave & texture animation. Added opacity, outward manual Ocean Distance (`64m` landscape minimum floor + `0..448m` outward up to `512m`), bounded edge-clipping & outer open-ocean shader fix, separated `TerrainHeightSurface` / `WaterSurface` / four-sided `PerimeterClayFill` (`PureClayPerimeterDepth`) export & live preview. (**Implemented and verified in TS, Three.js build, `verify-engine.mjs`, C++20 `WaterAndExport.*` + `test_core.cpp`, and HLSL `WaterVS`/`WaterPS`.**)
 
 
 ## Owner clarification — 2026-12-07 scope and export corrections
 
-- Vegetation distribution is a **future phase and not part of the current task**. Retain its complete requirements in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`, including alternative GLB sources (position/scale/rotation jitter only), 10-second configurable post-spray idle grouping, density adjustment/hide controls, and export grouping by GLB source type or procedural vegetation type. Do not implement it now.
+- Vegetation distribution is **active current work**. Keep the procedural/GLB, whole-field/manual spray, 10-second configurable idle grouping, per-layer Particle System, hide/preview/density, memory-aware instancing and source-type export requirements in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. Do not defer the vegetation runtime pipeline; only the separate card-template authoring/editor technology remains ON HOLD.
 - The ocean Water Level window has separate **Wave Animation** and **Texture Animation** toggles. Plane mode stays geometrically flat; only Texture Animation can run there. Ocean mode supports independently toggled wave and texture animation.
 - Export perimeter closure is four-sided land-fill geometry with editable downward depth and outward extension, using the pure-clay base texture (`PureClayPerimeterDepth`) as a dedicated material for the extruded depth only, outside the landscape surface-material environment. Water plane, terrain height and clay perimeter fill remain separate export components.
 - **Viewport Controls Bar, Touch/PC FPV, Settings Toggles & Outward Ocean Distance (`DBG-0031`):** Viewport toolbar buttons (`Tool/Orbit`, `Cam/FPV`, `Lit PBR/...`, `3D/Iso/Top/Front + Grid`) sit in a horizontal scrollable slider excluding pinned N-panel toggles; Touch-only FPV uses full left-half move (retaining bottom-left circular indicator knob) and full right-half look with dual-gradient configurable edge shadows/glow; PC FPV uses canvas mouse-drag look + Mouse Wheel (`Shift+Wheel` strafe); Settings adds touch shadow/glow opacity & color, Orbit Polar Axis Lock toggle, and Diagnostic Preloader toggle; Ocean Distance uses the `64m` landscape as inner minimum and extends outward up to `512m`.
 
+
+
+## Owner task update — 2026-12-08 (current execution)
+
+### Current implementation focus
+
+22. **Sky & cloud environment system (non-volumetric) — ACTIVE / source implementation added; validation pending.**
+    - Exclusive primary background modes: six-face cube skybox; Blender-style 4×3 left-cross cube map with face assignment modal; HDRI/equirectangular panorama; procedural atmospheric sky; custom gradient; space/starfield.
+    - Flat procedural cloud layers only: no volumetric clouds. Layer controls include type, visibility, coverage, opacity, scale, softness, altitude, speed and wind direction.
+    - Cloud motion and sun/day-night motion share the Environment Animation group.
+    - Master skySystemEnabled switch in Settings disables the sky, skybox, clouds and environment sun light without disabling terrain/material rendering.
+    - Build, viewport visual QA, save/reopen, device-performance and import orientation validation remain open.
+23. **Water shader realism and texture-flow algorithm — ACTIVE / source changes added; validation pending.**
+    - Preserve Plane/Ocean semantics and separate Wave Animation vs Texture Animation toggles. Plane remains flat and permits texture movement only.
+    - Improve shader detail with layered directional ripples, micro-normal perturbation, Fresnel response, subtle crest foam and shallow-water fade toward the sand/base tint. Do not reintroduce a bright white shoreline.
+    - Expose Texture Flow Speed and Texture Detail Scale while keeping Ocean wave speed and amplitude independent.
+    - Validate GLSL compilation, edge transitions, alpha, reflections and performance; native HLSL parity remains a follow-up.
+24. **Layer/material architecture clarification — ACTIVE / partial UI changes added; full audit and validation pending.**
+    - Persistent TextureMixerLayer records are the real Surface Material Layers; rename the accordion accordingly and retain each layer's persistence, visibility, ordering, masks and texture data.
+    - Material Mixer is a tool, not a layer. It appears only when the Mixer tool is active, targets the selected Surface Material Layer, and never creates a mixer layer or paints viewport weights.
+    - Material Fill remains a separate gallery-texture bucket tool and its controls are visible only while Material Fill is selected.
+    - Continue the full category audit: Terrain/Height data; Surface Material Layers; Cave Surface Assignments; Cave Colour Layers; Cave Displacement Detail; Scatter/Particle layers (including active vegetation); Paths/Road/River/Tunnel; Water/Ocean surface and modifier; export-only perimeter closure. Each category must have a clear accordion and correct ownership/persistence/undo/export semantics.
+    - Confirm whether Mixer apply should stay as live per-layer blend parameters or become an explicit destructive bake-to-layer operation. Do not silently flatten or overwrite source layers.
+
+**Validation rule:** The 2026-12-08 source changes are not to be called verified until GitHub Actions build/lint/engine checks pass and viewport QA is recorded. Native Windows sky-system parity is not implemented by the browser source patch and must remain explicitly pending.

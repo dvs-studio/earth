@@ -41,6 +41,9 @@ import {
   CaveSurfaceAssignment,
   CaveSurfaceClass,
   EnvironmentSettings,
+  EnvironmentCloudLayer,
+  EnvironmentSkyMode,
+  CubeMapFace,
   ErosionSettings,
   FalloffCurve,
   HeightDisplacementSettings,
@@ -73,6 +76,8 @@ import {
   validatePerimeterFillMesh,
 } from '../engine/WaterAndExport';
 import { AssetCategory } from './AssetGalleryModal';
+import { CubeCrossAssignmentModal } from './CubeCrossAssignmentModal';
+import { DEFAULT_CLOUD_LAYERS, DEFAULT_CUBE_CROSS_ASSIGNMENTS, DEFAULT_CUBE_CROSS_GRID } from '../engine/EnvironmentSystem';
 
 const CAVE_MATERIALS = [
   'cobble',
@@ -154,6 +159,18 @@ interface RightInspectorProps {
   onTogglePin?: () => void;
   focusedSection?: string | null;
   onCloseMobile?: () => void;
+}
+
+function readEnvironmentFile(file: File): Promise<string> {
+  if (file.size > 16 * 1024 * 1024) {
+    return Promise.reject(new Error('Environment images are limited to 16 MB each to protect project size and memory.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('The selected file could not be read.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 const SliderField: React.FC<{
@@ -258,6 +275,66 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const [advancedLayerId, setAdvancedLayerId] = useState<string | null>(null);
   const [confirmFlatten, setConfirmFlatten] = useState(false);
   const [pointsExpanded, setPointsExpanded] = useState(false);
+  const [cubeCrossOpen, setCubeCrossOpen] = useState(false);
+  const [skyImportError, setSkyImportError] = useState<string | null>(null);
+  const [activeSurfaceMaterialLayerId, setActiveSurfaceMaterialLayerId] = useState<string | null>(
+    mixerLayers[0]?.id ?? null
+  );
+
+  useEffect(() => {
+    if (!mixerLayers.some((layer) => layer.id === activeSurfaceMaterialLayerId)) {
+      setActiveSurfaceMaterialLayerId(mixerLayers[0]?.id ?? null);
+    }
+  }, [mixerLayers, activeSurfaceMaterialLayerId]);
+
+  const activeSurfaceMaterialLayer =
+    mixerLayers.find((layer) => layer.id === activeSurfaceMaterialLayerId) ?? null;
+
+  const importCrossImage = async (file?: File) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readEnvironmentFile(file);
+      onChangeEnvironment({
+        skyMode: 'cross',
+        skyCrossImageDataUrl: dataUrl,
+        skyCrossGrid: DEFAULT_CUBE_CROSS_GRID,
+        skyCrossAssignments: DEFAULT_CUBE_CROSS_ASSIGNMENTS,
+      });
+      setSkyImportError(null);
+      setCubeCrossOpen(true);
+    } catch (error) {
+      setSkyImportError(error instanceof Error ? error.message : 'Cube-cross import failed.');
+    }
+  };
+
+  const importHdriImage = async (file?: File) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readEnvironmentFile(file);
+      onChangeEnvironment({
+        skyMode: 'hdri',
+        skyHdriDataUrl: dataUrl,
+        skyHdriFormat: file.name.toLowerCase().endsWith('.hdr') ? 'hdr' : 'image',
+      });
+      setSkyImportError(null);
+    } catch (error) {
+      setSkyImportError(error instanceof Error ? error.message : 'Panorama import failed.');
+    }
+  };
+
+  const importCubeFace = async (face: CubeMapFace, file?: File) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readEnvironmentFile(file);
+      onChangeEnvironment({
+        skyMode: 'cube',
+        skyCubeFaces: { ...(environment.skyCubeFaces ?? {}), [face]: dataUrl },
+      });
+      setSkyImportError(null);
+    } catch (error) {
+      setSkyImportError(error instanceof Error ? error.message : 'Cube-face import failed.');
+    }
+  };
 
   useEffect(() => {
     if (!focusedSection || !asideRef.current) return;
@@ -711,6 +788,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <span className="text-[10px] text-[#7e8794]">Separate ops</span>
             </div>
 
+            {materialTool === "texture-fill" && (
             <section id="inspector-section-texture-fill" className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
@@ -801,12 +879,63 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </label>
             </div>
           </section>
+            )}
 
-          <section id="inspector-section-mixer" className="space-y-3 pt-4 border-t border-[#282e36]">
+          {materialTool === 'mixer' && activeSurfaceMaterialLayer && (
+            <section id="inspector-section-mixer" className="space-y-3 pt-4 border-t border-[#282e36]">
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                  <Layers className="w-3 h-3 text-[#38bdf8]" />
+                  <span>Material Mixer · Active Layer Operation</span>
+                </div>
+                <span className="text-[10px] text-[#34d399]">Tool Active</span>
+              </div>
+              <p className="text-[11px] text-[#8d96a3] leading-relaxed">
+                Mix settings are applied directly to the selected Surface Material Layer. This tool creates no layer of its own. Locked targets are read-only.
+              </p>
+              <div className="rounded border border-[#2b3947] bg-[#151d26] p-2 text-[11px]">
+                <span className="text-[#8d96a3]">Target layer: </span>
+                <strong className="text-[#e6e8eb]">{activeSurfaceMaterialLayer.name}</strong>
+              </div>
+              <label className="block space-y-1 text-[11px]">
+                <span className="text-[#9aa3af]">Blend mode</span>
+                <select
+                  value={activeSurfaceMaterialLayer.blendMode}
+                  disabled={Boolean(activeSurfaceMaterialLayer.locked)}
+                  onChange={(event) => onChangeMixerLayer(activeSurfaceMaterialLayer.id, { blendMode: event.target.value as MixerBlendMode })}
+                  className="w-full min-h-8 px-2 rounded bg-[#161a20] border border-[#2a313b] text-[#e6e8eb]"
+                >
+                  <option value="normal">Normal</option>
+                  <option value="height-biased">Height-biased</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add-clamped">Add-clamped</option>
+                </select>
+              </label>
+              <label className="block space-y-1 text-[11px]">
+                <span className="text-[#9aa3af]">Mask source</span>
+                <select
+                  value={activeSurfaceMaterialLayer.maskSource}
+                  disabled={Boolean(activeSurfaceMaterialLayer.locked)}
+                  onChange={(event) => onChangeMixerLayer(activeSurfaceMaterialLayer.id, { maskSource: event.target.value as MixerMaskSource })}
+                  className="w-full min-h-8 px-2 rounded bg-[#161a20] border border-[#2a313b] text-[#e6e8eb]"
+                >
+                  <option value="weight-channel">Paint channel</option>
+                  <option value="slope">Slope</option>
+                  <option value="height">Elevation</option>
+                  <option value="noise">World noise</option>
+                </select>
+              </label>
+              <SliderField label="Mix strength" value={activeSurfaceMaterialLayer.opacity} min={0} max={1} step={0.05} onChange={(opacity) => !activeSurfaceMaterialLayer.locked && onChangeMixerLayer(activeSurfaceMaterialLayer.id, { opacity })} />
+              <SliderField label="Height influence" value={activeSurfaceMaterialLayer.heightInfluence} min={0} max={1} step={0.05} onChange={(heightInfluence) => !activeSurfaceMaterialLayer.locked && onChangeMixerLayer(activeSurfaceMaterialLayer.id, { heightInfluence })} />
+            </section>
+          )}
+
+          <details id="inspector-section-surface-layers" open className="space-y-3 pt-4 border-t border-[#282e36]">
+            <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">Surface Material Layers ({mixerLayers.length})</summary>
             <div className="flex items-center justify-between">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
                 <Layers className="w-3 h-3 text-[#34d399]" />
-                <span>Texture Mixer ({mixerLayers.length})</span>
+                <span>Surface Material Layers ({mixerLayers.length})</span>
               </div>
               <button
                 type="button"
@@ -814,7 +943,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#243934] border border-[#2b4c42] text-[11px] text-[#34d399] cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                <span>Add Layer</span>
+                <span>Add Material Layer</span>
               </button>
             </div>
 
@@ -826,7 +955,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 return (
                   <div
                     key={layer.id}
-                    className="npanel-subsurface border border-[#242931] rounded-[var(--radius-btn)] p-2.5 space-y-2"
+                    className={`npanel-subsurface border rounded-[var(--radius-btn)] p-2.5 space-y-2 ${activeSurfaceMaterialLayerId === layer.id ? "border-[#38bdf8] bg-[#14202a]" : "border-[#242931]"}`}
                   >
                     <div className="flex items-center gap-2">
                       <img
@@ -834,6 +963,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         alt={layer.name}
                         className="w-8 h-8 rounded-[var(--radius-btn)] border border-[#2c343e] object-cover shrink-0 bg-[#0d1116]"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setActiveSurfaceMaterialLayerId(layer.id)}
+                        aria-pressed={activeSurfaceMaterialLayerId === layer.id}
+                        className={`shrink-0 px-2 py-1 rounded border text-[10px] ${activeSurfaceMaterialLayerId === layer.id ? "border-[#38bdf8] text-[#38bdf8]" : "border-[#303a46] text-[#9aa3af]"}`}
+                      >
+                        {activeSurfaceMaterialLayerId === layer.id ? 'Target' : 'Select'}
+                      </button>
                       <div className="flex-1 min-w-0">
                         <input
                           type="text"
@@ -934,50 +1071,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                      <label className="space-y-0.5">
-                        <span className="text-[10px] text-[#8d96a3]">Blend</span>
-                        <select
-                          value={layer.blendMode}
-                          disabled={isLocked}
-                          onChange={(e) =>
-                            onChangeMixerLayer(layer.id, { blendMode: e.target.value as MixerBlendMode })
-                          }
-                          className="w-full bg-[#161a20] border border-[#2a313b] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-[#e6e8eb]"
-                        >
-                          <option value="normal">Normal</option>
-                          <option value="height-biased">Height-Biased</option>
-                          <option value="multiply">Multiply</option>
-                          <option value="add-clamped">Add-Clamped</option>
-                        </select>
-                      </label>
-                      <label className="space-y-0.5">
-                        <span className="text-[10px] text-[#8d96a3]">Mask Source</span>
-                        <select
-                          value={layer.maskSource}
-                          disabled={isLocked}
-                          onChange={(e) =>
-                            onChangeMixerLayer(layer.id, { maskSource: e.target.value as MixerMaskSource })
-                          }
-                          className="w-full bg-[#161a20] border border-[#2a313b] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-[#e6e8eb]"
-                        >
-                          <option value="weight-channel">Paint Channel</option>
-                          <option value="slope">Slope</option>
-                          <option value="height">Elevation</option>
-                          <option value="noise">World Noise</option>
-                        </select>
-                      </label>
-                    </div>
-
-                    <SliderField
-                      label="Opacity"
-                      value={layer.opacity}
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      onChange={(opacity) => !isLocked && onChangeMixerLayer(layer.id, { opacity })}
-                    />
-
                     <SliderField
                       label="World Scale"
                       value={layer.worldScale}
@@ -1009,16 +1102,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           step={0.5}
                           onChange={(triplanarSharpness) =>
                             !isLocked && onChangeMixerLayer(layer.id, { triplanarSharpness })
-                          }
-                        />
-                        <SliderField
-                          label="Height Influence"
-                          value={layer.heightInfluence}
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          onChange={(heightInfluence) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { heightInfluence })
                           }
                         />
                         <SliderField
@@ -1174,7 +1257,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               )}
             </div>
-          </section>
+          </details>
           </div>
 
           <section className="space-y-3 pt-4 border-t border-[#282e36]">
@@ -2042,6 +2125,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               environment.qualityTier,
               isSoftwareGl
             );
+            const cloudLayers = environment.cloudLayers ?? DEFAULT_CLOUD_LAYERS;
             const updateOceanMod = (patch: Partial<OceanModifierSettings>) => {
               onChangeEnvironment({
                 oceanModifier: { ...oceanMod, ...patch },
@@ -2050,6 +2134,160 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             };
             return (
               <>
+                <section className="space-y-3 rounded-[var(--radius-panel)] border border-[#2b3541] bg-[#11161c] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#dce3eb]">Sky &amp; Clouds</div>
+                      <p className="text-[10px] text-[#8d96a3]">One primary sky mode at a time · no volumetric clouds.</p>
+                    </div>
+                    <select aria-label="Primary sky mode" value={environment.skyMode ?? 'procedural'} onChange={(event) => onChangeEnvironment({ skyMode: event.target.value as EnvironmentSkyMode })} className="max-w-[155px] min-h-8 px-2 rounded bg-[#1a2027] border border-[#354252] text-xs text-[#e6e8eb]">
+                      <option value="procedural">Procedural Atmosphere</option>
+                      <option value="cube">Six-Face Skybox</option>
+                      <option value="cross">Blender Left Cross</option>
+                      <option value="hdri">HDRI / Panorama</option>
+                      <option value="gradient">Custom Gradient</option>
+                      <option value="space">Space / Starfield</option>
+                    </select>
+                  </div>
+
+                  {environment.skyMode === 'cube' && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] text-[#8d96a3]">Load the six square cube faces.</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          ['px', '+X · Right'], ['nx', '−X · Left'], ['py', '+Y · Top'],
+                          ['ny', '−Y · Bottom'], ['pz', '+Z · Front'], ['nz', '−Z · Back'],
+                        ] as Array<[CubeMapFace, string]>).map(([face, label]) => (
+                          <label key={face} className="min-h-9 flex items-center justify-center rounded border border-[#303b48] bg-[#1a222b] text-[10px] text-[#c7d2df] cursor-pointer">
+                            {label}{environment.skyCubeFaces?.[face] ? ' ✓' : ' +'}
+                            <input type="file" accept="image/*" className="hidden" onChange={(event) => void importCubeFace(face, event.target.files?.[0])} />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="text-[10px] text-[#8d96a3]">{Object.values(environment.skyCubeFaces ?? {}).filter(Boolean).length}/6 cube faces loaded.</div>
+                    </div>
+                  )}
+
+                  {environment.skyMode === 'cross' && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] text-[#8d96a3]">Import one stitched 4×3 cube cross, then right-click UV squares to assign faces and rotate them.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <label className="min-h-8 px-3 inline-flex items-center rounded bg-[#1a222b] border border-[#354252] text-xs text-[#c7d2df] cursor-pointer">
+                          Import Left-Cross Image
+                          <input type="file" accept="image/*" className="hidden" onChange={(event) => void importCrossImage(event.target.files?.[0])} />
+                        </label>
+                        <button type="button" disabled={!environment.skyCrossImageDataUrl} onClick={() => setCubeCrossOpen(true)} className="min-h-8 px-3 rounded bg-[#222b36] border border-[#33485e] text-xs text-[#9dddf5] disabled:opacity-40">Fit / Assign Faces</button>
+                      </div>
+                      {environment.skyCrossImageDataUrl && <div className="text-[10px] text-[#34d399]">Cross image embedded in the project.</div>}
+                    </div>
+                  )}
+
+                  {environment.skyMode === 'hdri' && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] text-[#8d96a3]">Load an equirectangular panorama. Radiance .HDR files use linear colour; common image panoramas are treated as sRGB.</p>
+                      <label className="min-h-8 px-3 inline-flex items-center rounded bg-[#1a222b] border border-[#354252] text-xs text-[#c7d2df] cursor-pointer">
+                        Import Panorama / .HDR
+                        <input type="file" accept=".hdr,image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => void importHdriImage(event.target.files?.[0])} />
+                      </label>
+                      {environment.skyHdriDataUrl && <span className="ml-2 text-[10px] text-[#34d399]">Panorama loaded · {environment.skyHdriFormat === 'hdr' ? 'HDR' : 'LDR preview'}</span>}
+                    </div>
+                  )}
+
+                  {environment.skyMode === 'procedural' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <SliderField label="Turbidity" value={environment.skyTurbidity ?? 3} min={1} max={20} step={0.5} onChange={(skyTurbidity) => onChangeEnvironment({ skyTurbidity })} />
+                      <SliderField label="Rayleigh" value={environment.skyRayleigh ?? 2} min={0} max={4} step={0.1} onChange={(skyRayleigh) => onChangeEnvironment({ skyRayleigh })} />
+                      <SliderField label="Mie Coefficient" value={environment.skyMieCoefficient ?? 0.005} min={0} max={0.03} step={0.001} onChange={(skyMieCoefficient) => onChangeEnvironment({ skyMieCoefficient })} />
+                      <SliderField label="Mie Direction" value={environment.skyMieDirectionalG ?? 0.8} min={0} max={0.99} step={0.01} onChange={(skyMieDirectionalG) => onChangeEnvironment({ skyMieDirectionalG })} />
+                    </div>
+                  )}
+
+                  {environment.skyMode === 'gradient' && (
+                    <div className="grid grid-cols-3 gap-2 text-[10px] text-[#9aa3af]">
+                      {([
+                        ['Horizon', 'skyHorizonColor', '#e6a16c'],
+                        ['Zenith', 'skyZenithColor', '#3976ad'],
+                        ['Nadir', 'skyNadirColor', '#6d8190'],
+                      ] as Array<[string, 'skyHorizonColor' | 'skyZenithColor' | 'skyNadirColor', string]>).map(([label, key, fallback]) => (
+                        <label key={key} className="flex items-center justify-between gap-1">{label}<input type="color" value={environment[key] ?? fallback} onChange={(event) => onChangeEnvironment({ [key]: event.target.value })} className="w-8 h-6 bg-transparent" /></label>
+                      ))}
+                    </div>
+                  )}
+
+                  {environment.skyMode === 'space' && (
+                    <SliderField label="Star Intensity" value={environment.skyStarIntensity ?? 1} min={0} max={3} step={0.1} onChange={(skyStarIntensity) => onChangeEnvironment({ skyStarIntensity })} />
+                  )}
+
+                  {skyImportError && <p role="alert" className="text-[10px] text-[#fca5a5]">{skyImportError}</p>}
+                  <p className="text-[10px] text-[#7e8794]">Images are embedded in .earth project data; each import is limited to 16 MB.</p>
+                </section>
+
+                <section className="space-y-3 rounded-[var(--radius-panel)] border border-[#2b3541] bg-[#11161c] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#dce3eb]">Flat-Plane Cloud Layers</div>
+                      <p className="text-[10px] text-[#8d96a3]">Three lightweight GPU shader layers; no volumetric simulation.</p>
+                    </div>
+                    <input type="checkbox" aria-label="Enable cloud layers" checked={environment.cloudsEnabled !== false} onChange={(event) => onChangeEnvironment({ cloudsEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                  </div>
+                  {environment.cloudsEnabled !== false && cloudLayers.map((layer) => (
+                    <details key={layer.id} open={layer.id === 'cloud-low'} className="rounded border border-[#26313d] bg-[#151c24] p-2 space-y-2">
+                      <summary className="cursor-pointer text-[11px] text-[#c7d2df]">{layer.name} · {layer.type}</summary>
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#9aa3af]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer rounded border border-[#354252] px-2 py-1 bg-[#1a222b]">
+                          {layer.textureName ? 'Cloud Image ✓' : 'Import Cloud Texture'}
+                          <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const textureDataUrl = await readEnvironmentFile(file);
+                              onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, textureDataUrl, textureName: file.name } : item) });
+                              setSkyImportError(null);
+                            } catch (error) {
+                              setSkyImportError(error instanceof Error ? error.message : 'Cloud texture import failed.');
+                            }
+                          }} />
+                        </label>
+                        {layer.textureDataUrl && (
+                          <button type="button" onClick={() => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, textureDataUrl: undefined, textureName: undefined } : item) })} className="text-[#fca5a5] underline">Use procedural noise</button>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-[#9aa3af]">
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={layer.enabled} onChange={(event) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, enabled: event.target.checked } : item) })} />Visible</label>
+                        <select value={layer.type} onChange={(event) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, type: event.target.value as EnvironmentCloudLayer['type'] } : item) })} className="bg-[#1a222b] border border-[#354252] rounded px-1.5 py-1 text-[10px]"><option value="cumulus">Cumulus</option><option value="stratus">Stratus</option><option value="cirrus">Cirrus</option></select>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <SliderField label="Coverage" value={layer.coverage} min={0.05} max={0.95} step={0.02} onChange={(coverage) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, coverage } : item) })} />
+                        <SliderField label="Opacity" value={layer.opacity} min={0} max={1} step={0.05} onChange={(opacity) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, opacity } : item) })} />
+                        <SliderField label="Scale" value={layer.scale} min={0.5} max={24} step={0.5} onChange={(scale) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, scale } : item) })} />
+                        <SliderField label="Softness" value={layer.softness} min={0.05} max={1} step={0.05} onChange={(softness) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, softness } : item) })} />
+                        <SliderField label="Altitude" value={layer.altitude} min={20} max={900} step={5} unit=" m" onChange={(altitude) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, altitude } : item) })} />
+                        <SliderField label="Cloud Speed" value={layer.speed} min={0} max={0.08} step={0.001} onChange={(speed) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, speed } : item) })} />
+                      </div>
+                      <SliderField label="Wind Direction" value={layer.windDirectionDeg} min={0} max={360} step={5} unit="°" onChange={(windDirectionDeg) => onChangeEnvironment({ cloudLayers: cloudLayers.map((item) => item.id === layer.id ? { ...item, windDirectionDeg } : item) })} />
+                    </details>
+                  ))}
+                </section>
+
+                <section className="space-y-2.5 rounded-[var(--radius-panel)] border border-[#2b3541] bg-[#11161c] p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#dce3eb]">Environment Animation</div>
+                      <p className="text-[10px] text-[#8d96a3]">Cloud motion and sun movement share one animation group.</p>
+                    </div>
+                    <input type="checkbox" aria-label="Enable environment animation" checked={Boolean(environment.environmentAnimationEnabled)} onChange={(event) => onChangeEnvironment({ environmentAnimationEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                  </div>
+                  <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
+                    <span>Cloud Animation</span>
+                    <input type="checkbox" aria-label="Cloud animation" disabled={!environment.environmentAnimationEnabled || environment.cloudsEnabled === false} checked={Boolean(environment.cloudAnimationEnabled)} onChange={(event) => onChangeEnvironment({ cloudAnimationEnabled: event.target.checked })} className="accent-[#38bdf8]" />
+                  </label>
+                  <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
+                    <span>Day / Night Sun Cycle</span>
+                    <input type="checkbox" aria-label="Sun day-night animation" disabled={!environment.environmentAnimationEnabled} checked={Boolean(environment.sunAnimationEnabled)} onChange={(event) => onChangeEnvironment({ sunAnimationEnabled: event.target.checked })} className="accent-[#38bdf8]" />
+                  </label>
+                  <SliderField label="Sun Cycle Speed" value={environment.sunAnimationSpeed ?? 0.15} min={0.02} max={2} step={0.02} onChange={(sunAnimationSpeed) => onChangeEnvironment({ sunAnimationSpeed })} />
+                </section>
+
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
                   Water Level Controls
                 </div>
@@ -2196,6 +2434,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         />
                       </label>
                     </div>
+
+                    <SliderField
+                      label="Texture Flow Speed"
+                      value={environment.waterWaveSpeed ?? 1}
+                      min={0.05}
+                      max={3}
+                      step={0.05}
+                      onChange={(waterWaveSpeed) => onChangeEnvironment({ waterWaveSpeed })}
+                    />
+                    <SliderField
+                      label="Texture Detail Scale"
+                      value={environment.waterWaveScale ?? 1}
+                      min={0.1}
+                      max={4}
+                      step={0.1}
+                      onChange={(waterWaveScale) => onChangeEnvironment({ waterWaveScale })}
+                    />
 
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1.5 border-t border-[#20262e]">
                       <label className="flex items-center justify-between">
@@ -2380,6 +2635,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             unit="°"
             onChange={(sunElevation) => onChangeEnvironment({ sunElevation })}
           />
+
+          <div className="grid grid-cols-2 gap-3 items-center">
+            <label className="flex items-center justify-between text-xs text-[#9aa3af]">Sun Colour
+              <input type="color" value={environment.sunColor ?? '#ffffff'} onChange={(event) => onChangeEnvironment({ sunColor: event.target.value })} className="w-9 h-7 bg-transparent" />
+            </label>
+            <SliderField label="Sun Intensity" value={environment.sunIntensity ?? 3.3} min={0} max={8} step={0.1} onChange={(sunIntensity) => onChangeEnvironment({ sunIntensity })} />
+          </div>
 
           <SliderField
             label="Atmospheric Fog"
@@ -2659,6 +2921,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           )}
         </section>
       )}
+      <CubeCrossAssignmentModal
+        open={cubeCrossOpen}
+        imageDataUrl={environment.skyCrossImageDataUrl ?? null}
+        assignments={environment.skyCrossAssignments}
+        grid={environment.skyCrossGrid}
+        onClose={() => setCubeCrossOpen(false)}
+        onApply={(skyCrossAssignments, skyCrossGrid) => onChangeEnvironment({ skyCrossAssignments, skyCrossGrid, skyMode: 'cross' })}
+      />
     </aside>
   );
 };

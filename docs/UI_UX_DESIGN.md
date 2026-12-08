@@ -286,3 +286,20 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 ### Ocean Distance Radius outward extension
 - Water Level **Ocean Distance (+ Outward)** treats the landscape boundary (`64 m` half-world) as the inner minimum floor (`waterRadius >= 64 m`) and extends outward (`64 + added`, up to `512 m`) instead of shrinking inside the terrain.
 
+
+
+## 2026-12-08 — Environment and material-layer interaction
+
+### Sky & cloud editor
+- The Environment inspector selects exactly one primary sky mode at a time: six-face cube map, Blender-style 4×3 left-cross, HDRI panorama, procedural atmospheric sky, gradient or space/starfield.
+- Left-cross mapping uses an image overlay with adjustable 4×3 fit, right-click face assignment, per-face 90° rotation, and missing/duplicate face warnings.
+- Cloud systems are flat-plane procedural layers only. Each layer has visibility, type, coverage, opacity, scale, softness, altitude, wind direction and its own speed. No volumetric cloud UI or runtime is included.
+- Cloud animation is a sub-control in the shared Environment Animation group alongside the sun/day-night cycle. Cloud speed remains per-layer.
+- Settings exposes one master Sky & Cloud Environment enable/disable control.
+
+### Material tool and layer distinction
+- **Material Fill** and **Material Mixer** are adjacent, visually grouped tools with different behavior.
+- Material Fill shows only its gallery-texture bucket controls while selected.
+- Material Mixer shows only its operation controls while selected and targets the selected Surface Material Layer. It is not a persistent layer and must not appear in the layer list.
+- The persistent surface stack is labelled **Surface Material Layers** and is a collapsible accordion.
+- Other categories remain distinct: cave surface assignments, cave colour layers, cave displacement detail, scatter/particle layers, paths, water surfaces/modifiers, terrain height data and export-only closure geometry. Do not combine unrelated data owners into a generic layer.

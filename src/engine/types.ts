@@ -18,6 +18,7 @@ export type TerrainTool =
 
 export type MaterialTool =
   | 'paint'
+  | 'mixer'
   | 'texture-fill'
   | 'auto-biome'
   | 'fill'
@@ -68,6 +69,7 @@ export interface AppPreferences {
   fpvEdgeGlowOpacity: number; // 0 .. 1 (accent glow opacity in touch FPV)
   orbitPolarLockEnabled: boolean; // false = unlocked under-arch/cave viewing
   diagnosticPreloaderEnabled: boolean; // true = show startup diagnostic progress overlay
+  skySystemEnabled: boolean; // Master switch for all visible sky and cloud backgrounds
 }
 
 export type MaterialChannel = 0 | 1 | 2 | 3; // 0: Grass, 1: Rock, 2: Sand, 3: Snow
@@ -240,11 +242,45 @@ export interface SceneExportOptions {
   perimeterFill: PerimeterFillExportOptions;
 }
 
+export type EnvironmentSkyMode = 'cube' | 'cross' | 'hdri' | 'procedural' | 'gradient' | 'space';
+export type CubeMapFace = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
+
+export interface CubeCrossAssignment {
+  cellIndex: number;
+  face: CubeMapFace;
+  rotationDeg: 0 | 90 | 180 | 270;
+}
+
+export interface CubeCrossGridSettings {
+  offsetX: number;
+  offsetY: number;
+  cellWidth: number;
+  cellHeight: number;
+}
+
+export interface EnvironmentCloudLayer {
+  id: string;
+  name: string;
+  type: 'cumulus' | 'stratus' | 'cirrus';
+  enabled: boolean;
+  coverage: number;
+  opacity: number;
+  scale: number;
+  softness: number;
+  altitude: number;
+  speed: number;
+  windDirectionDeg: number;
+  textureDataUrl?: string;
+  textureName?: string;
+}
+
 export interface EnvironmentSettings {
   waterEnabled: boolean;
   waterLevel: number;
   sunAzimuth: number;
   sunElevation: number;
+  sunColor?: string;
+  sunIntensity?: number;
   fogDensity: number;
   exposure: number;
   qualityTier: QualityTier;
@@ -262,6 +298,27 @@ export interface EnvironmentSettings {
   waterTextureAnimation?: boolean;
   waterRadius?: number;
   oceanModifier?: OceanModifierSettings;
+  skyMode?: EnvironmentSkyMode;
+  skyTurbidity?: number;
+  skyRayleigh?: number;
+  skyMieCoefficient?: number;
+  skyMieDirectionalG?: number;
+  skyHorizonColor?: string;
+  skyZenithColor?: string;
+  skyNadirColor?: string;
+  skyStarIntensity?: number;
+  skyHdriDataUrl?: string;
+  skyHdriFormat?: 'image' | 'hdr';
+  skyCubeFaces?: Partial<Record<CubeMapFace, string>>;
+  skyCrossImageDataUrl?: string;
+  skyCrossGrid?: CubeCrossGridSettings;
+  skyCrossAssignments?: CubeCrossAssignment[];
+  cloudsEnabled?: boolean;
+  cloudAnimationEnabled?: boolean;
+  environmentAnimationEnabled?: boolean;
+  sunAnimationEnabled?: boolean;
+  sunAnimationSpeed?: number;
+  cloudLayers?: EnvironmentCloudLayer[];
 }
 
 export interface ErosionSettings {

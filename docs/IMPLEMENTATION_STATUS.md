@@ -264,7 +264,7 @@ No source implementation or visual verification is claimed. The grass-card edito
 
 **Status: Requirements clarified; source implementation not changed or verified in this documentation update.**
 
-- Vegetation distribution is explicitly **not part of the current task**. Its full future requirements remain in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. Future GLB alternatives use position/scale/rotation jitter only; manual spray strokes group after a configurable idle delay (10 seconds default), with density/hide/preview controls; export groups by GLB source type or procedural vegetation type. Do not implement in the current phase.
+- **Historical scope note superseded on 2026-12-08:** Vegetation distribution/runtime layers are active current work. Retain the GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. Only grass-card template/editor authoring remains ON HOLD.
 - Water Level has separate Wave Animation and Texture Animation controls. Plane mode is flat and supports texture animation only. Ocean mode supports independent wave and texture animation.
 - Export closure is a four-sided perimeter land-fill/depth component. It uses pure-clay base texture as a dedicated material for extruded depth only, outside the landscape surface-material environment. Downward depth is editable; outward extension is separately controllable. Water plane, terrain height and clay fill remain distinct export components.
 - The earlier “head” wording was a typo for terrain “height”; the clay perimeter fill is an additional separate output.
@@ -286,7 +286,7 @@ No source implementation or visual verification is claimed. The grass-card edito
   - `npm run assets:scan` (32 assets indexed, schema v2)
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
   - `compile_applet` (`vite build` succeeded) & `lint_applet` (`tsc --noEmit` succeeded)
-  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
 
 ---
 
@@ -304,5 +304,18 @@ No source implementation or visual verification is claimed. The grass-card edito
   - `npx tsc --noEmit` (0 errors)
   - `npm run test:engine` (`scripts/verify-engine.mjs` passed including outward ocean bounds and new preference bounds)
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
-  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
 
+
+
+## 2026-12-08 — Sky, water and layer architecture source update
+
+**Source work added to the pending GitHub change set (not yet build-verified):**
+- Added src/engine/EnvironmentSystem.ts with mutually exclusive cube/left-cross/HDRI/procedural/gradient/space background modes, a browser sky renderer, layered flat procedural cloud planes, environment sun direction, and cloud/sun animation updates.
+- Added src/components/CubeCrossAssignmentModal.tsx for left-cross image fit, right-click face assignment, 90° rotation and missing/duplicate validation.
+- Added environment data types/defaults and the Settings master skySystemEnabled toggle; wired sky lifecycle into TerrainViewportController.
+- Improved the browser water fragment shader with layered directional ripples, micro-normal detail, Fresnel response, subtle wave-crest foam and shallow-water fade; added Texture Flow Speed and Detail Scale controls while preserving independent Wave Animation and Texture Animation.
+- Added a Mixer tool selection and descriptor. Material Mixer controls now target a selected persistent Surface Material Layer, its viewport input is not routed through paint-weight strokes, and Material Fill controls are gated to the Material Fill tool. The surface-material stack has been renamed and made collapsible.
+- Corrected the owner-approved vegetation distribution/layer scope back to **ACTIVE** in task and feature documentation. The separate grass-card template/editor authoring system alone remains ON HOLD.
+
+**Not yet verified:** TypeScript/Vite build, engine verification, runtime import/face orientation, sky/cloud visual quality, low-power performance, water edge regressions, material tool interaction tests and browser responsive UI. Native Windows sky parity and water-shader parity remain pending. Do not mark the sky/water/layer work fully implemented until these gates pass.

@@ -261,6 +261,17 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
                 onFocusMaterialSection?.('texture-fill');
               }
             )}
+            {renderToolButton(
+              'mixer',
+              'Material Mixer',
+              Palette,
+              materialTool === 'mixer',
+              'bg-[#222b36] text-[#38bdf8]',
+              () => {
+                onSelectMaterialTool('mixer');
+                onFocusMaterialSection?.('mixer');
+              }
+            )}
             {renderActionPill(
               'auto-biome',
               'Auto-Biome',
@@ -275,15 +286,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               'text-[#9aa3af]',
               () => onFillMaterial(materialChannel)
             )}
-            <div className="h-6 w-px bg-[#28313b] mx-0.5 shrink-0" />
-            {renderActionPill(
-              'open-mixer',
-              'Material Mixer',
-              Palette,
-              'text-[#38bdf8]',
-              () => onFocusMaterialSection?.('mixer')
-            )}
-          </div>
+            <div className="h-6 w-px bg-[#28313b] mx-0.5 shrink-0" />          </div>
         )}
 
         {workspace === 'volumetric' && (

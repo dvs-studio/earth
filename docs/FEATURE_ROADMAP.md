@@ -212,6 +212,15 @@ Ocean refinements: animation toggle in Water Level controls; Ocean modifier in m
 
 ## 2026-12-07 — owner scope correction
 
-Vegetation distribution/layers are retained as a future-phase specification and are **not part of the current task**. Do not schedule implementation until explicitly reactivated. The future spec includes GLB alternatives with position/scale/rotation jitter only, configurable 10-second default post-spray idle grouping, density/hide/preview controls, and export grouping by GLB source type or procedural vegetation type. Grass-card editor/template technology remains separately on hold.
+**Historical scope note superseded on 2026-12-08:** The owner reactivated vegetation distribution/layers as active scope. Implement the preserved GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. Only the standalone grass-card template/editor authoring remains on hold.
 
 Ocean Water Level controls have two independent toggles: Wave Animation and Texture Animation. Flat Plane mode supports texture animation only; Ocean modifier mode supports both independently. Export closure is an optional four-sided land-fill extrusion below landscape bottom level, using pure-clay base texture as a dedicated depth-only material separate from the landscape surface environment. Downward depth and outward extension are separately adjustable; water plane, terrain height and clay fill remain separate outputs.
+
+
+## 2026-12-08 — Current owner execution update
+
+The non-volumetric sky/environment system is now a current browser implementation task: mutually exclusive cube, left-cross, HDRI, procedural atmosphere, gradient and space modes; layered flat-plane clouds; shared environment animation; and a Settings master disable switch. Volumetric clouds are explicitly excluded.
+
+Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation on the selected Surface Material Layer, never a layer itself; Material Fill remains the separate gallery-texture bucket tool.
+
+Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; only the standalone card-template authoring/editor stays ON HOLD. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.

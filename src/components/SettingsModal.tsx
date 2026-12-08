@@ -214,6 +214,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </section>
 
+          {/* Master sky and cloud background switch */}
+          <section className="space-y-2.5 bg-[#111315] border border-[#242931] rounded-[var(--radius-panel)] p-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold text-[#e6e8eb]">Sky &amp; cloud environment</div>
+                <p className="text-[11px] text-[#8d96a3] mt-0.5 leading-relaxed">
+                  Disable visible skyboxes, panoramas, procedural sky and flat cloud backgrounds.
+                  Terrain lighting and material reflections remain available.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preferences.skySystemEnabled}
+                aria-label="Enable sky and cloud environment"
+                onClick={() => onChangePreferences({ skySystemEnabled: !preferences.skySystemEnabled })}
+                className={`min-h-[34px] px-3 rounded-[var(--radius-btn)] border text-[11px] font-medium cursor-pointer shrink-0 ${
+                  preferences.skySystemEnabled
+                    ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
+                    : 'bg-[#16191d] text-[#9aa3af] border-[#2a313b]'
+                }`}
+              >
+                {preferences.skySystemEnabled ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
+          </section>
+
           {/* Navigation & First-Person Walk Defaults */}
           <section className="space-y-3 bg-[#111315] border border-[#242931] rounded-[var(--radius-panel)] p-3.5">
             <div className="font-semibold text-[#e6e8eb]">First-Person (FPV) Navigation</div>

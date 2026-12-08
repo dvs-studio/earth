@@ -122,3 +122,19 @@ The optional perimeter closure is a separate four-sided land-fill/depth geometry
 **Status:** Accepted owner direction & implemented locally (2026-12-07).  
 Arrange the Viewport Controls Bar groups (`Tool/Orbit`, `Cam/FPV`, `Lit PBR/Elev/Slope/Contours/Wire`, and `3D/Iso/Top/Front + Chunk Bounds Grid`) inside a horizontal single-row scrollable slider excluding the pinned N-panel toggle buttons. Restrict automatic half-viewport FPV touch control (left 0–50% floating move + retained bottom-left circular indicator knob; right 50–100% look) and two-gradient bottom-edge shadow/glow indicators exclusively to touchscreen mode; on PC mouse mode, enable direct canvas drag-to-look alongside Mouse Wheel forward/backward and `Shift + Mouse Wheel` left/right strafing. Add Settings controls for touch dark-shadow opacity, accent glow color + opacity, Orbit Polar Axis Lock toggle, and Diagnostic Preloader toggle. Correct Ocean Distance Radius so the `64 m` landscape half-world is the minimum inner radius floor and custom user additions (`0..448 m`) extend outward up to `512 m`, fading smoothly into open ocean beyond the terrain border in GLSL and HLSL.
 
+
+
+## D-024 — Non-volumetric sky and cloud environment
+
+**Status:** Accepted owner direction (2026-12-08); browser source implementation in progress and validation pending.  
+Provide mutually exclusive primary background modes: six-face cube map, Blender-style 4×3 left-cross cube map, equirectangular HDRI/panorama, procedural atmospheric sky, gradient and space/starfield. Flat procedural cloud planes may be layered and animated independently, but **do not implement volumetric clouds**. Cloud and sun motion belong in the shared Environment Animation controls. A Settings master switch disables the full visible sky/cloud environment system. Imported environment assets remain part of project data and must be size-validated.
+
+## D-025 — Material Mixer is a tool operation, not a layer
+
+**Status:** Accepted owner clarification (2026-12-08); browser UI separation partially implemented, validation pending.  
+Persistent TextureMixerLayer records are actual **Surface Material Layers** used by the surface material pipeline. The **Material Mixer** is a contextual tool shown only while selected; it operates on the currently selected surface-material layer and must never create a new persistent mixer layer or route viewport strokes through the weight-paint path. **Material Fill** remains a separate gallery-texture bucket tool. The full category audit must distinguish terrain/height data, surface material layers, cave surface assignments, cave colour/displacement layers, scatter/particles, paths, water/modifiers and export-only geometry.
+
+## D-026 — Vegetation runtime scope reactivated
+
+**Status:** Accepted owner clarification (2026-12-08).  
+Vegetation distribution and layers are active current development scope, including procedural grass/flower cards, GLB alternatives, whole-field distribution, manual spray grouping, per-layer Particle System controls and source-type export. Only the separate procedural card-template/editor authoring technology remains ON HOLD pending owner input.

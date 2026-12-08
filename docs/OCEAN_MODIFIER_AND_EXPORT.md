@@ -68,3 +68,14 @@ The earlier phrase “head” was a typo. The intended companion export is terra
 10. Optional four-sided perimeter fill uses pure-clay base texture as a dedicated depth-only material, separate from the landscape surface environment.
 11. Perimeter extrusion responds to editable downward depth and outward extension; corner joins and bounds are valid.
 12. Save/reopen preserves water level, modifier settings, both animation states, opacity, radius and export preferences.
+
+
+## 2026-12-08 — Water shader refinement
+
+The existing independent Water Level toggles remain authoritative:
+- **Wave Animation** only drives Ocean-mode vertex displacement.
+- **Texture Animation** independently advances shader texture/ripple detail in Plane and Ocean modes.
+
+Browser shader refinement now adds a multi-direction layered ripple signal, derivative-based micro-normal variation, view-angle Fresnel contribution, subtle Ocean crest foam, sand-toned shallow transition and shallow alpha fade. The white shallow-edge highlight is deliberately removed. The Water Level inspector adds independent **Texture Flow Speed** and **Texture Detail Scale** controls; these do not replace the Ocean Modifier's wave speed, amplitude or subdivision controls.
+
+**Status:** source changes staged for the 2026-12-08 commit; visual regression, GLSL compile and performance verification remain pending. Native HLSL parity is not included in this browser pass and must be tracked separately. Keep the water surface separate from sky background, terrain height and clay perimeter export.

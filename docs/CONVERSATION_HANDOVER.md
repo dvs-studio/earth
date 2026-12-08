@@ -330,7 +330,7 @@ Focused specifications: `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` and `docs/O
 
 ## 2026-12-07 — latest owner corrections: vegetation scope and water export
 
-Vegetation is **not part of the current task**. Preserve its future-phase design in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` only as a specification for later scheduling. It may use procedural vegetation or alternative GLB sources; GLB instances expose position/scale/rotation jitter only. Manual spray strokes consolidate into particle/layer groups after a configurable idle delay (10 seconds default); grouped layers remain density-adjustable and hideable/previewable. Vegetation export groups instances by GLB source type or procedural vegetation type, not per instance. Do not implement vegetation now.
+**Historical scope note superseded by the owner on 2026-12-08:** Vegetation distribution/runtime layers are active again. Implement procedural and GLB sources, whole-field/manual spray, configurable 10-second spray grouping, per-layer Particle System controls, density/hide/preview and grouped export. The separate grass-card template/editor authoring technology alone remains ON HOLD.
 
 Water Level owns two separate animation toggles: Wave Animation and Texture Animation. Plane mode stays flat and only texture animation can run; Ocean modifier mode supports independent wave and texture animation. Both controls are outside general Settings.
 
@@ -374,5 +374,18 @@ The horizontal tool shelf and horizontal scroll behaviour remain required. Minim
 ### Remaining Open Gates
 1. Live Chromium responsive screenshot & touch playtest across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`, `DBG-0031`).
 2. Windows MSVC x64 CI (`windows-2022`) compilation & live D3D11/HLSL run.
-3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
 
+
+
+## 2026-12-08 — Current handover: sky, water and layer work
+
+The current task is to implement and validate the non-volumetric sky/environment system, refine water shader/texture animation and clarify layer/material semantics. Research report requirements have been translated into browser source changes on main and matching documentation updates.
+
+Current code change set (validation pending):
+- Environment renderer: six-face cube skybox, left-cross 4×3 import/assignment, HDRI panorama, procedural atmosphere, gradient and starfield; three flat procedural cloud layers; unified environment animation; Settings master enable switch.
+- Water: layered directional shader ripples, Fresnel/micro-normal/foam and shallow fade; separate water wave and texture animation controls retained.
+- Material tools: Mixer is a tool-only operation targeting a selected Surface Material Layer, not a persistent layer; Material Fill remains the separate gallery-texture bucket tool.
+- Vegetation distribution/layers are active as of the owner's 2026-12-08 correction; card-template authoring/editor technology alone stays ON HOLD.
+
+**Validation and push status:** do not report the code as verified until the commit's GitHub Actions checks complete. Native D3D11 parity, responsive screenshots, interaction regression tests and visual tuning remain open. Record exact commit and check results when this work is pushed.
