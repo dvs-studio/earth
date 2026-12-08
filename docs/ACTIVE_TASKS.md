@@ -67,55 +67,58 @@
    - Stream optional thumbnails later.
    - Show truthful phases and recoverable error/fallback states; respect reduced motion and low-power devices.
 
-### C. Terrain paths and volumetric cave authoring
+### C. Shared path technology, cave workflow and export depth
 
-10. **Existing path editor improvements**
-    - Editable path points/handles, insertion/deletion/reordering, smoothing/tension and useful per-point controls.
-    - Expand path types and cross-sections as specified.
-    - Separate Bake to Terrain from Generate Path Mesh; do not mislabel heightfield baking as mesh generation.
-    - Preserve editable spline sources and undoability.
+10. **Shared spline/path editor and type-specific behaviour — ACTIVE**
+    - Use one editable 3D SplinePath technology for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel. Add type colours plus textual labels/icons; current colour-only preview is not sufficient.
+    - Common point tools: place, select, drag, insert, delete, duplicate, reverse, smooth, tension, per-point width/height/elevation, grade and profile controls. Persist IDs, profiles, undo and save/reopen.
+    - Road is a standalone editable construction. It must not alter heightfield or material weights. Generate/attach its construction mesh only in export preparation (plus optional viewport preview); export as its own component.
+    - Bridge and overhang use the same path technology but generate independent elevated deck/structure meshes with thickness, underside, span, clearance, overhang/cantilever and optional supports. Do not terrain-paint them.
+    - Expose optional shared path-editor utilities in Texture Painting and Road Levelling without duplicating path records/editor implementations.
 
-11. **New Cave setup**
-    - New Cave dialog decides initial template, extent, voxel quality and material choices.
-    - Cave-owned Material Mixer active by default.
-    - Every cave gets a unique persistent seed and repeatable but distinct initial material distribution; geometry is not randomly changed by the material seed.
+11. **River path apply and procedural banks — ACTIVE**
+    - Construct road/bridge/other structures first; River application is an explicit later step.
+    - River preview must show its exact affected corridor and editable bank profile.
+    - Configure bed width/depth/flatness, per-point variation, left/right bank width, bank steepness, shoulder/berm, grade/downstream direction, terrain-follow/absolute elevation, edge softness, bank curve editor, optional deterministic erosion/noise and separate bed/bank material assignment.
+    - Apply affects only the river's channel/bank mask in terrain height/material data; no global or cross-system changes.
+    - Once applied, remove the temporary river spline from the active path list. One undo restores both the spline and the prior terrain; save/reopen preserves the applied result.
 
-12. **Cave Surface Material Mixer**
-    - Separate from colour Texturing Layers.
-    - Target floor, side walls, ceiling, overhang underside, entrance/rim, tunnel interior and exterior.
-    - Automatic normal/curvature/entrance classification plus direct viewport surface picking.
-    - Cave-owned material assignments and deterministic randomisation.
+12. **New Cave setup and shared target ownership**
+    - Keep cave name, extent/anchor, template, voxel quality, initial material setup, unique persistent seed, reroll and seed lock.
+    - Cave material targeting must use the single shared Material Mixer and shared Photoshop-style layer window; do not create an independent cave-only mixer or separate permanent cave layer window.
 
-13. **Cave colour Texturing Layers and Sand-to-Clay base**
-    - Colour paint stack supports visibility, opacity, reorder, merge and delete with undo.
-    - Fully transparent paint reveals Sand-to-Clay, not checkerboard.
-    - Procedural cloud/noise mix has exact endpoints: 0 = pure sand; 1 = pure clay.
-    - Simple randomisation and persistent seed; base included in merged colour export.
+13. **Unified Photoshop-style Surface/Cave layer manager — ACTIVE**
+    - Surface material/paint layers and Cave colour/paint layers share one layer window/component and the same select, add, rename, visibility, lock, duplicate, delete, reorder, merge, mask, opacity, blend and undo conventions.
+    - Retain explicit Surface/Cave target badges and domain-specific payloads/coordinates; shared UI must not mix incompatible pixel buffers.
+    - Keep Sand-to-Clay as a protected cave substrate/base entry.
+    - Migrate existing surface TextureMixerLayer and cave CaveColourLayer records without losing IDs, order, texture/material IDs, masks, visibility, opacity, seeds or paint bytes.
 
-14. **Procedural displacement-detail influence layer**
-    - Separate scalar influence layer directly beneath the colour stack.
-    - Hidden by default with its own eye toggle.
-    - Painting increments or reduces influence; independent undo and visibility.
-    - Do not merge it into ordinary colour-layer operations.
+14. **Single contextual Material Mixer and Cave surface targeting — ACTIVE**
+    - One dedicated Mixer window appears only while Material Mixer is the active tool. It is not a layer.
+    - Target dropdown contains Surface and Cave. Automatically choose Cave when the active layer belongs to Cave; otherwise default to Surface.
+    - Surface target applies to the selected Surface layer, falling back to the topmost Surface layer. Cave target applies to the active/selected Cave layer and must never silently redirect to Surface.
+    - Move the seven Cave Surface Assignment classes (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) into the Cave target section of this same Mixer as classification/mask targets with direct viewport pick override. Do not expose a separate Cave Surface Mixer panel/list.
+    - Validate locked, hidden, deleted and incompatible layer targets. Mixer operations are undoable and never implicitly flatten the stack.
 
-15. **Cave export influence and map derivation**
-    - Live viewport preview of strongest valid SDF height influence and displacement-detail influence.
-    - Contribution slider(s) and influence visualisation before bake.
-    - Bake normal from combined height.
-    - Export RGB/albedo from merged colour layers over Sand-to-Clay.
-    - Derive roughness, specular and metallic outputs from merged colour × painted influence with deterministic remapping.
-    - Preserve editable source data and label generated maps as derivatives, not mandatory source maps.
+15. **Displacement Influence Fill — ACTIVE**
+    - The fill for height detail is a scalar Displacement Influence layer/operation, not an RGB or colour paint layer.
+    - Keep it in the shared layer manager as a clearly typed special layer; hidden by default, independent preview/eye, undo and persistence.
+    - Painting/filling changes scalar influence only; no albedo, RGB, surface material weight or cave assignment writes.
+    - Keep it independent of ordinary colour-layer merge/delete.
 
-16. **Cave Tunnel path type**
-    - Editable 3D spline centreline, variable circular/elliptical/arched cross-section, chambers and entrance profile.
-    - Live ghost tunnel envelope and terrain-intersection preview.
-    - Generate a swept SDF void by subtracting it from solid volume.
-    - Retain editable spline source; support branches, chunk streaming and ghost-voxel seam tests.
-    - Keep Generate SDF Tunnel distinct from Bake to Terrain and Generate Path Mesh.
+16. **Cave export height, roughness and formation details — ACTIVE**
+    - Export height combines the highest valid SDF surface-height sample per output column with the scalar Displacement Influence and explicit contribution controls. Derive normals from the combined height; retain editable sources.
+    - Add Smoothness ↔ Geological Roughness control. Above an explicit configurable roughness threshold, reveal optional cave dike/intrusion or stalactite procedural controls (density, clustering, size, taper, orientation, location mask, clearance and deterministic seed). Feature generation remains opt-in and undoable.
 
-17. **Scalable SDF and volumetric foundations**
+17. **Shared-path Cave Tunnel and open-ended boundary export — ACTIVE**
+    - Cave/Tunnel uses the same SplinePath editor and point/profile controls as other paths; the result is an SDF void subtraction, not a tube-mesh substitute. Retain the source spline for rebuild.
+    - A tunnel crossing the landscape edge stays open-ended; do not cap at landscape/SDF/chunk boundary.
+    - Where an enabled perimeter/depth-base mesh intersects the tunnel, subtract the matching portal aperture through the depth-base side wall/closure. If depth base is disabled, leave the exit open and add no replacement cap.
+    - Extend/stream SDF coverage and use ghost samples so outside-boundary paths are not clipped by the current fixed prototype grid.
+
+18. **Scalable SDF and volumetric foundations**
     - Move beyond the current fixed prototype volume to chunked/streamed SDF storage.
-    - Deterministic CPU reference, Surface Nets first, consistent chunk borders, local rebuilds and tests.
+    - Deterministic CPU reference, Surface Nets meshing first, consistent chunk borders, local rebuilds, open-boundary semantics and tests.
 
 ### D. Environment, assets and materials
 
@@ -135,9 +138,13 @@
     - Remain blocked only on receipt of the actual owner GLB/model files.
     - Do not invent replacements. When supplied, catalogue, preview, integrate into scatter/manual placement and package for native.
 
-21. **Vegetation distribution and layers — ACTIVE**
-    - IMPLEMENT in the active queue: procedural grass/flower cards, GLB alternatives (position/scale/rotation jitter only), whole-field and manual spray modes, configurable 10-second default post-stroke idle grouping, per-layer Particle System controls, visibility/density/preview and export grouping by source type.
-    - Only the separate grass-card template-authoring/editor technology remains ON HOLD pending owner input.
+21. **Procedural vegetation cards, distribution and particle layers — ACTIVE**
+    - Implement the two-input transparent PNG grass-blade/tuft and flower-blossom/petal card authoring workflow, live alpha preview, grid/weight/rotation and related controls, and compile a reusable 1-unit grouped vegetation item.
+    - WebGL2-first instanced rendering; D3D11-compatible data contract; no physics engine or node shader graph. D3D9 compatibility-minded constraints only, not a runtime backend requirement.
+    - Implement whole-field count/density, positive/negative clumping, scale/rotation/position jitter, exclusion brush and deterministic seed.
+    - Implement manual spray/individual placement, independent layers, configurable 10-second default post-stroke grouping, density adjustment, hide/preview and per-layer collapsible Particle System windows.
+    - GLB vegetation remains an alternative source with position/scale/rotation jitter only. Export groups by GLB source type or procedural vegetation type.
+    - This includes the card authoring/generator; no card-editor subtask is deferred.
 
 ### E. Native Windows and release-quality parity
 
@@ -159,14 +166,7 @@
 
 ## Deferred / on hold — do not schedule
 
-### Procedural grass-card main editor and templating technology
-
-The historical request for procedural grass cards is confirmed, but the owner has identified missing information for the **main editor workflow** and the **card-templating technology**. The editor/generator is on hold until the owner provides those decisions.
-
-- Do not implement or prototype the editor.
-- Do not invent the template format, template authoring workflow, generation technology or editor UX.
-- Earlier blade, atlas, palette, alpha and output notes are provisional discussion context only, not an accepted implementation contract.
-- Vegetation runtime distribution is active under Item 21; only the separate procedural card-template editor remains on hold.
+There is currently no vegetation or grass-card authoring deferral. The complete owner-supplied procedural grass/flower card system is active under Item 21. Older text that labels the card editor/template generator as deferred is superseded by the 2026-12-08 owner confirmation and the current docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md contract.
 
 ## Status vocabulary
 
@@ -188,13 +188,13 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
 
 - **Tool shelf:** Keep it horizontal and horizontally scrollable when space is insufficient. Minimum button size defaults to 60×60 CSS px and is editable in Settings; this supersedes the earlier 44px minimum. Add a separate Interface Scale setting. (**Implemented in TS/CSS/UI; responsive visual screenshot QA still open.**)
 - **Material tools:** Place Material Mixer and Material Fill together visually while retaining separate operations. (**Implemented in `LeftToolShelf` & `RightInspector`.**)
-- **Vegetation:** Active current scope (docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md). Procedural card distribution, flowering cards, alternative GLB vegetation, whole-field distribution and manual spray systems proceed; only separate template/editor authoring remains ON HOLD.
+- **Vegetation:** The complete procedural blade/tuft + blossom/petal PNG card authoring system, distribution modes, Particle System layers and GLB alternatives are ACTIVE; no part of the supplied card brief remains on hold.
 - **Ocean & Export:** Animation toggles (`Wave Animation` and `Texture Animation`) live in Water Level controls (removed from general Settings). Ocean modifier belongs in modifier stack and controls subdivision/wave distortion. Plane mode stays strictly flat `1×1`; Ocean mode supports independent wave & texture animation. Added opacity, outward manual Ocean Distance (`64m` landscape minimum floor + `0..448m` outward up to `512m`), bounded edge-clipping & outer open-ocean shader fix, separated `TerrainHeightSurface` / `WaterSurface` / four-sided `PerimeterClayFill` (`PureClayPerimeterDepth`) export & live preview. (**Implemented and verified in TS, Three.js build, `verify-engine.mjs`, C++20 `WaterAndExport.*` + `test_core.cpp`, and HLSL `WaterVS`/`WaterPS`.**)
 
 
 ## Owner clarification — 2026-12-07 scope and export corrections
 
-- Vegetation distribution is **active current work**. Keep the procedural/GLB, whole-field/manual spray, 10-second configurable idle grouping, per-layer Particle System, hide/preview/density, memory-aware instancing and source-type export requirements in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. Do not defer the vegetation runtime pipeline; only the separate card-template authoring/editor technology remains ON HOLD.
+- Vegetation is **fully active current work**, including procedural PNG blade/tuft and blossom/petal card authoring, unit-group compilation, whole-field/manual spray, 10-second idle grouping, per-layer Particle System, hide/preview/density, memory-aware instancing and source-type export. No card authoring/editor deferral remains.
 - The ocean Water Level window has separate **Wave Animation** and **Texture Animation** toggles. Plane mode stays geometrically flat; only Texture Animation can run there. Ocean mode supports independently toggled wave and texture animation.
 - Export perimeter closure is four-sided land-fill geometry with editable downward depth and outward extension, using the pure-clay base texture (`PureClayPerimeterDepth`) as a dedicated material for the extruded depth only, outside the landscape surface-material environment. Water plane, terrain height and clay perimeter fill remain separate export components.
 - **Viewport Controls Bar, Touch/PC FPV, Settings Toggles & Outward Ocean Distance (`DBG-0031`):** Viewport toolbar buttons (`Tool/Orbit`, `Cam/FPV`, `Lit PBR/...`, `3D/Iso/Top/Front + Grid`) sit in a horizontal scrollable slider excluding pinned N-panel toggles; Touch-only FPV uses full left-half move (retaining bottom-left circular indicator knob) and full right-half look with dual-gradient configurable edge shadows/glow; PC FPV uses canvas mouse-drag look + Mouse Wheel (`Shift+Wheel` strafe); Settings adds touch shadow/glow opacity & color, Orbit Polar Axis Lock toggle, and Diagnostic Preloader toggle; Ocean Distance uses the `64m` landscape as inner minimum and extends outward up to `512m`.
@@ -216,11 +216,32 @@ Use **Active**, **In progress**, **Blocked on external input**, **Deferred**, **
     - Improve shader detail with layered directional ripples, micro-normal perturbation, Fresnel response, subtle crest foam and shallow-water fade toward the sand/base tint. Do not reintroduce a bright white shoreline.
     - Expose Texture Flow Speed and Texture Detail Scale while keeping Ocean wave speed and amplitude independent.
     - Validate GLSL compilation, edge transitions, alpha, reflections and performance; native HLSL parity remains a follow-up.
-24. **Layer/material architecture clarification — ACTIVE / partial UI changes added; full audit and validation pending.**
-    - Persistent TextureMixerLayer records are the real Surface Material Layers; rename the accordion accordingly and retain each layer's persistence, visibility, ordering, masks and texture data.
-    - Material Mixer is a tool, not a layer. It appears only when the Mixer tool is active, targets the selected Surface Material Layer, and never creates a mixer layer or paints viewport weights.
-    - Material Fill remains a separate gallery-texture bucket tool and its controls are visible only while Material Fill is selected.
-    - Continue the full category audit: Terrain/Height data; Surface Material Layers; Cave Surface Assignments; Cave Colour Layers; Cave Displacement Detail; Scatter/Particle layers (including active vegetation); Paths/Road/River/Tunnel; Water/Ocean surface and modifier; export-only perimeter closure. Each category must have a clear accordion and correct ownership/persistence/undo/export semantics.
-    - Confirm whether Mixer apply should stay as live per-layer blend parameters or become an explicit destructive bake-to-layer operation. Do not silently flatten or overwrite source layers.
+24. **Shared Photoshop-style Surface/Cave layer workspace and contextual Mixer — ACTIVE / partial legacy implementation must be refactored.**
+    - Surface and Cave paint/material layers share one layer window and common Photoshop-style controls; preserve domain-specific payloads and target IDs.
+    - Displacement Influence is the only scalar fill layer/operation, hidden by default, and combines with the highest valid SDF height on export.
+    - One dedicated Mixer window is shown only when the Mixer tool is active. Target dropdown Surface/Cave auto-selects Cave for an active Cave layer; otherwise Surface. Surface fallback is topmost Surface layer; Cave applies to the active Cave layer.
+    - Cave surface classes and direct picking are part of the Cave mode inside this Mixer, not a separate Cave Surface Mixer/layer panel.
+    - Migrate surface TextureMixerLayer and cave CaveColourLayer data without loss; no implicit flattening.
 
 **Validation rule:** The 2026-12-08 source changes are not to be called verified until GitHub Actions build/lint/engine checks pass and viewport QA is recorded. Native Windows sky-system parity is not implemented by the browser source patch and must remain explicitly pending.
+
+
+## Owner architecture correction — 2026-12-08 (authoritative; supersedes conflicting legacy tasks)
+
+The following subsystem contracts are current and must be read before implementation:
+- docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md — one shared Photoshop-style Surface/Cave layer manager, one contextual Surface/Cave Material Mixer and scalar Displacement Influence Fill.
+- docs/PATH_SYSTEM_AND_EXPORT.md — shared spline technology with distinct Road, Bridge, River and Cave/Tunnel lifecycle and export behaviour.
+- docs/CAVE_AND_TUNNEL_WORKFLOW.md — highest-SDF + scalar influence export and boundary-crossing open tunnels.
+- docs/OCEAN_MODIFIER_AND_EXPORT.md — editor may preview waves, but export always uses a flat transparent water-level plane.
+- docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md — full procedural PNG card authoring plus runtime distribution is active; no card authoring deferral.
+
+### Source-audit findings that must shape implementation
+
+- RightInspector currently has Surface Material Layers and surface-only Mixer controls separate from Cave Surface Material Mixer, Cave Colour Layers and Displacement Detail sections. This is the arrangement to replace, not a correct final design.
+- TextureMixerLayer and CaveColourLayer are separate types today. Preserve legacy project data through a versioned migration to shared layer-management semantics and retain type-specific payloads.
+- TerrainDocument.bakePathsToTerrain currently changes heightfield and material weights for roads, rivers, footpaths and shorelines together; this is incorrect. Road must remain standalone/export-attached; River must have its own explicit local Apply operation and consume its guide spline on commit.
+- generateStandalonePathMesh currently creates a simple ribbon; extend it into proper road and bridge/overhang construction meshes.
+- generateCaveTunnelSdf already uses the shared SplinePath source, but the fixed 49×29×49 SDF prototype and chunk-edge behaviour do not yet guarantee open-ended tunnels or depth-base apertures.
+- CaveSystem.deriveCaveExportMaps already selects the highest valid SDF surface and combines scalar displacement detail. Reuse this CPU reference and align its storage with the shared layer model.
+- The current export path can create mode-dependent water geometry. GLB/glTF export must explicitly build a flat water-level plane and a supported transparent/alpha-blended material regardless of Ocean preview mode.
+- The historical AI command already specified optional four-sided perimeter/depth-base extrusion with editable downward depth/outward extension and PureClayPerimeterDepth. It did not specify open-tunnel apertures through that geometry; implement that missing integration.
