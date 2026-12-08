@@ -1,6 +1,6 @@
 # Landscaper 3D — implementation status
 
-**Updated:** 2026-12-06  
+**Updated:** 2026-12-08  
 **Repository:** `dvs-studio/earth`  
 **Status:** Browser application prototype plus native C++20/D3D11 source and CPU core present; owner acceptance gaps and verification limits are recorded below and in `docs/CLIENT_PARITY_MATRIX.md`.
 
@@ -141,7 +141,7 @@ These are repository/documentation/source integration changes only. No Nano Bana
 ### Verification Limits (Honest Gaps)
 - Headless Chromium/Playwright is unavailable in this Linux container (`no-playwright`), so responsive screenshot/DOM-bound inspection for `DBG-0002` across `320..ultrawide` widths and live WebGL pixel checks have not yet been executed in a headless browser.
 - Windows MSVC x64 CMake build (`windows-2022`), live Direct3D 11 window execution, and pinned Dear ImGui docking integration remain queued for Windows CI / local Windows testing.
-- `DBG-0001` (Nano Banana 2.1 generated asset replacement), `DBG-0008` (Owner GLB model pack), and `DBG-0009` (Deferred grass-card editor & templating) remain external/blocked or explicitly deferred.
+- `DBG-0001` (Nano Banana 2.1 generated asset replacement), `DBG-0008` (Owner GLB model pack), and `DBG-0009` (procedural grass-card editor/templating) is **ACTIVE and pending implementation**; all previous deferral wording is superseded by the 2026-12-08 owner confirmation.
 
 ## 2026-12-07 — Browser UX, FPV, Texture Mixer/Selection, Water Shader, Cave/Tunnel System & Native C++20 Core Parity
 
@@ -202,7 +202,7 @@ The repository has substantial new browser and native C++20 source, and the pari
 
 ## 2026-12-07 — additional owner UI and workflow requirements
 
-- Historical grass-card request is confirmed. The detailed blade/atlas notes are provisional only. Owner clarification: the main editor workflow and card-templating technology are missing; keep the editor/generator **DEFERRED / ON HOLD** until the owner supplies those decisions. No implementation is claimed.
+- Historical grass-card request is confirmed. The detailed blade/atlas notes are provisional only. Historical interpretation superseded 2026-12-08: the owner has supplied the card workflow contract and the complete editor/generator is ACTIVE; no implementation is claimed in this status entry.
 - Tool shelf: requested visual size 65% of current buttons/icons/fonts; keep 44px touch hit area.
 - Tool interaction: single tap selects; double tap opens the right tool-specific N-panel; long-press help remains available.
 - Left N-panel: upper 3D asset/brush preset selector; lower sample/example project preset browser.
@@ -221,18 +221,18 @@ The repository has substantial new browser and native C++20 source, and the pari
 **Status note:** The following entries are specification/documentation updates only. The features remain pending implementation and verification unless a later source/test entry explicitly changes their status.
 
 - **Texture optimisation setting:** Not implemented/verified. Required explicit checkbox, off by default; when enabled choose a predefined maximum runtime texture width (2048/1024/512/256). Must create cached runtime derivatives only. No source, paint-layer, UV or export downscaling.
-- **New Cave dialog:** Not verified. Initial cave template/extent/quality/material settings must be decided before creation. The cave-owned Material Mixer is active by default.
+- **New Cave dialog:** Not verified. Initial cave template/extent/quality/material settings must be decided before creation. The shared contextual Material Mixer is active by default for a new Cave context and automatically targets Cave when a Cave layer is active.
 - **Per-cave randomisation:** Not verified. Every new cave gets a unique persistent seed and reproducibly randomised initial material distribution; geometry does not randomly change unless a future explicit geometry option is added.
-- **Cave Surface Material Mixer:** Existing generic terrain texture mixer is not sufficient evidence. Required cave-owned target selection for floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior, with direct viewport pick support.
+- **Historical split-mixer design superseded 2026-12-08:** cave surface classes (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) now belong inside the Cave target of the one contextual Material Mixer, with direct viewport pick support.
 - **Texturing Layers:** Separate colour-paint layer stack. Merge/delete with undo. Fully transparent paint must reveal the procedural Sand-to-Clay substrate rather than a checkerboard.
 - **Sand-to-Clay base:** Not implemented/verified. Deterministic cloud/noise blend with absolute endpoints 0=pure sand and 1=pure clay; simple randomisation; included in merged export.
-- **Displacement-detail layer:** Not implemented/verified. Separate scalar influence layer immediately below colour layers, eye off by default; additive/reductive painting; not a normal colour layer.
+- **Displacement Influence:** Not implemented/verified. Special scalar-only fill/layer in the shared layer manager, hidden by default; additive/reductive painting; not RGB or ordinary colour fill.
 - **Cave export maps:** Not implemented/verified. Live SDF-height/detail influence preview and contribution slider, combined-height normal bake, RGB/albedo composite, and derived roughness/specular/metallic from merged colour multiplied by painted influence. No requirement for imported normal/etc source maps.
 - **Cave Tunnel path:** Not implemented/verified. Existing path tool is road/river only. Required editable 3D centreline, variable swept cross-section, ghost preview and SDF void subtraction; preserve source spline and separate from heightfield bake or mesh-only generation.
 - **Animated Ocean:** Not implemented/verified. Settings toggle, continuously animated seeded material/texture, flat plane preferred, optional richer device-capable motion, decorative only and no terrain interaction.
 - **Startup preloader:** Not implemented/verified. Must gate entry on essential renderer, preferences, manifest/assets, project/recovery and scene readiness; optional gallery assets may stream later.
 - **Rounded controls/N-panels:** Not verified. Apply shared rounded visual tokens to all buttons and N-panels; configurable subtle background opacity without reducing foreground readability.
-- **Grass-card main editor and templating technology:** DEFERRED / ON HOLD pending owner input. Earlier blade/atlas controls are provisional discussion notes, not an accepted editor or template-generation specification. Do not implement or prototype this task yet.
+- **Grass-card main editor and templating technology:** ACTIVE following owner confirmation 2026-12-08. Implement the two transparent PNG inputs, alpha preview, reusable 1-unit card-group output and full authored generator specified in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
 
 
@@ -240,7 +240,7 @@ The repository has substantial new browser and native C++20 source, and the pari
 
 ## 2026-12-07 — current queue clarification
 
-The procedural grass-card main editor and its templating technology are the sole newly deferred item in this update. They are awaiting owner decisions about the editor workflow and template-authoring/generation technology. Existing provisional blade, atlas and output notes must not be treated as an implementation contract.
+Historical 2026-12-07 queue interpretation superseded by owner confirmation on 2026-12-08: grass-card authoring/template generation is now active and fully specified in docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
 All other outstanding roadmap and execution-command items remain active and pending their own implementation/verification evidence. This includes the UI interaction tasks, texture fill and pixel selection, camera/touch controls, responsiveness, path work, Settings, cave creation/material/texturing/export, Cave Tunnel generation, Animated Ocean, startup preloader, rounded controls/N-panel opacity, asset work, browser/native parity and CI/device acceptance. This status entry changes priority only; it does not mark those tasks complete.
 
@@ -257,14 +257,14 @@ All other outstanding roadmap and execution-command items remain active and pend
 - Tool shelf remains horizontal and scrollable. Minimum button size defaults to 60px and is configurable; Interface Scale is added to Settings. Material Mixer and Material Fill are grouped visually but remain separate operations.
 - Ocean animation toggle moves to Water Level controls. Ocean modifier in modifier stack controls subdivision and wave deformation; Plane mode remains flat without wave subdivision. Add opacity, manually entered radius capped by Landscaper distance, edge-clipping repair, water-plane/height export and optional perimeter extrusion with editable depth/distance.
 
-No source implementation or visual verification is claimed. The grass-card editor/template technology remains DEFERRED / ON HOLD.
+No source implementation or visual verification is claimed. The full grass-card editor/template technology is ACTIVE; the earlier hold is superseded.
 
 
 ## 2026-12-07 — vegetation future scope and water export correction
 
 **Status: Requirements clarified; source implementation not changed or verified in this documentation update.**
 
-- **Historical scope note superseded on 2026-12-08:** Vegetation distribution/runtime layers are active current work. Retain the GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. Only grass-card template/editor authoring remains ON HOLD.
+- **Historical scope note superseded on 2026-12-08:** Vegetation distribution/runtime layers are active current work. Retain the GLB/procedural, whole-field/manual spray, 10-second grouping, Particle System and source-type export requirements. Grass-card template/editor authoring is also ACTIVE.
 - Water Level has separate Wave Animation and Texture Animation controls. Plane mode is flat and supports texture animation only. Ocean mode supports independent wave and texture animation.
 - Export closure is a four-sided perimeter land-fill/depth component. It uses pure-clay base texture as a dedicated material for extruded depth only, outside the landscape surface-material environment. Downward depth is editable; outward extension is separately controllable. Water plane, terrain height and clay fill remain distinct export components.
 - The earlier “head” wording was a typo for terrain “height”; the clay perimeter fill is an additional separate output.
@@ -286,7 +286,7 @@ No source implementation or visual verification is claimed. The grass-card edito
   - `npm run assets:scan` (32 assets indexed, schema v2)
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
   - `compile_applet` (`vite build` succeeded) & `lint_applet` (`tsc --noEmit` succeeded)
-  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
+  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), active grass-card editor/generator (`DBG-0009`, implementation pending), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
 
 ---
 
@@ -316,6 +316,44 @@ No source implementation or visual verification is claimed. The grass-card edito
 - Added environment data types/defaults and the Settings master skySystemEnabled toggle; wired sky lifecycle into TerrainViewportController.
 - Improved the browser water fragment shader with layered directional ripples, micro-normal detail, Fresnel response, subtle wave-crest foam and shallow-water fade; added Texture Flow Speed and Detail Scale controls while preserving independent Wave Animation and Texture Animation.
 - Added a Mixer tool selection and descriptor. Material Mixer controls now target a selected persistent Surface Material Layer, its viewport input is not routed through paint-weight strokes, and Material Fill controls are gated to the Material Fill tool. The surface-material stack has been renamed and made collapsible.
-- Corrected the owner-approved vegetation distribution/layer scope back to **ACTIVE** in task and feature documentation. The separate grass-card template/editor authoring system alone remains ON HOLD.
+- Corrected the owner-approved vegetation distribution/layer scope back to **ACTIVE** in task and feature documentation. The complete grass-card template/editor authoring system is ACTIVE.
 
 **Not yet verified:** TypeScript/Vite build, engine verification, runtime import/face orientation, sky/cloud visual quality, low-power performance, water edge regressions, material tool interaction tests and browser responsive UI. Native Windows sky parity and water-shader parity remain pending. Do not mark the sky/water/layer work fully implemented until these gates pass.
+
+
+---
+
+## 2026-12-08 — Current architecture audit and active implementation gaps
+
+**Audit basis:** The browser source files were inspected at source commit `c2cf381e20bb5086b7b64344c970328f9c0a4386`; subsequent commits in this documentation reconciliation update Markdown only. No application source implementation is claimed by this section.
+
+### Correct architecture now required
+
+1. **One Photoshop-style Surface/Cave layer manager — ACTIVE, not implemented.**
+   - Current source has separate `TextureMixerLayer[]` and `CaveColourLayer[]`; RightInspector renders separate Surface and Cave stacks.
+   - Implement one shared layer-manager component and Photoshop-style operations; retain domain-specific payloads/coordinates and target badges.
+   - Migrate old projects without losing IDs, order, visibility, lock, opacity, material references, masks, seeds or paint bytes.
+2. **One contextual Material Mixer — ACTIVE, partial legacy UI only.**
+   - Current source has surface-only Mixer controls and separate Cave Surface Material Mixer controls; no Surface/Cave dropdown or automatic active-Cave target.
+   - Show one dedicated Mixer window only while the Mixer tool is active. Auto-select Cave when a Cave layer is active; otherwise Surface. Surface targets selected/topmost Surface layer; Cave targets the active/selected Cave layer.
+   - Cave surface classes and direct picking are controls within this same Mixer window, not a separate mixer or layer group.
+3. **Displacement Influence — ACTIVE, partial legacy cave scalar foundation only.**
+   - Reuse the existing cave scalar displacement stamp and highest-valid-SDF-height export calculation.
+   - Add a special scalar-only layer/fill to the shared layer manager, hidden by default; it must not write RGB/albedo/material weights. Export combines it with the highest valid SDF surface level.
+4. **Shared spline/path technology — ACTIVE, partial prototype.**
+   - Current source has shared path kinds and 3D control points, but the path bake currently changes terrain height/material weights for road, river, footpath and shoreline together.
+   - Road must not terrain-bake; keep the spline editable and create/attach its construction mesh only during export preparation.
+   - Bridge/overhang must create independent structure meshes; current standalone path mesh is only a simple ribbon.
+   - River must have its own preview/apply command and profile curve, modify only its corridor, then remove its temporary guide spline; one undo restores both path and terrain.
+   - Cave/Tunnel uses the same path editor but performs an SDF void subtraction.
+5. **Open-ended tunnels and depth-base — ACTIVE, missing boundary integration.**
+   - The previous perimeter/depth-base specification already defines editable four-sided extrusion and pure-clay material.
+   - No verified source logic was found for a tunnel aperture through intersected depth-base geometry or for open exits outside the fixed SDF bounds. Implement and test both, with no exit cap when depth base is disabled.
+6. **Water plane export — ACTIVE, export correction required.**
+   - Preview may use Ocean wave geometry; export must always build a flat water-level plane with export-compatible transparent/alpha-blended material, regardless of preview mode/time.
+7. **Procedural grass/flower cards and distribution — ACTIVE, implementation pending.**
+   - Existing code has basic rule-based scatter/grass weight fields and grass brush assets only. No PNG blade/blossom authoring dialog, 1-unit card-group generator, whole-field particle layers, 10-second manual spray grouping or source-type vegetation export pipeline was found.
+
+### Current verification status
+
+These are documentation/instruction updates only. No source code was changed by the 2026-12-08 architecture reconciliation, and no new tests/builds were run for these tasks. The shared layer refactor, path type behaviours, open-ended tunnel/depth-base integration, flat transparent water export and full procedural vegetation system remain **Active / implementation pending**. Browser visual QA and native parity are also pending where specified in the relevant subsystem documents.
