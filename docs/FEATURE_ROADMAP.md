@@ -234,21 +234,24 @@ The following are active pending implementation tasks and supersede conflicting 
 
 ### A. Shared Photoshop-style Surface/Cave layer manager
 - [ ] Replace separate Surface Material Layers and Cave Colour Layers windows with one shared Photoshop-style layer-management component.
-- [ ] Preserve target-domain badges and payload/coordinate ownership; version-migrate legacy Surface TextureMixerLayer and Cave CaveColourLayer records.
-- [ ] Implement common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend and undo operations, while preventing cross-domain destructive merges.
-- [ ] Include a protected Sand-to-Clay Cave substrate and a special scalar Displacement Influence layer, hidden by default and independent from RGB paint operations.
+- [ ] Preserve domain badges, domain-owner IDs and payload/coordinate ownership; version-migrate Surface TextureMixerLayer and Cave CaveColourLayer records losslessly.
+- [ ] Add select/add/rename/visibility/lock/duplicate/delete/reorder/mask/Opacity/Layer Fill/Layer Blend Mode/undo and compatible merge/flatten.
+- [ ] Surface layers may blend/flatten only with Surface layers. Cave layers only with compatible layers in the same Cave owner. Reject all cross-domain and cross-owner merges before mutation.
+- [ ] Keep the protected Sand-to-Clay Cave substrate beneath transparent paint.
 
-### B. One contextual Material Mixer
-- [ ] Show the dedicated Mixer window only when the Mixer tool is active; never serialize it as a layer.
-- [ ] Add Surface/Cave Target dropdown. Auto-select Cave when a Cave layer is active, otherwise Surface.
-- [ ] Surface always acts on the topmost Surface layer; Cave acts only on the active Cave layer.
-- [ ] Put cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override inside the Cave mode of this same Mixer.
-- [ ] Keep Displacement Influence Fill strictly scalar-only; audit the legacy Material Fill/TextureFillBucket code and remove or repurpose its UI/API so it does not contradict the product Fill action.
+### B. Separate Manual Paint and contextual Material Mixer
+- [ ] Manual Paint remains a brush/stroke workflow and writes only the selected layer's manual-paint payload.
+- [ ] Material Mixer is a contextual procedural operation, not a layer or paint brush; it auto-tiles one or more gallery PBR/material sources over the exact selected active layer.
+- [ ] Mixer Surface masks include slope, world altitude/elevation, applicable painted weight channel and deterministic noise. Cave masks use SDF normal/orientation/slope, Cave surface classes, curvature/overhang, entrance/distance and viewport-pick override.
+- [ ] Add seam-aware world-space/triplanar mapping, deterministic seed/anti-repeat, source weights/blend, mask thresholds and feathering.
+- [ ] Add live preview, Apply Mix to Active Layer and Cancel. Apply is one undoable operation on that exact layer; Cancel restores pre-preview state.
+- [ ] Mixer movement must not dispatch paint strokes. Gallery recipe sources belong inside the active layer, not a separate visible layer stack. No topmost-Surface fallback.
 
-### C. Displacement Influence and SDF export
-- [ ] Make Displacement Influence a scalar-only special layer/fill; it must not write albedo, RGB or terrain material weights.
-- [ ] Reuse highest-valid-SDF-surface selection and combine it with scalar influence using explicit contribution controls.
-- [ ] Keep export non-destructive; derive normals from combined height and validate deterministic output.
+### C. Layer Fill and one final displacement result
+- [ ] Add a Photoshop-style per-layer Layer Fill slider for applicable grayscale displacement sources: 0% = no contribution; 100% = full contribution.
+- [ ] Combine grayscale displacement sources from all eligible layers into one deterministic final displacement result. Keep visual Opacity independent.
+- [ ] Keep Layer Fill as a property, not a brush, bucket or separate scalar fill tool. Preserve legacy Cave displacement-detail data through a typed migration.
+- [ ] Reuse highest-valid-SDF-surface selection as a Cave export input; derive normals from the one combined final displacement result.
 
 ### D. Shared path editor with type-specific execution
 - [ ] Use one editable 3D spline editor for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel; type-coded lines also carry labels/icons.
@@ -291,13 +294,13 @@ The following are active pending implementation tasks and supersede conflicting 
 See docs/ACTIVE_TASKS.md for the execution queue and the subsystem specifications for file-level sequencing.
 
 
-### Fill control correction — 2026-12-08 (supersedes earlier texture-bucket wording)
+### Layer Fill correction — 2026-12-08 (current)
 
-- [ ] The material-tools Fill control is **Displacement Influence Fill only**.
-- [ ] Fill writes scalar influence associated with the selected Surface/Cave target and never writes RGB, albedo, texture pixels, material weights or cave assignment data.
-- [ ] It uses the Material Mixer target context: Surface always targets the topmost Surface layer; Cave targets the active Cave layer.
-- [ ] On Cave export, combine this influence with the highest valid SDF surface-height sample and derive normals from the combined height.
-- [ ] Audit existing `TextureFillBucket` / `applyTextureFillBucket` code; remove or repurpose its current Material Fill tool UI. Do not silently route old texture-fill writes into scalar influence.
+- [ ] Layer Fill is a per-layer grayscale-displacement contribution slider, not a standalone Fill tool.
+- [ ] Zero percent removes that layer's displacement contribution; 100 percent uses the layer's full configured contribution.
+- [ ] Aggregate all eligible grayscale displacement sources into one final output; derive final normals from the combined result.
+- [ ] Material Mixer is a different operation: gallery material auto-tiling and source mixing on the exact selected active layer.
+- [ ] Do not repurpose legacy bucket writes as Layer Fill. Audit project compatibility before removing any unrelated bucket workflow.
 
 
 ## 2026-12-08 — authoritative Material Mixer, shared layer and volcanic feature programme
