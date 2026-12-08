@@ -94,7 +94,7 @@ Grass distribution has two distinct modes: whole-field procedural distribution w
 ## D-018 — Workspace sizing and horizontal tool shelf
 
 **Status:** Accepted owner direction (2026-12-07); implementation pending.  
-Keep the tool shelf horizontal with horizontal scrolling when width is insufficient. Minimum button size defaults to 60×60 CSS px and is user-editable in Settings. Add a separate Interface Scale setting. This supersedes prior 44px minimum guidance. Group Material Mixer and Material Fill together visually while retaining distinct operations.
+Keep the tool shelf horizontal with horizontal scrolling when width is insufficient. Minimum button size defaults to 60×60 CSS px and is user-editable in Settings. Add a separate Interface Scale setting. This supersedes prior 44px minimum guidance. Group Material Mixer and Displacement Influence Fill together visually; Fill changes scalar displacement influence only.
 
 ## D-019 — Ocean modifier, Water Level animation and export
 
@@ -132,9 +132,14 @@ Provide mutually exclusive primary background modes: six-face cube map, Blender-
 ## D-025 — Material Mixer is a tool operation, not a layer
 
 **Status:** Accepted owner clarification (2026-12-08); browser UI separation partially implemented, validation pending.  
-Persistent TextureMixerLayer records are actual **Surface Material Layers** used by the surface material pipeline. The **Material Mixer** is a contextual tool shown only while selected; it operates on the currently selected surface-material layer and must never create a new persistent mixer layer or route viewport strokes through the weight-paint path. **Material Fill** remains a separate gallery-texture bucket tool. The full category audit must distinguish terrain/height data, surface material layers, cave surface assignments, cave colour/displacement layers, scatter/particles, paths, water/modifiers and export-only geometry.
+Persistent TextureMixerLayer records are actual **Surface Material Layers** used by the surface material pipeline. The **Material Mixer** is a contextual tool shown only while selected; it operates on the currently selected surface-material layer and must never create a new persistent mixer layer or route viewport strokes through the weight-paint path. **Displacement Influence Fill** is the only Fill action in this workflow and writes scalar influence only. The old gallery-texture Material Fill/TextureFillBucket UI is legacy and must be removed or repurposed; it is not the approved Fill operation. Cave Surface Assignment belongs inside the Cave mode of the same Mixer. Surface and Cave paint layers share one Photoshop-style layer window.
 
 ## D-026 — Vegetation runtime scope reactivated
 
 **Status:** Accepted owner clarification (2026-12-08).  
-Vegetation distribution and layers are active current development scope, including procedural grass/flower cards, GLB alternatives, whole-field distribution, manual spray grouping, per-layer Particle System controls and source-type export. Only the separate procedural card-template/editor authoring technology remains ON HOLD pending owner input.
+Vegetation distribution and layers are active current development scope, including procedural grass/flower cards, GLB alternatives, whole-field distribution, manual spray grouping, per-layer Particle System controls and source-type export. The complete procedural card-template/editor authoring technology is active; no part of the vegetation system remains on hold.
+
+
+## D-031 — Fill means scalar Displacement Influence only
+
+**Status:** Accepted owner clarification (2026-12-08). The Fill operation grouped with Material Mixer is Displacement Influence Fill only. It writes the scalar influence layer/payload, not RGB/albedo/texture pixels or terrain material weights. The Mixer target dropdown selects Surface or Cave and resolves the applicable active/topmost layer context. Cave export combines the influence with the highest valid SDF surface-height sample. The existing Material Fill / TextureFillBucket code and UI are legacy and must be audited, removed or repurposed; do not present them as the requested Fill tool.
