@@ -88,7 +88,7 @@ Test add/delete/duplicate/reorder/rename, lock/solo, gallery assign-versus-add, 
 
 ---
 
-## 5. Owner clarification — cave surface mixer vs colour texturing vs displacement detail
+## 5. Historical cave-specific notes — superseded by D-032 where conflicting
 
 These are separate layers of responsibility and must have separate document types, UI labels and undo/persistence semantics.
 
@@ -121,3 +121,20 @@ For each texel, resolve the strongest valid SDF-derived height influence determi
 - A baked normal changes predictably with the combined height; RGB output includes base below transparent paint.
 - Roughness/specular/metallic outputs are deterministic for the same merged colour, influence and remap settings.
 - Save/reopen preserves all cave-owned data and seeds. Export does not destructively flatten the source project.
+
+
+## 6. Current owner correction — Mixer fills the selected active layer; Layer Fill is displacement
+
+Read docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md as the controlling interaction and data contract. This section supersedes earlier descriptions of a separate Cave-only Mixer or a scalar-only Displacement Influence Fill operation.
+
+- Manual Paint remains the deliberate brush/stroke workflow.
+- Material Mixer selects one or more gallery PBR/material textures, auto-tiles them with seam-aware world-space/triplanar sampling, and mixes them across the currently selected active layer.
+- Surface masks include slope, world elevation/altitude, applicable painted weight channel and deterministic noise. Cave masks use SDF normal/orientation/slope, Cave surface classes, curvature/overhang and entrance/distance masks with direct viewport-pick override.
+- The user observes a live preview; Apply commits to that same active layer as one undoable edit; Cancel restores the prior state. Mixer does not create another visible layer or dispatch brush strokes.
+- Internal source entries belong to the active layer's Mixer recipe, not a second user-facing layer stack.
+- Layer Fill is a per-layer grayscale-displacement contribution slider: 0% means no contribution; 100% means full contribution. All eligible grayscale layer sources combine into one final displacement output. It is not a separate Fill tool.
+- Opacity controls visible contribution and is independent of Layer Fill. Layer Blend Mode applies between compatible layers of one domain.
+- Surface and Cave share a layer manager but never merge/flatten into one another. Cave layer merges also require the same owning Cave.
+- The legacy TextureFillBucket is not Material Mixer or Layer Fill. Keep only if a distinct separately named region-bucket use case is intentionally supported and project compatibility is preserved.
+
+The CPU mixer, seeded anti-tiling and triplanar preview are useful foundations, not proof of complete active-layer procedural fill. Verify against deterministic CPU fixtures and live browser visual QA. Native parity is separate.
