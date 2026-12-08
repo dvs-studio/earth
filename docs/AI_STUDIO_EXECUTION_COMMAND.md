@@ -10,14 +10,18 @@
 2. `GEMINI.md`
 3. `README.md`
 4. `docs/CONVERSATION_HANDOVER.md`
-5. `docs/IMPLEMENTATION_STATUS.md`
-6. `docs/CLIENT_PARITY_MATRIX.md`
-7. `docs/DEBUG_LOG.md`
-8. `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`
-9. `docs/TEXTURE_LIBRARY_AND_MIXER.md`
-10. `docs/CAVE_AND_TUNNEL_WORKFLOW.md`
-11. `docs/UI_UX_DESIGN.md`
-12. The matching skill files under `.agents/skills/`
+5. `docs/ACTIVE_TASKS.md`
+6. `docs/IMPLEMENTATION_STATUS.md`
+7. `docs/CLIENT_PARITY_MATRIX.md`
+8. `docs/DEBUG_LOG.md`
+9. `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`
+10. `docs/TEXTURE_LIBRARY_AND_MIXER.md`
+11. `docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md`
+12. `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`
+13. `docs/VOLCANIC_FEATURE_PINS.md`
+14. `docs/CAVE_AND_TUNNEL_WORKFLOW.md`
+15. `docs/UI_UX_DESIGN.md`
+16. The matching skill files under `.agents/skills/`
 
 The browser prototype in `src/` remains in this repository and is the behaviour/layout reference. The native client is a separate C++20/CMake/Win32/Direct3D 11 implementation, not a replacement for the browser app.
 
@@ -573,3 +577,40 @@ The prior procedural grass-card deferral is cancelled by the owner's 2026-12-08 
 ### 10. Execute and report
 
 Implement all items above as active pending work. Keep browser source as the reference first, add deterministic CPU tests and project migrations, then bring native C++20/D3D11 parity across. Update docs/ACTIVE_TASKS.md, docs/IMPLEMENTATION_STATUS.md, docs/DEBUG_LOG.md, docs/CLIENT_PARITY_MATRIX.md and docs/CONVERSATION_HANDOVER.md as evidence changes. Documentation is not implementation; do not mark any task complete without source and test evidence.
+
+## Highest-priority owner correction — Material Mixer, Manual Paint, Layer Fill and Volcanic Pins (2026-12-08)
+
+**This section overrides every earlier conflicting Material Fill, Displacement Influence Fill, active-layer routing, and Surface/Cave merge instruction in this command.** The controlling coding contract is docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md; the separate volcanic system is defined in docs/VOLCANIC_FEATURE_PINS.md.
+
+### Required conceptual split
+1. **Manual Paint:** deliberate brush strokes on the selected active layer.
+2. **Material Mixer:** a contextual procedural operation that selects gallery textures/PBR packs, auto-tiles and mixes them over the selected active layer, uses Surface slope/elevation/paint-weight/noise or Cave SDF/classification masks, previews live, then applies to that same layer as one undoable update. Mixer is not a layer and not a paint brush.
+3. **Layer Fill:** a Photoshop-style per-layer slider controlling how much that layer's grayscale displacement contributes to the one combined final displacement result. 0% = no contribution; 100% = full contribution. It is not a stand-alone Fill brush or bucket.
+
+### Coding injection — prevent the AI from collapsing these concepts
+- Model and name each operation separately in serializable types, discriminated edit commands, tool descriptors, inspectors, status banners and help text.
+- Manual Paint pointer events may write only the active layer's manual-paint payload.
+- Mixer pointer movement may preview/pick the surface, but must never dispatch the ordinary paint-brush command.
+- Mixer gallery picks must update the recipe of the actual selected active layer. Never silently target the topmost Surface layer, first array item, stale selection or another domain.
+- Apply commits one undoable update to that active layer. Cancel restores the exact pre-preview state. Do not flatten the stack or mutate gallery source files.
+- Mixer source entries are records inside the active layer's recipe, not additional user-facing Photoshop layers.
+- Surface and Cave share one layer manager but preserve domain, owner IDs, coordinate spaces and payload schemas.
+- Surface blend/flatten is Surface-only. Cave blend/flatten is Cave-only and same-Cave-owner only. Reject incompatible operations before mutation.
+- Opacity controls visible material/colour coverage. Layer Fill controls grayscale displacement contribution. Layer Blend Mode controls layer compositing. Material Source Mix controls source texture blending inside one layer. Cave Opening Blend controls the cave-mouth transition. Never reuse one property/slider for two meanings.
+- All eligible grayscale displacement sources combine into one deterministic final displacement output with documented units, clamping, ordering/normalisation and normal derivation.
+- Use deterministic CPU reference fixtures before shader acceleration; make shared tests for Surface/Cave masks, seam suppression, source mixing and displacement aggregation.
+- Preserve project migration compatibility: IDs, source texture refs, paint bytes, masks, visibility, locks, opacity, seeds, offsets, rotation, scale variation, Cave owner and displacement payloads.
+- Read docs/VOLCANIC_FEATURE_PINS.md: Vent & Hornito Cluster creates 1–3 seed-randomised structures, chooses depth internally with no user depth/material/paint controls and exposes host blend plus seed; Procedural Crater creates exactly one parametric crater per pin. Both snap to Surface/Cave, remain editable/repositionable and merge only in export output.
+- Cave–Landscape Opening Blend is a separate non-destructive geometry/material transition. Preserve source SDF and terrain; never merge layer domains or approximate the blend with a simple blur.
+
+### Implementation sequence and gates
+1. Audit current browser source and report existing behavior separately from missing behavior.
+2. Define/migrate shared layer and Mixer recipe types before replacing the UI.
+3. Implement exact active-layer target resolution and domain/owner safety.
+4. Separate Manual Paint and Mixer panels, commands and input routing.
+5. Implement deterministic auto-tiling, source mixing, masks and live preview/Apply/Cancel for Surface, then Cave.
+6. Implement Opacity, Layer Fill, Layer Blend Mode, compatible flattening and the single combined displacement result.
+7. Implement Cave–Landscape Opening Blend and the two volcanic pin types.
+8. Add automated tests, migration fixtures and browser visual interaction checks; then implement native parity against shared fixtures.
+
+Do not declare completion from documentation, static source presence or shader code alone. Report the exact source files, tests, build results, migration fixture results and visual/device gaps. Native Windows remains pending until its own source and Windows build/test evidence exist.
