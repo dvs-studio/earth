@@ -91,10 +91,9 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Status: Blocked on owner input. Do not invent replacement GLBs. Once supplied, inspect, index, preview and integrate into scatter/manual placement and native packaging.
 
 
-### DBG-0009 — Procedural grass-card main editor and templating technology
-- Historical request exists, but owner clarification identifies missing decisions for the main editor workflow and the underlying card-template authoring/generation technology.
-- Earlier blade/atlas controls remain provisional notes only; they are not an approved editor/template contract.
-- Status: DEFERRED / ON HOLD — wait for owner input. Do not implement, prototype or let this block other vegetation/scatter and Landscaper 3D tasks.
+### DBG-0009 — Procedural grass-card main editor and templating technology (owner status corrected 2026-12-08)
+- Historical deferral has been superseded. Owner supplied the required authoring, PNG inputs, card grouping and runtime distribution contract.
+- Status: ACTIVE / implementation pending. See docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. Do not use the former ON HOLD status.
 
 ### DBG-0010 — Tool shelf scale and contextual N-panel interaction
 - Required: 65% visual tool button/icon/font scale with minimum 44px touch target; double tap opens tool-specific right flyout; left N-panel split into upper asset/brush presets and lower sample projects.
@@ -128,7 +127,7 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Required target classes: floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior; direct viewport pick.
 - Status: Open.
 
-### DBG-0017 — Separate cave colour layers, displacement detail and Sand-to-Clay base
+### DBG-0017 — Cave colour layers, scalar Displacement Influence and Sand-to-Clay base (legacy split UI superseded 2026-12-08)
 - Required: colour Texturing Layers separate from cave surface Material Mixer; merge/delete paint layers with undo; transparent paint reveals Sand-to-Clay substrate.
 - Required substrate: cloud/noise blend, 0=pure sand, 1=pure clay, simple randomisation and stable seed.
 - Required displacement layer: scalar influence layer directly below colour stack, hidden by default, own eye toggle and additive/reductive painting.
@@ -154,9 +153,8 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 
 
 
-### DBG-0022 — Current task queue after grass-card deferral
-- Grass-card main editor and template technology are deferred pending owner specification.
-- All other existing outstanding tasks remain active; no other task is paused by this decision.
+### DBG-0022 — Historical queue note after grass-card deferral (superseded 2026-12-08)
+- The 2026-12-07 grass-card deferral is cancelled; the full card authoring/generator is ACTIVE.
 - Keep the roadmap, AI Studio execution command, implementation status and parity matrix aligned. Do not report any pending feature as implemented without source/test evidence.
 
 ### DBG-0023 — Full Vertical Execution Update (2026-12-07)
@@ -175,12 +173,12 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `DBG-0001`: Nano Banana 2.1 model asset generation still pending; existing `generation-log.json` provenance left unchanged.
   - `DBG-0002`: Responsive DOM/screenshot matrix (`320..ultrawide`) awaits headless Chromium/Playwright or live device test (`no Playwright/Chromium installed in Linux container`).
   - `DBG-0008`: Owner-supplied GLB assets remain blocked on external files (no placeholder GLBs invented).
-  - `DBG-0009`: Procedural grass-card main editor & templating remain strictly DEFERRED / ON HOLD.
+  - `DBG-0009`: Procedural grass-card editor/generator is now ACTIVE and implementation pending; the old deferral is superseded.
   - Windows MSVC x64 D3D11 (`windows-2022` workflow) & live ImGui window test await GitHub Actions Windows runner.
 
 
-### DBG-0024 — Two-mode grass distribution and independent vegetation layers (2026-12-07)
-**Status: Accepted requirements; implementation/visual QA pending.** Add whole-field distribution with count/density, positive and inverse clumping, position/scale/rotation randomisation and exclusion brush; add separate manual spray scatter. Each grass distribution layer gets its own Particle System window regardless of direct/indirect mode. Manual placed/sprayed sets get independent layer windows. Use accordion groups by layer type, hide/preview and persistent settings. Reuse geometry/materials; instance buffers and per-instance records still consume memory. Test deterministic seeds, exclusion, save/reopen, LOD and memory budgets. Grass-card editor/template remains deferred.
+### DBG-0024 — Two-mode grass distribution, procedural card authoring and independent vegetation layers (2026-12-07, updated 2026-12-08)
+**Status: ACTIVE requirements; implementation/visual QA pending.** Add whole-field distribution with count/density, positive and inverse clumping, position/scale/rotation randomisation and exclusion brush; add separate manual spray scatter. Each grass distribution layer gets its own Particle System window regardless of direct/indirect mode. Manual placed/sprayed sets get independent layer windows. Use accordion groups by layer type, hide/preview and persistent settings. Reuse geometry/materials; instance buffers and per-instance records still consume memory. Test deterministic seeds, exclusion, save/reopen, LOD and memory budgets. Grass-card editor/template authoring is active; its implementation is pending.
 
 ### DBG-0025 — Tool shelf sizing, Interface Scale and material-control grouping (2026-12-07)
 **Status: Implemented in TS/CSS/React UI; responsive DOM/screenshot QA pending.** Horizontal single-row `LeftToolShelf` (`flex-nowrap overflow-x-auto`) with Settings-editable `toolButtonMinSize` (default `60×60px`, clamp `44..88`) and `interfaceScale` (`1.0`, clamp `0.8..1.35`) bound to `--tool-btn-min` / `--ui-scale`, replacing `animatedOcean` in Settings; visual grouping of `Material Fill` & `Material Mixer` in `LeftToolShelf.tsx` and `RightInspector.tsx` while preserving separate operations.
@@ -190,8 +188,8 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - **Root Cause (Water Edge Clipping):** `TerrainViewportController` previously allocated `PlaneGeometry(WORLD_SIZE + 24, WORLD_SIZE + 24)` (extending 12m outside terrain edges) and sampled `[0,1]` border heightmap UVs without bounds clipping, smearing shoreline shading past terrain edges.
 - **Fix:** Replaced overhang with bounded `PlaneGeometry(effectiveRadius * 2, effectiveRadius * 2, targetSubdiv, targetSubdiv)`, inset heightmap UV clamp `[0.004, 0.996]`, shader bounds `discard` (`boundDist > uWaterRadius + 0.001`) + outer feather, manual `waterRadius` clamped to `MAX_WATER_RADIUS = 64m`, moved controls to Water Level & Modifier Stack (`Plane` flat `1×1` vs `Ocean` capability-capped displacement), and added non-destructive viewport preview + separate GLB export (`exportConfiguredSceneAsGlb`).
 
-### DBG-0027 — Vegetation future-phase scope boundary (2026-12-07)
-**Status: Explicitly out of current task.** Preserve future distribution requirements in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. Alternative GLB vegetation uses only position/scale/rotation jitter. Manual spray stroke grouping uses configurable 10-second default idle delay, then forms editable particle/layer group with density and visibility controls. Export groups by GLB source type or procedural vegetation type. Do not implement vegetation in current phase.
+### DBG-0027 — Vegetation distribution and layer scope (historical priority boundary superseded 2026-12-08)
+**Status: ACTIVE current work.** Preserve future distribution requirements in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. Alternative GLB vegetation uses only position/scale/rotation jitter. Manual spray stroke grouping uses configurable 10-second default idle delay, then forms editable particle/layer group with density and visibility controls. Export groups by GLB source type or procedural vegetation type. The 2026-12-08 owner instruction makes the complete procedural card authoring and vegetation pipeline active.
 
 ### DBG-0028 — Independent Water Level wave and texture animation (2026-12-07)
 **Status: Implemented & verified.** Water Level controls expose independent `Wave Animation` (disabled/ignored in flat `Plane` mode, active in `Ocean` mode) and `Texture Animation` (active in both `Plane` and `Ocean` modes) backed by `uWaterWaveTime` and `uWaterTexTime`.
@@ -233,3 +231,16 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - **Layer findings:** Prior label “Texture Mixer” confused persistent TextureMixerLayer surface-material records with the Mixer tool. UI now distinguishes Surface Material Layers from the contextual Mixer operation; Material Fill settings are shown only when the Fill tool is selected. Mixer pointer strokes are intentionally no-ops.
 - **Open issues:** Full accordions for cave colour/displacement, cave surface assignments, scatter/particle, paths, water/modifiers and terrain/height groups still require the complete layer audit. Confirm live parameter-based mixer behavior versus a destructive bake-to-active-layer operation before introducing any pixel/texture rewrite.
 - **Verification:** Pending post-push GitHub Actions build/lint/engine tests and browser visual/interaction QA. No native Windows sky renderer is included in this browser pass.
+
+
+### DBG-0032 — Owner architecture correction: shared layers, Mixer, paths, cave boundary, water export and grass cards (2026-12-08)
+
+- **Client/source inspected:** Browser prototype, source baseline `c2cf381e20bb5086b7b64344c970328f9c0a4386`. Documentation-only commits followed; no application code was changed in this audit.
+- **Status:** Active / implementation pending; detailed instructions committed to the focused subsystem documents and current AI execution command.
+- **Layer/Mixer finding:** Surface `TextureMixerLayer` and Cave `CaveColourLayer` are separate persisted data types and are rendered in separate panels. Material Mixer is surface-only in the current inspector, while Cave Surface Material Mixer appears separately. No Surface/Cave target dropdown or automatic active-Cave target resolution exists. Required correction: one shared Photoshop-style layer manager; domain-aware migration; one contextual Mixer; Cave surface classification inside the Cave mode of that Mixer; scalar Displacement Influence as a special hidden-by-default layer.
+- **Path finding:** `TerrainDocument.bakePathsToTerrain()` currently changes heightfield and material weights for roads, rivers, footpaths and shorelines together. Road must be standalone/export-attached and never terrain-baked. Bridge/overhang requires a complete structure mesh; current `generateStandalonePathMesh()` is a simple ribbon. River requires a distinct local Apply command, curve-defined banks, then guide-path removal with atomic Undo restoring both path and terrain. Cave/Tunnel must use the same spline editor but generate SDF void.
+- **Tunnel/depth-base finding:** Existing perimeter/depth-base export has adjustable four-sided pure-clay extrusion, but no confirmed tunnel aperture subtraction. Fixed SDF bounds do not guarantee open boundary exits. Required: extend/stream SDF coverage and cut a portal aperture through intersected depth-base geometry; no cap when depth base is disabled.
+- **Water export finding:** Preview/export currently share a water mesh path and CPU water builder supports mode-dependent Ocean geometry. Required: export always builds a flat plane with export-compatible transparent/alpha-blended material, independent of animated preview state.
+- **Vegetation finding:** Existing grass weights, simple scatter instances and brush assets are not the requested system. No transparent PNG blade/tuft and blossom/petal authoring, 1-unit group compiler, whole-field particle layers, 10-second spray grouping, Particle System windows or source-type export grouping found.
+- **Documents updated:** `docs/ACTIVE_TASKS.md`, `docs/AI_STUDIO_EXECUTION_COMMAND.md`, `AGENTS.md`, `docs/DECISIONS.md`, `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`, `docs/PATH_SYSTEM_AND_EXPORT.md`, `docs/CAVE_AND_TUNNEL_WORKFLOW.md`, `docs/OCEAN_MODIFIER_AND_EXPORT.md`, `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`, and this log. Status/roadmap/handover/parity updates are tracked separately.
+- **Verification:** No builds or tests were run for this documentation-only task. Do not mark the source tasks implemented until code, migration and acceptance tests pass.
