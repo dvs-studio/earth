@@ -352,7 +352,7 @@ The horizontal tool shelf and horizontal scroll behaviour remain required. Minim
 ### Remaining Open Gates
 1. Live Chromium responsive screenshot audit across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`) and touch-device verification (Playwright/Chromium unavailable in this container).
 2. Windows MSVC x64 CI (`windows-2022`) compilation of `landscaper_core`/`landscaper_d3d11`/`landscaper_app` and HLSL `WaterVS.hlsl`/`WaterPS.hlsl`.
-3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), and deferred grass-card editor (`DBG-0009`).
+3. Nano Banana 2.1 (`DBG-0001`) and owner-supplied GLBs (`DBG-0008`); full grass-card authoring (`DBG-0009`) is active and implementation pending.
 
 ---
 
@@ -374,7 +374,7 @@ The horizontal tool shelf and horizontal scroll behaviour remain required. Minim
 ### Remaining Open Gates
 1. Live Chromium responsive screenshot & touch playtest across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`, `DBG-0031`).
 2. Windows MSVC x64 CI (`windows-2022`) compilation & live D3D11/HLSL run.
-3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
+3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), and active full procedural vegetation/card authoring plus runtime distribution (`DBG-0009`, `DBG-0027`, implementation pending).
 
 
 
@@ -386,7 +386,7 @@ Current code change set (validation pending):
 - Environment renderer: six-face cube skybox, left-cross 4×3 import/assignment, HDRI panorama, procedural atmosphere, gradient and starfield; three flat procedural cloud layers; unified environment animation; Settings master enable switch.
 - Water: layered directional shader ripples, Fresnel/micro-normal/foam and shallow fade; separate water wave and texture animation controls retained.
 - Material tools: Mixer is a tool-only operation targeting a selected Surface Material Layer, not a persistent layer; Material Fill remains the separate gallery-texture bucket tool.
-- Vegetation distribution/layers are active as of the owner's 2026-12-08 correction; card-template authoring/editor technology alone stays ON HOLD.
+- The complete vegetation scope is active as of the owner's 2026-12-08 correction, including PNG card-template authoring/editor and runtime distribution.
 
 **Validation and push status:** do not report the code as verified until the commit's GitHub Actions checks complete. Native D3D11 parity, responsive screenshots, interaction regression tests and visual tuning remain open. Record exact commit and check results when this work is pushed.
 
@@ -394,3 +394,48 @@ Current code change set (validation pending):
 ## Animation control placement clarification — 2026-12-08
 
 Cloud Animation and the Day/Night Sun Cycle have been moved into the existing shared **Animation Controls** section alongside the existing Water Wave Animation and Water Texture Animation toggles. They are no longer presented as a separate environment animation panel. Per-layer Cloud Speed and Wind Direction remain with each cloud layer.
+
+
+---
+
+## 16. Owner architecture correction — 2026-12-08 (authoritative)
+
+This section supersedes earlier dated handover passages where they conflict. In particular, prior notes that treated grass-card authoring as deferred, kept Cave and Surface paint stacks in separate windows, or described a separate Cave Surface Mixer are historical and no longer current instructions.
+
+### Shared Photoshop-style layer workspace
+- Landscape Surface material/paint layers and Cave colour/paint layers share one Photoshop-style layer-management window and common row operations.
+- Preserve target-domain labels and payload/coordinate ownership; do not merge incompatible buffers. Version-migrate existing Surface `TextureMixerLayer` and Cave `CaveColourLayer` data with no loss.
+- The scalar Displacement Influence is the only displacement fill layer/operation. It is a special scalar layer in the shared manager, hidden by default, independently undoable and separate from RGB colour paint.
+- Sand-to-Clay remains a protected Cave substrate beneath colour coverage.
+- There is one contextual Material Mixer window, shown only while the Mixer tool is active. Its Target dropdown selects Surface or Cave: auto-Cave if the active layer is Cave, otherwise Surface. Surface applies to the selected or topmost Surface layer; Cave applies only to the active/selected Cave layer.
+- Cave Surface Assignment (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) is classification/masking inside the Cave mode of that same Mixer, with viewport pick override. It is not a separate layer set or mixer window.
+
+### Shared spline/path technology with distinct behaviours
+- Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel all use one shared editable spline/path editor and common point-editing commands. Path types are visually colour-coded and also labelled.
+- Road is standalone/editable and attached as a generated construction mesh only during export; it does not terrain-bake.
+- Bridge and overhang use the same path editor but generate separate elevated structure meshes.
+- River is a deliberate local terrain operation applied after construction work. It has a defined configurable channel/bank cross-section and curve editor; Apply modifies only the river corridor, removes the temporary curve and is undone atomically with the terrain change.
+- Cave/Tunnel uses the same path technology but subtracts a true SDF void. A tunnel crossing the landscape edge is open-ended. If optional perimeter/depth-base geometry is enabled, cut a matching aperture through it; if disabled, do not add a cap.
+- Optional Texture Painting and Road Levelling utilities reuse the same path data/editor.
+
+### Cave export and roughness
+- Export height combines the highest valid SDF surface level with scalar Displacement Influence; retain editable sources.
+- A Smoothness ↔ Geological Roughness control exposes optional dike/intrusion or stalactite generation controls above a configurable threshold. Generation is opt-in, deterministic and undoable.
+
+### Water and vegetation
+- Ocean waves may exist in the editor preview, but GLB/glTF water export is always a flat plane at the water level with transparent/alpha-blended export-compatible material.
+- Procedural grass/flower authoring is fully ACTIVE: transparent PNG blade/tuft and blossom/petal inputs, alpha preview, reusable 1-unit grouped item, whole-field distribution, manual spray, 10-second default idle grouping, per-layer Particle System windows, GLB alternatives, instancing and source-type export grouping. No grass-card authoring subtask remains deferred.
+
+### Source-audit and implementation truth
+The inspected browser source baseline was `c2cf381e20bb5086b7b64344c970328f9c0a4386`; subsequent commits in this reconciliation were documentation-only. Findings: separate Surface/Cave layer data and inspector sections remain; Mixer is Surface-only; roads and rivers share the same terrain bake; standalone path mesh is a simple ribbon; tunnel SDF uses the shared path record but is bounded by the current prototype volume; export water can use mode-dependent geometry; and requested procedural card authoring/particle layers were not found. The existing four-sided perimeter/depth-base export with adjustable depth/outward extension and pure-clay material was already documented; the tunnel aperture through it was not.
+
+Detailed active instructions are in:
+- `docs/ACTIVE_TASKS.md`
+- `docs/AI_STUDIO_EXECUTION_COMMAND.md`
+- `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`
+- `docs/PATH_SYSTEM_AND_EXPORT.md`
+- `docs/CAVE_AND_TUNNEL_WORKFLOW.md`
+- `docs/OCEAN_MODIFIER_AND_EXPORT.md`
+- `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`
+
+**No source implementation is claimed by this documentation reconciliation.** All audited gaps remain active implementation tasks until source, migration, tests and relevant browser/native verification exist.
