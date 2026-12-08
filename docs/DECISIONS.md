@@ -129,7 +129,7 @@ Arrange the Viewport Controls Bar groups (`Tool/Orbit`, `Cam/FPV`, `Lit PBR/Elev
 **Status:** Accepted owner direction (2026-12-08); browser source implementation in progress and validation pending.  
 Provide mutually exclusive primary background modes: six-face cube map, Blender-style 4×3 left-cross cube map, equirectangular HDRI/panorama, procedural atmospheric sky, gradient and space/starfield. Flat procedural cloud planes may be layered and animated independently, but **do not implement volumetric clouds**. Cloud and sun motion belong in the shared Environment Animation controls. A Settings master switch disables the full visible sky/cloud environment system. Imported environment assets remain part of project data and must be size-validated.
 
-## D-025 — Material Mixer is a tool operation, not a layer
+## D-025 — Material Mixer is a tool operation, not a layer (HISTORICAL — superseded by D-032)
 
 **Status:** Accepted owner clarification (2026-12-08); browser UI separation partially implemented, validation pending.  
 Persistent TextureMixerLayer records are actual **Surface Material Layers** used by the surface material pipeline. The **Material Mixer** is a contextual tool shown only while selected; it operates on the topmost Surface layer (target resolution is defined by D-027) and must never create a new persistent mixer layer or route viewport strokes through the weight-paint path. **Displacement Influence Fill** is the only Fill action in this workflow and writes scalar influence only. The old gallery-texture Material Fill/TextureFillBucket UI is legacy and must be removed or repurposed; it is not the approved Fill operation. Cave Surface Assignment belongs inside the Cave mode of the same Mixer. Surface and Cave paint layers share one Photoshop-style layer window.
@@ -140,6 +140,23 @@ Persistent TextureMixerLayer records are actual **Surface Material Layers** used
 Vegetation distribution and layers are active current development scope, including procedural grass/flower cards, GLB alternatives, whole-field distribution, manual spray grouping, per-layer Particle System controls and source-type export. The complete procedural card-template/editor authoring technology is active; no part of the vegetation system remains on hold.
 
 
-## D-031 — Fill means scalar Displacement Influence only
+## D-031 — Fill means scalar Displacement Influence only (HISTORICAL — superseded by D-032)
 
 **Status:** Accepted owner clarification (2026-12-08). The Fill operation grouped with Material Mixer is Displacement Influence Fill only. It writes the scalar influence layer/payload, not RGB/albedo/texture pixels or terrain material weights. The Mixer target dropdown selects Surface or Cave and always resolves Surface to the topmost Surface layer, while Cave resolves to the active Cave layer. Cave export combines the influence with the highest valid SDF surface-height sample. The existing Material Fill / TextureFillBucket code and UI are legacy and must be audited, removed or repurposed; do not present them as the requested Fill tool.
+
+
+## D-032 — Active-layer Material Mixer, per-layer Fill and Surface/Cave domain safety
+
+**Status:** Accepted owner direction (2026-12-08); implementation pending or partial until verified against source and tests.
+
+Manual Paint and Material Mixer are distinct tools. Manual Paint applies brush strokes to the selected layer's manual-paint payload. Material Mixer is a contextual procedural operation that selects gallery textures/PBR packs, automatically tiles and mixes them over the currently selected active layer using domain-aware masks, previews the result, and commits it to that same layer as one undoable operation. Mixer is not a layer and must never create an extra visible layer or route through the paint-brush command. It never silently targets the topmost Surface layer.
+
+Surface masks include slope, world elevation/altitude, applicable painted weight channels and deterministic noise. Cave masks use SDF normals/orientation/slope, Cave surface classes, curvature/overhang and entrance/distance masks, plus direct viewport pick overrides. Auto-tiling uses stable world-space/triplanar sampling, seam-aware neighbour blending and seed-controlled anti-repetition. The active layer retains an editable Mixer recipe.
+
+Layer Fill is a Photoshop-style per-layer slider that scales that layer's grayscale displacement contribution. Zero means no contribution; 100% means full contribution. All eligible grayscale displacement data combines into one deterministic final displacement result. Layer Fill does not modify visible opacity or paint coverage and is not a separate Fill tool.
+
+Opacity controls visual layer contribution. Layer Blend Mode controls compositing between compatible layers. Material Source Mix blends gallery sources inside one active layer's recipe. These are independent controls.
+
+Surface and Cave share one layer-management UI but never merge across domains. Surface layers may blend/flatten only with Surface layers; Cave layers only with compatible layers in the same Cave owner. A dedicated Cave–Landscape Opening Blend smooths the geometric/material transition at cave mouths without merging layer domains or destroying original SDF geometry.
+
+The complete implementation contract is docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md. The two procedural virtual-pin types—Vent & Hornito Cluster and Procedural Crater—are defined in docs/VOLCANIC_FEATURE_PINS.md.
