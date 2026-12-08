@@ -102,3 +102,12 @@ This behaviour is required independently of whether the user includes the option
 - A tunnel exits the landscape without a cap and cuts through an enabled depth base.
 - Disabling depth base does not cause the tunnel exit to become capped.
 - Rebuild/undo/save/reopen preserve source splines, SDF, influence and generated formations.
+
+
+## Current owner additions — Cave/Surface boundary and volcanic pins (2026-12-08)
+
+### Cave–Landscape Opening Blend
+Implement a dedicated adjustable transition between cave openings/interiors and the surrounding landscape. It is not a merge of Surface and Cave layers. Preserve the original Cave SDF and Surface terrain. Evaluate opening distance, terrain/Cave normals, curvature/overhang, local slope and height difference, opening shape/SDF and material/texture continuity. Expose blend distance and smoothness/curve with preview/reset. The result must not close the opening, erase overhangs, collapse walls or simply blur geometry. Keep it deterministic, undoable and recomputable across chunks and multiple nearby openings.
+
+### Volcanic features are not ordinary Cave tools
+Do not route Volcanic Vent & Hornito Cluster or Procedural Crater pins through the regular Cave brush/path UI. These are separate virtual-pin objects with procedural generation and export-time geometry merge. Read docs/VOLCANIC_FEATURE_PINS.md for exact restrictions: Vent & Hornito produces one to three structures per pin, depth is chosen internally by seed with no manual depth/material/paint controls, and Crater is one independent parametric object per pin. Both snap to Surface or Cave, remain editable/repositionable in the working project and are preserved as pins after export.
