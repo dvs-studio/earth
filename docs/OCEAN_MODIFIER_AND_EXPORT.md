@@ -1,81 +1,77 @@
-# Landscaper 3D — Ocean Modifier, Water Level and Export Specification
+# Water Level, Ocean Preview and Export Contract — Landscaper 3D
 
-**Status:** Accepted owner requirements; implementation and visual QA pending (2026-12-07).
+**Status:** Active owner-approved clarification, 2026-12-08. Water preview and water export have different requirements: the editor may preview an Ocean modifier, but exported water remains a flat water-level plane with transparent material response.
 
-## 1. Separate controls by responsibility
+## 1. Water preview behaviour
 
-### Water Level control window
-Owns water elevation and two distinct animation controls:
-- **Wave Animation:** animates Ocean modifier wave displacement when Ocean mode is active.
-- **Texture Animation:** animates the water material/texture independently.
+Water is an independent surface at the configured water level. It is not part of terrain height, cave SDF, collision or perimeter/depth-base geometry.
 
-In Ocean mode, users can enable/disable wave animation and texture animation independently. In flat Plane mode, wave animation is unavailable/inactive; the Texture Animation toggle remains available and animates only the plane's water-level material. Neither toggle belongs in general Settings.
+- Plane mode is a flat water-level surface. Texture Animation may animate its material/detail only.
+- Ocean preview mode may use bounded subdivision and wave displacement, plus independently controlled texture animation.
+- Wave Animation is unavailable in Plane mode; Ocean mode exposes independent Wave Animation and Texture Animation toggles.
+- Preserve Water Level controls for opacity, tint, roughness/reflection, texture flow speed/detail scale, level and outward extent.
+- Preserve the existing modifier-stack location and avoid moving animation toggles into general Settings.
 
-### Modifier stack
-Contains an **Ocean modifier** controlling surface mode, subdivision/resolution and wave distortion. Keep geometry/surface mode separate from animation toggles: users can configure the modifier while either animation is paused.
+## 2. Export water is always a plane
 
-## 2. Plane mode and Ocean mode
+Regardless of whether the editor viewport currently shows Plane or Ocean preview mode, exported water must be a **flat plane at the configured water level**.
 
-### Plane mode
-- Flat water-level plane, without wave-driven subdivision or geometric displacement.
-- Retains the selected water material and configured opacity.
-- Texture Animation may animate the plane material/texture only; it must not deform or subdivide the plane.
-- Wave Animation is disabled or unavailable in Plane mode.
+- Do not export the Ocean preview's wave-displaced vertices, subdivided wave geometry or time-dependent deformation.
+- Do not export a tessellated ocean mesh as a substitute for the plane.
+- Export the selected water extent/radius as one separate, flat WaterSurface component.
+- Assign a transparent water material/shader with a supported opacity/alpha blend path. Preserve the chosen water tint, opacity and material response where the GLB/glTF format supports it.
+- For GLB/glTF, use an export-compatible transparent material representation (for example alpha blending with explicit base-colour alpha and supported physical material properties). Do not rely on a custom runtime-only ShaderMaterial that the exporter cannot represent; provide an export material adapter and document any feature fallback.
+- The water component must remain separately selectable from terrain and the optional depth base. Disabling water export omits only this water component.
+- Export is deterministic and independent of animation time, frame rate or current wave phase.
 
-### Ocean modifier mode
-- Adds bounded, capability-aware subdivision/resolution.
-- Applies coherent wave displacement to create realistic-looking ocean motion.
-- Exposes subdivision/resolution, wave scale/length, amplitude/height, direction, speed and detail, with low-spec quality limits.
-- Wave Animation controls time progression of the wave deformation; Texture Animation independently controls material/texture motion.
-- Uses deterministic seed/phase where random variation is needed and avoids unbounded subdivision.
+The current source creates a water mesh in the export root, and WaterAndExport.buildWaterPlaneExportMesh() can generate Ocean-mode displacement geometry. The export path must explicitly request a flat plane rather than reusing the animated preview geometry. Verify the actual GLB material alpha in an independent viewer.
 
-## 3. Water appearance and bounds
-- Add independent opacity while preserving readable water colour, reflections and depth response.
-- Add a manual numeric ocean distance-radius field where the **landscape itself (`LANDSCAPE_WATER_BASE_RADIUS = 64 m`) is the minimum inner radius floor**. Custom added distance (`0..448 m`) extends **outward** past the landscape perimeter (`effective = clamp(64 + added, 64, 512)`), never shrinking water inside the terrain; display both the landscape base and total effective radius.
-- Diagnose the reported material clipping/spill beyond water edges: inspect UV range/projection, sampler wrap mode, mip/filter bleed, displacement bounds, mesh bounds and shader world-position sampling. Fix the cause rather than masking it with an arbitrary border. Smoothly transition terrain-border depth sampling outside `halfWorld` into deep open ocean (`smoothstep(0, 4, boundDist - halfWorld)`) so extended outward oceans never smear cliff-edge shoreline foam, while raising camera `far` (`2400`) and `OrbitControls.maxDistance` (`950`).
-- Define edge-safe sampling/fade where appropriate so the material does not continue or clip outside the intended plane.
-- Keep water separate from authoritative terrain height, SDF, cave and collision data unless separately approved.
+## 3. Preview shader and animation
 
-## 4. Export options
+Keep preview-only ocean detail separate from export geometry:
+- Wave Animation drives Ocean-mode vertex displacement only.
+- Texture Animation advances the layered material/ripple signal in Plane and Ocean modes.
+- Use deterministic seed/phase for repeatability; time progression is preview state, not persistent terrain data.
+- Keep the existing water detail, micro-normal, Fresnel/reflection and shallow/deep tint controls. Avoid the rejected bright white shoreline highlight.
+- Ensure plane mode remains geometrically flat even when Texture Animation is enabled.
+- Capability-cap subdivision and wave work for weak/software renderers; preserve a visible transparent surface response.
 
-### Water export
-1. Export terrain height data.
-2. Optionally include the water-level plane as a separate exported surface/mesh alongside terrain height data.
+## 4. Water extent and edge handling
 
-### Four-sided perimeter land-fill / depth material
-Provide an optional export-only land-fill closure around the **four sides of the landscape perimeter**:
-- Generate side/fill geometry from the terrain perimeter and extrude it downward below the configured bottom level.
-- Expose editable downward extrusion depth. Keep outward distance/extension independently editable if needed to close the perimeter cleanly.
-- Use the existing **pure-clay base texture** as a dedicated perimeter-depth material. This is a separate material assignment for the extruded fill alone; do not blend it into the landscape's ordinary surface material environment or paint-layer stack.
-- Keep the clay fill material and its texture assignment independently identifiable from terrain surface materials and water.
-- Preview the four-sided closure and show bounds before export.
-- Validate joins at corners, no gaps/cracks, normals and winding; support uneven terrain perimeter heights.
-- Preserve source terrain, cave and water data. Export preparation must not destructively alter the document.
-- Keep terrain height surface, water plane and clay perimeter fill as distinct export components/material assignments.
+- Landscape base radius remains 64 m and is the minimum inner extent.
+- User-added outward distance is 0–448 m, for a maximum 512 m total radius.
+- Never shrink water inside the landscape perimeter.
+- Prevent material spill/clipping at the plane edge; use stable edge-safe sampling and transition exterior samples to deep open water rather than smearing terrain-edge foam.
+- Water extension does not alter landscape bounds or terrain/SDF data.
 
-The earlier phrase “head” was a typo. The intended companion export is terrain **height** data; the separate clay perimeter fill is an additional optional export component.
+## 5. Optional perimeter/depth-base export
 
-## 5. Acceptance tests
-1. Plane mode stays flat and creates no wave subdivisions.
-2. Plane Texture Animation moves only the water material/texture; no geometry deformation occurs.
-3. Wave Animation is unavailable in Plane mode.
-4. Ocean modifier creates bounded subdivisions and coherent wave displacement.
-5. Ocean Wave Animation and Texture Animation can be toggled independently.
-6. Opacity changes appearance without disabling the surface.
-7. Manual ocean distance uses the `64 m` landscape perimeter as its inner floor and extends outward up to `512 m` (`64 + 448 m`), reporting effective radius cleanly with no terrain-edge foam smearing.
-8. Edge-clipping regression scene verifies no material spill/clipping outside the plane.
-9. Export independently includes water plane and terrain height data.
-10. Optional four-sided perimeter fill uses pure-clay base texture as a dedicated depth-only material, separate from the landscape surface environment.
-11. Perimeter extrusion responds to editable downward depth and outward extension; corner joins and bounds are valid.
-12. Save/reopen preserves water level, modifier settings, both animation states, opacity, radius and export preferences.
+Retain the existing optional four-sided land-fill/depth-base geometry:
+- Generate the closure from terrain perimeter samples and extrude it down below the configured bottom level.
+- Keep downward depth and outward extension independently editable.
+- Use the dedicated PureClayPerimeterDepth material only on the extruded perimeter/depth-base geometry; do not blend it into the terrain Surface Material Layers or cave paint layers.
+- Keep the preview optional and export non-destructive.
+- Validate four sides, corner joins, normals, winding, gaps and bottom closure.
 
+A cave/tunnel opening that crosses the landscape boundary must cut through any intersected enabled perimeter/depth-base wall or closure geometry. The export must preserve an intentional open tunnel exit; the depth base must not cap it. When depth base is disabled, no replacement cap may be added. See docs/CAVE_AND_TUNNEL_WORKFLOW.md and docs/PATH_SYSTEM_AND_EXPORT.md.
 
-## 2026-12-08 — Water shader refinement
+## 6. Required implementation sequence
 
-The existing independent Water Level toggles remain authoritative:
-- **Wave Animation** only drives Ocean-mode vertex displacement.
-- **Texture Animation** independently advances shader texture/ripple detail in Plane and Ocean modes.
+1. Keep Ocean displacement/texture animation in the editor preview path.
+2. Add an export-only flat-plane builder or normalisation path and ensure it is used for every GLB/glTF export mode.
+3. Add a glTF-compatible transparent material adapter with explicit alpha-mode and opacity.
+4. Confirm the preview scene and export scene do not share mutable wave-deformed geometry.
+5. Integrate the open-tunnel aperture with perimeter/depth-base geometry without closing the tunnel.
+6. Verify GLB in an independent viewer and compare Plane/Ocean preview exports.
 
-Browser shader refinement now adds a multi-direction layered ripple signal, derivative-based micro-normal variation, view-angle Fresnel contribution, subtle Ocean crest foam, sand-toned shallow transition and shallow alpha fade. The white shallow-edge highlight is deliberately removed. The Water Level inspector adds independent **Texture Flow Speed** and **Texture Detail Scale** controls; these do not replace the Ocean Modifier's wave speed, amplitude or subdivision controls.
+## 7. Acceptance tests
 
-**Status:** source changes staged for the 2026-12-08 commit; visual regression, GLSL compile and performance verification remain pending. Native HLSL parity is not included in this browser pass and must be tracked separately. Keep the water surface separate from sky background, terrain height and clay perimeter export.
+- Plane preview remains flat; texture animation changes only material detail.
+- Ocean preview can animate waves and texture independently.
+- Export is flat and deterministic even when preview is in animated Ocean mode.
+- Exported water is a separate WaterSurface component with supported transparency/alpha blending and configured opacity.
+- Disabling water export removes only the water plane.
+- Water radius respects the 64–512 m bounds without changing terrain bounds.
+- Optional pure-clay perimeter/depth-base is separate from Surface/Cave layers.
+- An open tunnel cuts through enabled depth-base geometry and remains open when depth base is disabled.
+- Save/reopen preserves water level, preview modifier settings, animation toggles, opacity, radius and export preferences.
