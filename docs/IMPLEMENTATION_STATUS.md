@@ -362,3 +362,29 @@ These are documentation/instruction updates only. No source code was changed by 
 ### Fill semantics correction — 2026-12-08
 
 The existing source contains `applyTextureFillBucket` and an old Material Fill tool. These are legacy implementation artefacts and do **not** satisfy the current owner-approved Fill requirement. The Fill action alongside Material Mixer must write scalar Displacement Influence only, under the Mixer Surface/Cave target context. It must not fill RGB/albedo/texture pixels or terrain material weights. The code/UI must be audited, removed or repurposed without confusing old project data or other texture-paint functionality. Implementation and tests for this scalar Fill remain pending.
+
+
+## 2026-12-08 — source audit correction: active-layer Material Mixer and Layer Fill
+
+**Audit base:** main at 627e45305cc8f7587ba648de75a08e17491e8eb7. This entry records source inspection; it does not report new source changes or tests.
+
+### Verified existing foundations
+- src/engine/TextureMixer.ts has a deterministic CPU mixer with weight-channel, slope, height and noise masks, seeded world-space anti-tiling and composite-map bake helpers.
+- src/engine/types.ts has persistent Surface TextureMixerLayer settings for material IDs, source mask, blend mode, opacity, height influence, scale, transform variation and deterministic seed state.
+- src/components/RightInspector.tsx exposes a selected Surface Mixer record with Blend Mode, Mask Source, Mix Strength/Opacity and Height Influence. The current Surface Material Layers accordion is in the Materials workspace. A legacy Material Fill (Bucket) panel remains.
+- src/App.tsx applies Mixer parameter changes to a selected persistent Surface record and assigns gallery PBR packs to a selected record. Composite bake creates non-destructive output files.
+- src/engine/CaveSystem.ts has Cave colour compositing/merge and scalar displacement-detail plus highest-SDF-height export foundations.
+
+### Not yet verified as implemented
+- One shared Surface/Cave layer component and lossless migration.
+- Material Mixer auto-tile/fill on the exact selected active Surface or Cave layer, with live preview and Apply/Cancel.
+- Clear Manual Paint versus Mixer inspector and pointer-command separation.
+- Cave domain mixer support using SDF classes/orientation and active Cave layer selection.
+- Photoshop-style per-layer Layer Fill controlling grayscale displacement contribution to one combined output.
+- Independent Opacity, Layer Fill and Layer Blend Mode; compatible-only flattening and cross-domain rejection.
+- Non-destructive Cave–Landscape Opening Blend.
+- The two procedural Volcanic virtual-pin types.
+
+**Correction:** Earlier D-031 instructions that called the only product Fill a separate scalar Displacement Influence Fill tool are historical and superseded by D-032. Use docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md for current definitions. Existing legacy bucket code must be audited without losing useful data or silently changing old project semantics.
+
+No app source changed in this documentation reconciliation. No build, unit test, browser screenshot test or native Windows build was run.
