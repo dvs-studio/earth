@@ -407,7 +407,7 @@ This section supersedes earlier dated handover passages where they conflict. In 
 - Preserve target-domain labels and payload/coordinate ownership; do not merge incompatible buffers. Version-migrate existing Surface `TextureMixerLayer` and Cave `CaveColourLayer` data with no loss.
 - The scalar Displacement Influence is the only displacement fill layer/operation. It is a special scalar layer in the shared manager, hidden by default, independently undoable and separate from RGB colour paint.
 - Sand-to-Clay remains a protected Cave substrate beneath colour coverage.
-- There is one contextual Material Mixer window, shown only while the Mixer tool is active. Its Target dropdown selects Surface or Cave: auto-Cave if the active layer is Cave, otherwise Surface. Surface applies to the selected or topmost Surface layer; Cave applies only to the active/selected Cave layer.
+- There is one contextual Material Mixer window, shown only while the Mixer tool is active. Its Target dropdown selects Surface or Cave: auto-Cave if the active layer is Cave, otherwise Surface. Surface always applies to the topmost Surface layer, regardless of lower selected Surface layers; Cave applies only to the active Cave layer.
 - Cave Surface Assignment (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) is classification/masking inside the Cave mode of that same Mixer, with viewport pick override. It is not a separate layer set or mixer window.
 
 ### Shared spline/path technology with distinct behaviours
