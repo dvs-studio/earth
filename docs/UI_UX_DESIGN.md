@@ -177,7 +177,7 @@ Add diagnostics for CPU/GPU frame time, draw calls, triangles, geometry/texture 
 
 ## 19. Texture bucket and pixel selection
 
-Add a non-destructive Texture Fill Bucket with contiguous/global fill, tolerance, opacity, alpha/selection respect and material-layer-aware replace/merge. Distinguish it from existing material-channel fill.
+The Fill action is **Displacement Influence Fill only**. It paints/fills the scalar influence layer, with add/reduce strength, mask-aware region control, preview, undo and visibility; it must not write RGB/albedo/texture pixels/material weights. Audit and retire or repurpose legacy TextureFillBucket UI/code so it is not presented as this Fill.
 
 Texture export must support rectangle/lasso pixel selection, add/subtract/intersect, invert/clear, alpha/colour tolerance, select-all, selected-region export and optional crop with preserved UV offset metadata. Do not crop silently.
 
@@ -243,8 +243,8 @@ The Ocean toggle does not open a modifier editor. A randomised seed is chosen on
 ### Tool shelf and Interface Scale
 Keep the shelf horizontal in one row and preserve horizontal slide/scroll when width is insufficient. Minimum tool-button size defaults to **60×60 CSS px**, editable in Settings; this supersedes earlier 44px guidance. Add an independent Interface Scale setting that scales panels, labels, icons, controls and spacing coherently without clipping.
 
-### Material Mixer and Material Fill
-Place Material Mixer and Material Fill together in the same material-tools group/window area. They remain distinct actions: mixer edits the material stack; Material Fill performs texture-aware fill.
+### Material Mixer and Displacement Influence Fill
+Place Material Mixer and Displacement Influence Fill together in the same material-tools group/window area. The Mixer selects Surface or Cave and edits the active target's material-mix settings. Fill modifies only the scalar Displacement Influence data for that target; it is not a gallery-texture bucket.
 
 ### Vegetation distribution and layers
 Provide whole-field grass distribution (count/density, positive clumping, inverse/negative clumping, position variation, scale/rotation randomisation and exclusion brush) and separate manual spray scatter like rock/GLB scatter. Every grass distribution layer owns its own Particle System window, direct or indirect. Every manually sprayed/placed set has its own independent layer/window. Use collapsible accordion groups by layer type. Layers support visibility, preview, rename, reorder, selection and undoable removal. Hidden layers retain settings and instance data. Instances share mesh/material assets; instance records and GPU buffers still consume memory and must be budgeted.
@@ -298,13 +298,13 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - Settings exposes one master Sky & Cloud Environment enable/disable control.
 
 ### Material tool and layer distinction
-- **Material Fill** and **Material Mixer** are adjacent, visually grouped tools with different behavior.
-- Material Fill shows only its gallery-texture bucket controls while selected.
+- **Displacement Influence Fill** and **Material Mixer** are adjacent, visually grouped tools with distinct behaviour.
+- Displacement Influence Fill shows only scalar strength/add/reduce/preview controls while selected; it does not fill a texture or RGB channel.
 - Material Mixer shows one dedicated contextual window only while selected. Its Target dropdown contains Surface and Cave. An active Cave layer automatically selects Cave; otherwise select Surface. Surface targets the selected or topmost Surface layer; Cave targets the active/selected Cave layer only.
 - Cave surface classification and direct viewport pick override are controls inside the Cave target of this same Mixer; do not create a separate Cave Surface Mixer panel/list.
 - Surface paint/material layers and Cave colour/paint layers appear in one shared Photoshop-style layer window with common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend/undo conventions. Show each row's target domain and preserve its domain-specific payload/coordinates.
 - The scalar **Displacement Influence** is a special non-RGB layer in that same layer manager, hidden by default. Its fill operation modifies scalar influence only and contributes with the highest valid SDF surface height during export. It is independent of ordinary colour-layer merge/delete.
-- Sand-to-Clay is a protected cave substrate/base beneath colour coverage. Material Fill / Texture Fill Bucket remains a separate gallery-texture operation.
+- Sand-to-Clay is a protected cave substrate/base beneath colour coverage. The legacy Material Fill / TextureFillBucket implementation is not the requested Fill action and must be removed or repurposed.
 - Keep truly separate data owners separate: Terrain/Height, Scatter/Particle layers, Paths/Construction, Water/Ocean surface/modifier and export-only perimeter/depth-base geometry. Shared layer UI does not mean merging incompatible data buffers.
 
 
@@ -321,7 +321,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - Target dropdown: Surface or Cave. Auto-select Cave if the active layer is Cave; otherwise Surface.
 - Surface acts on the selected Surface layer or topmost Surface layer fallback. Cave acts on the active/selected Cave layer and never silently falls back to Surface.
 - Cave floor/wall/ceiling/overhang/entrance/tunnel/exterior classifications and direct viewport picking belong inside the Cave mode of the same Mixer window.
-- Gallery Material Fill remains its own separate bucket operation; it is not Displacement Influence Fill.
+- Displacement Influence Fill is the only Fill action in this workflow; no gallery-texture Material Fill bucket is part of this design.
 
 ### Path tool presentation
 - All path types share one editable spline editor with common point selection/drag/insertion/deletion/smoothing controls.
@@ -330,3 +330,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - River controls include a visible channel/bank cross-section curve editor with bed, left/right banks and shoulder parameters.
 - Tunnel smoothness/roughness reveals opt-in cave formation controls above the configured threshold; open boundary exits are visibly represented and must not show a cap.
 
+
+
+### Owner correction — Fill semantics (2026-12-08)
+The Fill action shown alongside Material Mixer is **Displacement Influence Fill only**. It writes scalar influence data and combines with the highest valid SDF surface-height sample during Cave export. It does not fill RGB/albedo/texture pixels or material weights. Material Mixer Target dropdown determines Surface/Cave context and the applicable active/topmost layer. Do not retain Material Fill/TextureFillBucket as an alternate interpretation of this Fill action.
