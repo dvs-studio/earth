@@ -106,7 +106,7 @@ Current source observations at main commit c2cf381e20bb5086b7b64344c970328f9c0a4
 - Surface and Cave layers appear in the same Photoshop-style component with consistent operations and no duplicate layer windows.
 - Switching target context selects the correct domain without corrupting the other domain's payload.
 - Mixer is visible only while its tool is active and contains exactly the Surface/Cave target dropdown.
-- Cave active layer auto-selects Cave; otherwise Surface is selected; Surface fallback targets the topmost Surface layer.
+- Cave active layer auto-selects Cave; otherwise Surface is selected. Surface Fill always targets the topmost Surface layer, regardless of lower selected Surface layers.
 - Cave surface classification and direct-pick override exist only inside the Cave target section of the shared Mixer.
 - No Cave Surface Assignment appears as a separate layer or separate permanent mixer workspace.
 - Displacement Influence Fill modifies scalar influence only; no RGB/material weights change.
