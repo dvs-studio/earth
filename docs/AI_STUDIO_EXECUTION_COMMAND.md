@@ -520,7 +520,7 @@ The shared stack contains Surface layers, Cave paint layers, a protected Sand-to
 Material Mixer is a dedicated contextual window shown only while the Mixer tool is active. It is not a layer. Its Target dropdown has Surface and Cave:
 - If the active layer belongs to Cave, auto-select Cave.
 - Otherwise auto-select Surface.
-- Surface applies to the selected Surface layer, falling back to the topmost Surface layer.
+- Surface always applies to the topmost Surface layer, regardless of lower selected Surface layers.
 - Cave applies to the active/selected Cave layer. Never silently reroute a missing Cave target to Surface.
 - Cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override belong inside this same Mixer window. Do not render a separate Cave Surface Mixer panel/list.
 - The scalar Displacement Influence Fill modifies scalar influence only; it does not paint RGB, albedo, material weights or cave assignments.
