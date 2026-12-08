@@ -439,3 +439,8 @@ Detailed active instructions are in:
 - `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`
 
 **No source implementation is claimed by this documentation reconciliation.** All audited gaps remain active implementation tasks until source, migration, tests and relevant browser/native verification exist.
+
+
+### Fill-control clarification — 2026-12-08 (latest owner correction)
+
+The Fill control next to Material Mixer means **Displacement Influence Fill only**. It writes the scalar influence layer/payload for the current Mixer Surface/Cave target. It is not a gallery-texture or RGB bucket fill. On Cave export, this influence is combined with the highest valid SDF surface-height sample, with a contribution control and normal derivation from the combined height. The old `Material Fill` / `TextureFillBucket` button and `applyTextureFillBucket` implementation are legacy and must be audited, removed or repurposed; do not present them as the requested Fill. This correction supersedes older handover passages that describe a gallery Material Fill bucket.
