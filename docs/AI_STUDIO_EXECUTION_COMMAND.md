@@ -349,19 +349,19 @@ Allow multiple targets, per-target enable/disable, and direct viewport surface p
 
 The mixer should expose selected material packs, blend amount/weight, procedural mask scale, edge softness and the cave seed/randomisation controls. Its job is to distribute and blend material sources across selected cave surface regions. It is not the paint-layer editor.
 
-### 3. Shared Surface/Cave layers, contextual Mixer and scalar Displacement Influence
+### 3. Shared Surface/Cave layers, active-layer Material Mixer and per-layer Layer Fill
 
-Use one Photoshop-style layer manager for Surface material/paint layers and Cave colour/paint layers. Preserve their domain-specific payloads/coordinates and target ownership; do not corrupt them by merging unlike buffers. A single contextual Material Mixer is shown only while the Mixer tool is active and contains a Surface/Cave target dropdown. Cave surface classes and viewport-picked overrides are controls inside the Cave mode of that Mixer, not a separate Cave Surface Mixer panel/list. The scalar Displacement Influence layer is a special hidden-by-default layer and its fill modifies scalar influence only.
+Use one Photoshop-style layer manager for Surface material/paint layers and Cave colour/paint layers. Preserve domain-specific payloads, coordinates and Cave owner IDs. The exact selected active layer is the Material Mixer target. The Mixer automatically tiles and mixes gallery materials over that layer using Surface slope/altitude/weight/noise masks or Cave SDF/classification/curvature/entrance masks. Provide live preview and Apply/Cancel. This is separate from Manual Paint and must not dispatch brush strokes. Layer Fill is a per-layer grayscale-displacement contribution slider; all eligible grayscale maps combine into one final displacement output. Opacity and Layer Blend Mode remain independent. Surface layers merge only with Surface; Cave layers only with compatible Cave layers in the same owner. Cave surface classes and viewport-picked overrides belong in the Cave mode of the shared Mixer.
 - Supports create, select, reorder, hide/show, opacity, merge and delete. Merge and delete must be undoable. Deleting a layer must not corrupt cave mixer assignments or the displacement-detail layer.
 - Erasing lowers the paint layer's alpha/opacity. When every paint layer is fully transparent at a texel, show the procedural Sand-to-Clay base underneath, not a checkerboard. A checkerboard is only an editor transparency diagnostic when explicitly requested; it is not the cave's default substrate.
 - Preserve the existing photorealistic colour appearance. Do not make normal, roughness, metallic or specular source maps mandatory inputs to achieve the current live appearance.
 
-**B. Scalar Displacement Influence Layer**
-- This is the special scalar influence layer managed in the shared Photoshop-style layer workspace; it is not an ordinary RGB colour layer.
-- It has its own eye/visibility control and is **hidden by default**. It is not another colour-paint layer and must not be merged into the colour stack by ordinary layer-merge operations.
-- Painting on it increments or decrements its displacement influence relative to the existing value and current brush/paint influence. Support add and reduce/erase behaviour, clamp the stored influence safely, and make strokes undoable.
-- It exists for fine detail only; it must not replace the cave's main SDF shape or the colour layer. Keep its visibility independent from whether its data participates in an explicitly requested export bake.
-- A separate preview command may reveal its grayscale influence and resulting relief in the viewport without turning on the normal colour-layer eye state.
+**B. Per-layer grayscale displacement and Layer Fill**
+- Store grayscale displacement data as a typed payload/source associated with the applicable layer; do not require a separate hidden-by-default scalar paint layer.
+- Each eligible layer exposes its own Layer Fill slider. Zero percent means no displacement contribution from that layer; 100 percent means full configured contribution.
+- Combine all eligible grayscale sources into one final deterministic displacement result. Document units, combination/normalisation, clamping and normal derivation; do not output separate displacement surfaces per layer.
+- Layer Fill must not write or fade RGB/albedo and must not change the visual Opacity property.
+- Preserve legacy Cave displacement-detail data through a versioned migration, undo and save/reopen.
 
 #### Procedural Sand-to-Clay base
 
@@ -379,13 +379,13 @@ The endpoint behaviour is strict: 0.0 means only sand; 1.0 means only clay; inte
 Add a cave-aware texture export panel. It must display a live viewport preview of the evaluated result and an influence preview before baking.
 
 1. Evaluate the highest/strongest valid SDF-derived height influence for each exported texel from the selected cave volume(s). Resolve overlapping SDF sources deterministically; do not sum arbitrary volumes in a way that causes uncontrolled height inflation.
-2. Combine that SDF height influence with the hidden procedural displacement-detail influence. Provide a clear 0–100% SDF-height contribution slider and a separate detail contribution if needed. Changing the slider updates the viewport preview immediately without modifying the source SDF or paint layers.
+2. Combine that SDF height influence with the final grayscale displacement result generated from eligible layers and their individual Layer Fill settings. Changing any Layer Fill updates the viewport preview without modifying source grayscale maps or the source SDF.
 3. Show a dedicated influence visualisation (grayscale/false colour) and a normal-lit preview. The artist must be able to judge the amount of relief before committing the bake.
 4. On bake, derive a tangent-space normal map from the combined height field using finite differences at the chosen export resolution. Declare and preserve the normal convention. The normal map is an export derivative, not a required source material input.
 5. Produce an RGB/albedo texture from the evaluated colour stack: merge visible colour layers by their alpha/opacity over the Sand-to-Clay substrate. Never export a checkerboard as the base colour.
 6. Produce separate standard grayscale roughness, specular and metallic outputs using the actual merged colour signal multiplied by the merged painted influence/coverage. Provide deterministic channel/luminance selection and remap controls for each generated map; label them as derived-from-colour/influence maps rather than scanned source PBR maps. Do not invent map detail unrelated to the evaluated colour and influence.
 7. Where the target material format supports it, also pack the appropriate channels into its standard packed texture while retaining the requested separate files. Do not silently discard the specular output just because a target format does not use a standalone specular map.
-8. Export the merged RGB/albedo and generated maps with documented resolution, UV origin, dimensions, normal convention, SDF contribution, detail contribution, seed and derivation metadata. Preserve the editable cave, colour layers and displacement layer by default.
+8. Export the merged RGB/albedo and generated maps with documented resolution, UV origin, dimensions, normal convention, SDF contribution, detail contribution, seed and derivation metadata. Preserve the editable Cave, shared Surface/Cave layers, all grayscale displacement sources and the editable Mixer recipe by default.
 
 The live photorealistic colour pipeline remains valid without external normal/roughness/etc. assets. The generated export maps are optional derived outputs from the cave's own SDF/paint influence; they are not a new mandatory dependency for every material pack.
 
