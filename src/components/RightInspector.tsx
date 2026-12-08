@@ -2269,24 +2269,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   ))}
                 </section>
 
-                <section className="space-y-2.5 rounded-[var(--radius-panel)] border border-[#2b3541] bg-[#11161c] p-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#dce3eb]">Environment Animation</div>
-                      <p className="text-[10px] text-[#8d96a3]">Cloud motion and sun movement share one animation group.</p>
-                    </div>
-                    <input type="checkbox" aria-label="Enable environment animation" checked={Boolean(environment.environmentAnimationEnabled)} onChange={(event) => onChangeEnvironment({ environmentAnimationEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
-                  </div>
-                  <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
-                    <span>Cloud Animation</span>
-                    <input type="checkbox" aria-label="Cloud animation" disabled={!environment.environmentAnimationEnabled || environment.cloudsEnabled === false} checked={Boolean(environment.cloudAnimationEnabled)} onChange={(event) => onChangeEnvironment({ cloudAnimationEnabled: event.target.checked })} className="accent-[#38bdf8]" />
-                  </label>
-                  <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
-                    <span>Day / Night Sun Cycle</span>
-                    <input type="checkbox" aria-label="Sun day-night animation" disabled={!environment.environmentAnimationEnabled} checked={Boolean(environment.sunAnimationEnabled)} onChange={(event) => onChangeEnvironment({ sunAnimationEnabled: event.target.checked })} className="accent-[#38bdf8]" />
-                  </label>
-                  <SliderField label="Sun Cycle Speed" value={environment.sunAnimationSpeed ?? 0.15} min={0.02} max={2} step={0.02} onChange={(sunAnimationSpeed) => onChangeEnvironment({ sunAnimationSpeed })} />
-                </section>
+
 
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
                   Water Level Controls
@@ -2388,8 +2371,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     {/* Independent Wave Animation & Texture Animation toggles */}
                     <div className="space-y-2 pt-2 border-t border-[#20262e]">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-                        Water Animation
+                        Animation Controls
                       </div>
+                      <div className="text-[10px] font-semibold text-[#9aa3af]">Water Animation</div>
 
                       <label
                         className={`flex items-start justify-between gap-2 text-xs ${
@@ -2433,6 +2417,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           className="accent-[#38bdf8] w-4 h-4 mt-0.5 shrink-0"
                         />
                       </label>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-[#20262e]">
+                      <div className="text-[10px] font-semibold text-[#9aa3af]">Environment Animation</div>
+                      <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
+                        <span>Enable Environment Animation</span>
+                        <input type="checkbox" aria-label="Enable environment animation" checked={Boolean(environment.environmentAnimationEnabled)} onChange={(event) => onChangeEnvironment({ environmentAnimationEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
+                        <span>Cloud Animation</span>
+                        <input type="checkbox" aria-label="Cloud animation" disabled={!environment.environmentAnimationEnabled || environment.cloudsEnabled === false} checked={Boolean(environment.cloudAnimationEnabled)} onChange={(event) => onChangeEnvironment({ cloudAnimationEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                      </label>
+                      <label className="flex items-center justify-between text-xs text-[#c7cdd6]">
+                        <span>Day / Night Sun Cycle</span>
+                        <input type="checkbox" aria-label="Sun day-night animation" disabled={!environment.environmentAnimationEnabled} checked={Boolean(environment.sunAnimationEnabled)} onChange={(event) => onChangeEnvironment({ sunAnimationEnabled: event.target.checked })} className="accent-[#38bdf8] w-4 h-4" />
+                      </label>
+                      <SliderField label="Sun Cycle Speed" value={environment.sunAnimationSpeed ?? 0.15} min={0.02} max={2} step={0.02} onChange={(sunAnimationSpeed) => onChangeEnvironment({ sunAnimationSpeed })} />
                     </div>
 
                     <SliderField

@@ -294,7 +294,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - The Environment inspector selects exactly one primary sky mode at a time: six-face cube map, Blender-style 4×3 left-cross, HDRI panorama, procedural atmospheric sky, gradient or space/starfield.
 - Left-cross mapping uses an image overlay with adjustable 4×3 fit, right-click face assignment, per-face 90° rotation, and missing/duplicate face warnings.
 - Cloud systems are flat-plane procedural layers only. Each layer has visibility, type, coverage, opacity, scale, softness, altitude, wind direction and its own speed. No volumetric cloud UI or runtime is included.
-- Cloud animation is a sub-control in the shared Environment Animation group alongside the sun/day-night cycle. Cloud speed remains per-layer.
+- Cloud and sun animation controls are grouped inside the existing **Animation Controls** section, adjacent to the existing Water Animation toggles. There is no separate competing animation panel. Cloud speed remains per-layer.
 - Settings exposes one master Sky & Cloud Environment enable/disable control.
 
 ### Material tool and layer distinction

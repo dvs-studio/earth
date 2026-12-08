@@ -389,3 +389,8 @@ Current code change set (validation pending):
 - Vegetation distribution/layers are active as of the owner's 2026-12-08 correction; card-template authoring/editor technology alone stays ON HOLD.
 
 **Validation and push status:** do not report the code as verified until the commit's GitHub Actions checks complete. Native D3D11 parity, responsive screenshots, interaction regression tests and visual tuning remain open. Record exact commit and check results when this work is pushed.
+
+
+## Animation control placement clarification — 2026-12-08
+
+Cloud Animation and the Day/Night Sun Cycle have been moved into the existing shared **Animation Controls** section alongside the existing Water Wave Animation and Water Texture Animation toggles. They are no longer presented as a separate environment animation panel. Per-layer Cloud Speed and Wind Direction remain with each cloud layer.

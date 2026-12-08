@@ -43,7 +43,7 @@ Imported environment and cloud images are embedded in project data. The UI limit
 
 ## 4. Environment animation
 
-Cloud motion is integrated into the Environment Animation group, not exposed as a separate toolbar system. The shared group has:
+Cloud motion is integrated into the existing **Animation Controls** section within the Environment inspector, alongside the existing Water Animation toggles. It is not exposed as a separate toolbar system or competing animation panel. The shared control group has:
 - Master Environment Animation toggle.
 - Cloud Animation sub-toggle.
 - Day/Night Sun Cycle sub-toggle.
@@ -70,7 +70,7 @@ The Environment inspector exposes sun azimuth/elevation, colour and intensity. T
 
 - All six primary sky modes switch exclusively without stale previous backgrounds.
 - Six-face and left-cross cube orientations match a labelled reference cube.
-- Left-cross importer rejects missing/duplicate assignments and saves/reopens the applied mapping.
+- Left-cross importer rejects missing/duplicate assignments and saves/reopens the applied mapping. Live preview while the modal draft is being edited remains an explicit follow-up.
 - HDRI and LDR panorama colour-space handling is correct.
 - Gradient and space controls update live.
 - Flat cloud layers support noise and imported seamless image textures, with per-layer settings.
