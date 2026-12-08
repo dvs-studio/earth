@@ -444,3 +444,19 @@ Detailed active instructions are in:
 ### Fill-control clarification — 2026-12-08 (latest owner correction)
 
 The Fill control next to Material Mixer means **Displacement Influence Fill only**. It writes the scalar influence layer/payload for the current Mixer Surface/Cave target. It is not a gallery-texture or RGB bucket fill. On Cave export, this influence is combined with the highest valid SDF surface-height sample, with a contribution control and normal derivation from the combined height. The old `Material Fill` / `TextureFillBucket` button and `applyTextureFillBucket` implementation are legacy and must be audited, removed or repurposed; do not present them as the requested Fill. This correction supersedes older handover passages that describe a gallery Material Fill bucket.
+
+
+## Latest owner handoff — active-layer Mixer, Layer Fill and Volcanic Pins (2026-12-08)
+
+**This is the current instruction set.** Older handover passages prescribing scalar-only Displacement Influence Fill, Material Fill removal as the intended product workflow, or implicit topmost-Surface routing are superseded by docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md and Decision D-032.
+
+- One shared Photoshop-style layer manager for Surface and Cave, with explicit domain labels and common controls.
+- Surface and Cave are never merged or flattened together. Flattening is same-domain only; Cave layers also require the same compatible Cave owner.
+- Opacity controls visible appearance. Layer Fill is a per-layer grayscale-displacement contribution slider (0–100%). All eligible grayscale sources combine into one final displacement result. Layer Blend Mode controls compatible visible layer compositing.
+- Manual Paint is brush/stroke-driven. Material Mixer is a separate contextual procedural operation that selects gallery texture/PBR sources, automatically tiles and blends them across the selected active layer using Surface slope/elevation/weights/noise or Cave SDF/classification masks, previews live, then Applies/Cancel as one undoable operation. It is not a layer and does not dispatch brush strokes.
+- Mixer source entries are part of the active layer's recipe, not another visible stack. Do not target the topmost Surface layer by default when another layer is selected.
+- Cave–Landscape Opening Blend is a separate non-destructive geometry/material transition. Preserve Cave SDF geometry and keep Surface/Cave layer data separate.
+- Volcanic system has exactly two pin types: Vent & Hornito Cluster (one to three seeded structures; depth generated automatically; no manual depth, material or paint control; only host blend and seed are exposed) and Procedural Crater (one parametric crater per pin). Both snap to Surface/Cave and remain editable/repositionable after export preparation.
+- Follow docs/VOLCANIC_FEATURE_PINS.md, docs/ACTIVE_TASKS.md and the authoritative coding injection in docs/AI_STUDIO_EXECUTION_COMMAND.md.
+
+Source audit at 627e45305cc8f7587ba648de75a08e17491e8eb7 found useful but partial CPU mixer and Cave foundations; shared layer workflow and full Mixer interaction remain implementation work. This documentation update is not a source implementation or test pass.
