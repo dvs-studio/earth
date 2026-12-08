@@ -30,7 +30,7 @@ The Mixer has a Target dropdown with only:
 Target-selection rules:
 1. When the current active layer belongs to Cave, automatically select Cave.
 2. Otherwise automatically select Surface.
-3. With Surface selected and no explicit compatible target layer selected, apply the operation to the topmost Surface layer.
+3. With Surface selected, always apply to the topmost Surface layer in the Surface stack, regardless of lower selected Surface layers. This is the deterministic Fill target.
 4. With Cave selected, apply to the currently active Cave layer. If no Cave layer is active, require an explicit Cave layer selection; never redirect the operation silently to Surface.
 5. A user may deliberately change the dropdown. Changing scope must update the visible controls and target summary immediately.
 6. Switching workspaces/tools must not retain a stale target that points at a deleted, locked, hidden or incompatible layer. Validate the target before every operation.
