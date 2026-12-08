@@ -94,7 +94,7 @@ Grass distribution has two distinct modes: whole-field procedural distribution w
 ## D-018 — Workspace sizing and horizontal tool shelf
 
 **Status:** Accepted owner direction (2026-12-07); implementation pending.  
-Keep the tool shelf horizontal with horizontal scrolling when width is insufficient. Minimum button size defaults to 60×60 CSS px and is user-editable in Settings. Add a separate Interface Scale setting. This supersedes prior 44px minimum guidance. Group Material Mixer and Displacement Influence Fill together visually; Fill changes scalar displacement influence only.
+Keep the tool shelf horizontal with horizontal scrolling when width is insufficient. Minimum button size defaults to 60×60 CSS px and is user-editable in Settings. Add a separate Interface Scale setting. This supersedes prior 44px minimum guidance. Show Manual Paint and Material Mixer as clearly distinct contextual modes; Layer Fill is a per-layer grayscale-displacement contribution property.
 
 ## D-019 — Ocean modifier, Water Level animation and export
 
