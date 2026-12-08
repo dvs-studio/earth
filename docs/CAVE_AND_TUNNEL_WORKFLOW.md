@@ -24,7 +24,7 @@ There is one contextual Material Mixer window, shown only while the Material Mix
 
 - An active Cave layer automatically selects Cave.
 - Otherwise the dropdown defaults to Surface.
-- Surface applies to the topmost Surface layer when there is no explicit compatible Surface target.
+- Surface always applies to the topmost Surface layer, irrespective of lower selected Surface layers.
 - Cave applies to the active/selected Cave layer; never silently redirect a missing Cave target to Surface.
 - Cave surface assignment (floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) lives inside this same Mixer window as classification/selection masks. Direct viewport picking overrides automatic classification until cleared.
 - Cave surface assignment is not an independent persistent layer list or a second cave mixer window.
