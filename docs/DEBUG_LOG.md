@@ -99,7 +99,7 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Required: 65% visual tool button/icon/font scale with minimum 44px touch target; double tap opens tool-specific right flyout; left N-panel split into upper asset/brush presets and lower sample projects.
 - Status: Open.
 
-### DBG-0011 — Texture bucket and pixel-region export selection
+### DBG-0011 — Legacy texture bucket code and pixel-region export selection (Fill semantics superseded 2026-12-08)
 - Finding: existing MaterialTool has a fill enum and onFillMaterial callback, but this is channel fill, not a verified texture/UV-aware bucket.
 - Required: contiguous/global texture fill and pixel selection (rectangle/lasso) for non-destructive selected-region export with UV offset metadata.
 - Status: Open.
@@ -166,7 +166,7 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - **DBG-0006 & DBG-0020 (Water Readability & Animated Ocean):** Added custom depth-tinted shallow-to-deep shoreline shader, foam crest & Fresnel specular attenuation, plus `Animated Ocean` toggle & procedural wave speed/scale/seed controls (`TerrainViewportController.ts`, `SettingsModal.tsx`).
   - **DBG-0007 & DBG-0015 (Diagnostics & Opt-In Texture Optimisation):** Expanded `DiagnosticsModal` with frame times, draw calls, triangles, geometry/texture counts, derivative cache entries, VRAM estimate, `maxTextureSize`, and sparse `ChunkedSdfVolume` chunk stats. Added opt-in (default OFF) `textureOptimizationEnabled` & `maxTextureWidth` derivative cache (`textureOptimizer.ts`, `SettingsModal.tsx`).
   - **DBG-0010 & DBG-0012 (Compact Tool Shelf, Flyouts, Split N-Panel & Touch Override):** Applied 65% visual shelf scaling (`LeftToolShelf.tsx`) with `>= 44×44` px touch hit targets, double-tap contextual right N-panel flyout, `560ms` long-press help, split `LeftScenePanel` (presets + sample thumbnails with `SampleConfirmModal`), `TouchNavigationStateMachine` (`800ms` touch grace + 2-finger Hand override until all fingers release), and unlocked polar orbit (`maxPolarAngle = PI - 0.04`).
-  - **DBG-0011 (Texture Fill Bucket & Pixel Export Selection):** Implemented undoable contiguous/global `applyTextureFillBucket` (`TerrainDocument.ts`) and non-destructive `Rect`/`Lasso`/`Wand` selection (`TextureSelectionModal.tsx`, `TextureExportSelection.ts`) with boolean ops, crop toggle, PNG export, and UV crop JSON sidecar.
+  - **DBG-0011 (Texture Fill Bucket & Pixel Export Selection):** Legacy undoable contiguous/global `applyTextureFillBucket` (`TerrainDocument.ts`) exists, and non-destructive `Rect`/`Lasso`/`Wand` selection (`TextureSelectionModal.tsx`, `TextureExportSelection.ts`) with boolean ops, crop toggle, PNG export, and UV crop JSON sidecar.
   - **DBG-0014, DBG-0016, DBG-0017, DBG-0018, DBG-0019 (Paths, Volumetric Cave System & SDF Tunnels):** Added `ChunkedSdfVolume` (`src/engine/ChunkedSdfVolume.ts`, `native/volume/CaveAndTunnel.cpp`), `NewCaveModal` with geometry-invariant material seed, 7-class `classifyCaveSurfacePoint` + direct viewport picking, separate `CaveColourLayer` stack + exact `0..1` `Sand-to-Clay` substrate, hidden-by-default scalar `displacementDetail`, `CaveExportModal` live 7-map preview & derivative export, and swept-SDF `cave-tunnel` path carving separated from `Bake to Terrain` and standalone `Generate Path Mesh`.
   - **DBG-0021 (Preloader & Rounded Styling):** Added readiness-gated `StartupPreloader` and shared rounded control / configurable panel opacity tokens in `src/index.css`.
 - **Remaining Unverified / Deferred Items (Strict Truth Discipline):**
@@ -181,7 +181,7 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 **Status: ACTIVE requirements; implementation/visual QA pending.** Add whole-field distribution with count/density, positive and inverse clumping, position/scale/rotation randomisation and exclusion brush; add separate manual spray scatter. Each grass distribution layer gets its own Particle System window regardless of direct/indirect mode. Manual placed/sprayed sets get independent layer windows. Use accordion groups by layer type, hide/preview and persistent settings. Reuse geometry/materials; instance buffers and per-instance records still consume memory. Test deterministic seeds, exclusion, save/reopen, LOD and memory budgets. Grass-card editor/template authoring is active; its implementation is pending.
 
 ### DBG-0025 — Tool shelf sizing, Interface Scale and material-control grouping (2026-12-07)
-**Status: Implemented in TS/CSS/React UI; responsive DOM/screenshot QA pending.** Horizontal single-row `LeftToolShelf` (`flex-nowrap overflow-x-auto`) with Settings-editable `toolButtonMinSize` (default `60×60px`, clamp `44..88`) and `interfaceScale` (`1.0`, clamp `0.8..1.35`) bound to `--tool-btn-min` / `--ui-scale`, replacing `animatedOcean` in Settings; visual grouping of `Material Fill` & `Material Mixer` in `LeftToolShelf.tsx` and `RightInspector.tsx` while preserving separate operations.
+**Status: Implemented in TS/CSS/React UI; responsive DOM/screenshot QA pending.** Horizontal single-row `LeftToolShelf` (`flex-nowrap overflow-x-auto`) with Settings-editable `toolButtonMinSize` (default `60×60px`, clamp `44..88`) and `interfaceScale` (`1.0`, clamp `0.8..1.35`) bound to `--tool-btn-min` / `--ui-scale`, replacing `animatedOcean` in Settings; visual grouping of legacy `Material Fill` & `Material Mixer` controls in `LeftToolShelf.tsx` and `RightInspector.tsx`; Fill UI must be changed to scalar Displacement Influence only.
 
 ### DBG-0026 — Ocean modifier, Water Level animation, edge clipping and export closure (2026-12-07)
 **Status: Implemented & verified in CPU/TS/GLSL/C++20/HLSL; live visual WebGL/D3D11 check pending.**
@@ -244,3 +244,11 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - **Vegetation finding:** Existing grass weights, simple scatter instances and brush assets are not the requested system. No transparent PNG blade/tuft and blossom/petal authoring, 1-unit group compiler, whole-field particle layers, 10-second spray grouping, Particle System windows or source-type export grouping found.
 - **Documents updated:** `docs/ACTIVE_TASKS.md`, `docs/AI_STUDIO_EXECUTION_COMMAND.md`, `AGENTS.md`, `docs/DECISIONS.md`, `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`, `docs/PATH_SYSTEM_AND_EXPORT.md`, `docs/CAVE_AND_TUNNEL_WORKFLOW.md`, `docs/OCEAN_MODIFIER_AND_EXPORT.md`, `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`, and this log. Status/roadmap/handover/parity updates are tracked separately.
 - **Verification:** No builds or tests were run for this documentation-only task. Do not mark the source tasks implemented until code, migration and acceptance tests pass.
+
+
+#### DBG-0032 addendum — Fill control clarification (2026-12-08)
+- Owner correction: the Fill action grouped with Material Mixer is **Displacement Influence Fill only**. It modifies scalar influence and is combined with the highest valid SDF surface-height sample for Cave export.
+- It must not be a gallery texture, RGB/albedo, material-weight or cave-assignment fill.
+- Current `applyTextureFillBucket` and Material Fill button are legacy code/UI. Audit consumers and retire or repurpose them; they are not the approved Fill feature.
+- The Mixer Surface/Cave target dropdown determines the domain and relevant active/topmost layer. Scalar influence is stored as a special hidden-by-default layer/payload with independent preview and undo.
+- Status: Active; source implementation pending. No new code/tests were run for this documentation correction.
