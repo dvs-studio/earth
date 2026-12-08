@@ -68,6 +68,7 @@ const { DEFAULT_PREFERENCES, sanitizePreferences } = await import(
   pathToFileURL(path.join(engineDir, 'preferences.js')).href
 );
 const {
+  LANDSCAPE_WATER_BASE_RADIUS,
   MAX_WATER_RADIUS,
   PURE_CLAY_RGB,
   clampWaterRadius,
@@ -76,6 +77,7 @@ const {
   buildWaterPlaneExportMesh,
   generatePureClayRgba,
   buildFourSidedPerimeterFillMesh,
+  resolveOceanAddedDistance,
   validatePerimeterFillMesh,
 } = await import(pathToFileURL(path.join(engineDir, 'WaterAndExport.js')).href);
 const { sharedBrushMaskSampler } = await import(
@@ -486,11 +488,41 @@ const minPrefs = sanitizePreferences({ toolButtonMinSize: 12, interfaceScale: 0.
 assert.equal(minPrefs.toolButtonMinSize, 44, 'toolButtonMinSize clamps at 44');
 assert.equal(minPrefs.interfaceScale, 0.8, 'interfaceScale clamps at 0.8');
 
-// Bounded water radius & edge clipping
-assert.equal(MAX_WATER_RADIUS, 64);
-const overClamp = clampWaterRadius(120, HALF_WORLD);
-assert.equal(overClamp.clamped, true);
-assert.equal(overClamp.effective, HALF_WORLD);
+assert.equal(DEFAULT_PREFERENCES.fpvEdgeShadowOpacity, 0.55);
+assert.equal(DEFAULT_PREFERENCES.fpvEdgeGlowColor, '#38bdf8');
+assert.equal(DEFAULT_PREFERENCES.fpvEdgeGlowOpacity, 0.35);
+assert.equal(DEFAULT_PREFERENCES.orbitPolarLockEnabled, false);
+assert.equal(DEFAULT_PREFERENCES.diagnosticPreloaderEnabled, true);
+const fpvPrefs = sanitizePreferences({
+  fpvEdgeShadowOpacity: 1.5,
+  fpvEdgeGlowColor: '#34D399',
+  fpvEdgeGlowOpacity: -0.2,
+  orbitPolarLockEnabled: true,
+  diagnosticPreloaderEnabled: false,
+});
+assert.equal(fpvPrefs.fpvEdgeShadowOpacity, 1);
+assert.equal(fpvPrefs.fpvEdgeGlowColor, '#34d399');
+assert.equal(fpvPrefs.fpvEdgeGlowOpacity, 0);
+assert.equal(fpvPrefs.orbitPolarLockEnabled, true);
+assert.equal(fpvPrefs.diagnosticPreloaderEnabled, false);
+
+// Outward ocean distance radius: 64m landscape floor, custom values extend outward (up to 512m)
+assert.equal(LANDSCAPE_WATER_BASE_RADIUS, 64);
+assert.equal(MAX_WATER_RADIUS, 512);
+const belowBaseClamp = clampWaterRadius(24, HALF_WORLD);
+assert.equal(belowBaseClamp.clamped, true, 'Values below landscape base clamp up to 64m');
+assert.equal(belowBaseClamp.effective, HALF_WORLD);
+assert.equal(belowBaseClamp.addedDistance, 0);
+
+const outwardExtend = clampWaterRadius(120, HALF_WORLD);
+assert.equal(outwardExtend.clamped, false, 'Added ocean distance extends outward past 64m landscape');
+assert.equal(outwardExtend.effective, 120);
+assert.equal(outwardExtend.addedDistance, 56);
+assert.equal(resolveOceanAddedDistance(96, HALF_WORLD), 32);
+
+const hugeExtendClamp = clampWaterRadius(900, HALF_WORLD);
+assert.equal(hugeExtendClamp.clamped, true);
+assert.equal(hugeExtendClamp.effective, MAX_WATER_RADIUS);
 
 // Plane mode: strictly 1x1 flat regardless of waveTime or subdivision
 const planeEnv = {
@@ -500,7 +532,7 @@ const planeEnv = {
   waterSurfaceMode: 'plane',
   waterWaveAnimation: false,
   waterTextureAnimation: true,
-  waterRadius: 48,
+  waterRadius: 64,
 };
 const planeMeshT0 = buildWaterPlaneExportMesh(planeEnv, false, 0.0);
 const planeMeshT5 = buildWaterPlaneExportMesh(planeEnv, false, 5.0);
@@ -516,11 +548,11 @@ assert.deepEqual(
   'Texture animation mode does not deform Plane geometry'
 );
 assert.ok(
-  Math.abs(planeMeshT0.bounds.maxX - 48) < 1e-4 && Math.abs(planeMeshT0.bounds.maxZ - 48) < 1e-4,
-  'Bounded water plane fits exact waterRadius without terrain overhang'
+  Math.abs(planeMeshT0.bounds.maxX - 64) < 1e-4 && Math.abs(planeMeshT0.bounds.maxZ - 64) < 1e-4,
+  'Default water plane fits exact landscape base radius'
 );
 
-// Ocean mode: capability-bounded subdivision & deterministic wave height
+// Ocean mode: capability-bounded subdivision, outward distance extension & deterministic wave height
 const swSub = capOceanSubdivision(96, 'advanced', true);
 assert.equal(swSub.effective, 32, 'Software GL caps Ocean subdivision at 32');
 assert.equal(swSub.wasCapped, true);
@@ -529,7 +561,7 @@ const oceanEnv = {
   ...planeEnv,
   waterSurfaceMode: 'ocean',
   waterWaveAnimation: true,
-  waterRadius: 200, // deliberately oversize to verify clamping
+  waterRadius: 112, // +48m outward beyond 64m landscape edge
   oceanModifier: {
     subdivision: 48,
     waveScale: 1.2,
@@ -543,10 +575,10 @@ const oceanEnv = {
 const oceanMesh = buildWaterPlaneExportMesh(oceanEnv, false, 1.5);
 assert.equal(oceanMesh.isFlat, false);
 assert.equal(oceanMesh.subdivisions, 48);
-assert.equal(oceanMesh.effectiveRadius, HALF_WORLD);
+assert.equal(oceanMesh.effectiveRadius, 112);
 assert.ok(
-  oceanMesh.bounds.maxX <= HALF_WORLD + 1e-4 && oceanMesh.bounds.minX >= -HALF_WORLD - 1e-4,
-  'Oversize Ocean waterRadius clamps strictly within terrain bounds'
+  Math.abs(oceanMesh.bounds.maxX - 112) < 1e-4 && Math.abs(oceanMesh.bounds.minX - (-112)) < 1e-4,
+  'Ocean waterRadius extends outward past 64m landscape perimeter'
 );
 const waveRef = evaluateOceanWaveHeight(
   oceanMesh.positions[0],
@@ -565,7 +597,7 @@ waterDoc.environment.waterSurfaceMode = 'ocean';
 waterDoc.environment.waterWaveAnimation = true;
 waterDoc.environment.waterTextureAnimation = true;
 waterDoc.environment.waterOpacity = 0.58;
-waterDoc.environment.waterRadius = 40;
+waterDoc.environment.waterRadius = 104;
 waterDoc.environment.oceanModifier.waveAmplitude = 0.72;
 waterDoc.exportOptions.includeWaterSurface = false;
 waterDoc.exportOptions.perimeterFill = {
@@ -582,7 +614,7 @@ assert.equal(waterReloaded.environment.waterSurfaceMode, 'ocean');
 assert.equal(waterReloaded.environment.waterWaveAnimation, true);
 assert.equal(waterReloaded.environment.waterTextureAnimation, true);
 assert.ok(Math.abs(waterReloaded.environment.waterOpacity - 0.58) < 1e-4);
-assert.equal(waterReloaded.environment.waterRadius, 40);
+assert.equal(waterReloaded.environment.waterRadius, 104);
 assert.ok(Math.abs(waterReloaded.environment.oceanModifier.waveAmplitude - 0.72) < 1e-4);
 assert.equal(waterReloaded.exportOptions.includeWaterSurface, false);
 assert.equal(waterReloaded.exportOptions.perimeterFill.enabled, true);

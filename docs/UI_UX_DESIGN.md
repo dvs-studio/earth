@@ -259,6 +259,30 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 ## 2026-12-07 — final owner correction: Water Level animation and perimeter fill
 
 - Water Level window has two independent toggles: **Wave Animation** and **Texture Animation**. Plane mode remains geometrically flat and permits only texture/material animation. Ocean modifier mode permits both wave and texture animation independently. Neither toggle belongs in general Settings.
-- Optional export closure is four-sided perimeter land-fill geometry extruded below the landscape. Use pure-clay base texture as a dedicated material on the extruded depth alone, outside the landscape surface-material environment. Expose downward depth and outward extension separately; keep fill, water plane and terrain height separate.
+- Export terrain height, water plane and clay perimeter fill remain separate components.
 - Keep tool shelf horizontal with horizontal scrolling. Minimum button size defaults to 60px and remains editable in Settings; Interface Scale remains independently editable there.
 - Vegetation is a future phase and not current implementation scope. Its future requirements are in `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`.
+
+## 2026-12-07 — Viewport controls slider, split touch/PC FPV, Settings toggles & outward ocean distance
+
+### Viewport Controls Bar horizontal slider
+- Arrange the viewport toolbar groups (`Tool / Orbit`, `Cam / FPV`, `Lit PBR / Elev / Slope / Contours / Wire`, `3D / Iso / Top / Front + Chunk Bounds Grid`) inside a single-row left-to-right scrollable track (`.viewport-slider-track`, `overflow-x-auto flex-nowrap`).
+- Keep Left N-panel toggle pinned outside the left edge of the slider and right-side Assets + Inspector N-panel toggles pinned outside the right edge so drawer toggles never scroll off-screen.
+
+### FPV navigation — Touchscreen vs Desktop/PC
+- **Touchscreen mode only (`inputMode === 'touch'` or `auto` on touch hardware):**
+  - Full left half (`0–50%`) of the viewport acts as a floating relative movement zone paired with a retained bottom-left circular ring & tracking knob indicator.
+  - Full right half (`50–100%`) of the viewport acts as a relative look-drag zone (`yaw`/`pitch`).
+  - Bottom-left and bottom-right corner/edge overlays use **2 radial gradients** (outer black edge shadow gradient + inner configurable glow color gradient, each with an independent Settings opacity slider) to signal active touchscreen FPV mode without blocking buttons.
+- **PC / Mouse mode:**
+  - Direct canvas mouse drag rotates camera look (without requiring Pointer Lock; an explicit optional **Lock Look** button remains available).
+  - **Mouse Wheel** moves FPV forward/backward; **`Shift + Mouse Wheel`** strafes left/right alongside `WASD`/Arrow keys.
+
+### Settings additions
+- **Touchscreen FPV Edge Shadow & Glow:** Black Dark Edge Shadow Opacity (`0..1`), Accent Glow Color swatches/picker, Accent Glow Opacity (`0..1`), plus live preview swatch.
+- **Orbit Polar Axis Lock:** Manual toggle switching between **Unlocked** (`0.04..π - 0.04`, under-arch/cave tilt allowed) and **Locked** (`0.04..π/2 - 0.04`, horizon clamped).
+- **Startup Diagnostic Preloader:** Enable/disable toggle for showing the `StartupPreloader` readiness progress overlay on startup (background readiness/autosave probe still runs cleanly and recoverable error curtains remain guarded).
+
+### Ocean Distance Radius outward extension
+- Water Level **Ocean Distance (+ Outward)** treats the landscape boundary (`64 m` half-world) as the inner minimum floor (`waterRadius >= 64 m`) and extends outward (`64 + added`, up to `512 m`) instead of shrinking inside the terrain.
+

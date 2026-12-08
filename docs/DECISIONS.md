@@ -116,3 +116,9 @@ Water Level controls contain separate Wave Animation and Texture Animation toggl
 
 **Status:** Accepted owner clarification (2026-12-07).  
 The optional perimeter closure is a separate four-sided land-fill/depth geometry extruded below the landscape. Use the pure-clay base texture as a dedicated material for this extruded depth alone, outside the landscape surface-material environment. Downward depth and outward extension are independently adjustable. Export terrain height, water plane and clay perimeter fill as separate components.
+
+## D-023 — Viewport controls horizontal slider, dual-device FPV navigation, settings controls, and outward ocean distance
+
+**Status:** Accepted owner direction & implemented locally (2026-12-07).  
+Arrange the Viewport Controls Bar groups (`Tool/Orbit`, `Cam/FPV`, `Lit PBR/Elev/Slope/Contours/Wire`, and `3D/Iso/Top/Front + Chunk Bounds Grid`) inside a horizontal single-row scrollable slider excluding the pinned N-panel toggle buttons. Restrict automatic half-viewport FPV touch control (left 0–50% floating move + retained bottom-left circular indicator knob; right 50–100% look) and two-gradient bottom-edge shadow/glow indicators exclusively to touchscreen mode; on PC mouse mode, enable direct canvas drag-to-look alongside Mouse Wheel forward/backward and `Shift + Mouse Wheel` left/right strafing. Add Settings controls for touch dark-shadow opacity, accent glow color + opacity, Orbit Polar Axis Lock toggle, and Diagnostic Preloader toggle. Correct Ocean Distance Radius so the `64 m` landscape half-world is the minimum inner radius floor and custom user additions (`0..448 m`) extend outward up to `512 m`, fading smoothly into open ocean beyond the terrain border in GLSL and HLSL.
+

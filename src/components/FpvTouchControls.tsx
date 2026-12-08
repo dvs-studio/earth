@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Footprints, LogOut, Mouse } from 'lucide-react';
 import { FpvInputMode } from '../engine/types';
 
@@ -7,10 +7,25 @@ interface FpvTouchControlsProps {
   inputMode: FpvInputMode;
   pointerLocked: boolean;
   isTouchDevice: boolean;
+  edgeShadowOpacity: number;
+  edgeGlowColor: string;
+  edgeGlowOpacity: number;
   onMoveStick: (dx: number, dz: number) => void;
   onLookDrag: (yawDeltaPx: number, pitchDeltaPx: number) => void;
   onRequestPointerLock: () => void;
   onExitFpv: () => void;
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return { r: 56, g: 189, b: 248 };
+  const n = parseInt(clean, 16);
+  if (!Number.isFinite(n)) return { r: 56, g: 189, b: 248 };
+  return {
+    r: (n >> 16) & 255,
+    g: (n >> 8) & 255,
+    b: n & 255,
+  };
 }
 
 export const FpvTouchControls: React.FC<FpvTouchControlsProps> = ({
@@ -18,33 +33,53 @@ export const FpvTouchControls: React.FC<FpvTouchControlsProps> = ({
   inputMode,
   pointerLocked,
   isTouchDevice,
+  edgeShadowOpacity,
+  edgeGlowColor,
+  edgeGlowOpacity,
   onMoveStick,
   onLookDrag,
   onRequestPointerLock,
   onExitFpv,
 }) => {
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [leftActive, setLeftActive] = useState(false);
   const movePointerIdRef = useRef<number | null>(null);
-  const moveCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const moveOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lookPointerIdRef = useRef<number | null>(null);
   const lookLastRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const rgb = useMemo(() => hexToRgb(edgeGlowColor), [edgeGlowColor]);
 
   if (!visible) return null;
 
   const showTouchPads =
     inputMode === 'touch' || (inputMode === 'auto' && isTouchDevice);
 
+  const shadowAlpha = Math.max(0, Math.min(1, edgeShadowOpacity));
+  const glowAlpha = Math.max(0, Math.min(1, edgeGlowOpacity));
+
+  // Dual-gradient bottom edge indicators: black shadow layer + configurable color glow layer
+  const leftEdgeBackground = [
+    `radial-gradient(ellipse 92% 72% at 0% 100%, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${glowAlpha}) 0%, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(glowAlpha * 0.28).toFixed(3)}) 44%, transparent 74%)`,
+    `radial-gradient(ellipse 100% 78% at 0% 100%, rgba(0, 0, 0, ${shadowAlpha}) 0%, rgba(0, 0, 0, ${(shadowAlpha * 0.45).toFixed(3)}) 48%, transparent 78%)`,
+  ].join(', ');
+
+  const rightEdgeBackground = [
+    `radial-gradient(ellipse 92% 72% at 100% 100%, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${glowAlpha}) 0%, rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(glowAlpha * 0.28).toFixed(3)}) 44%, transparent 74%)`,
+    `radial-gradient(ellipse 100% 78% at 100% 100%, rgba(0, 0, 0, ${shadowAlpha}) 0%, rgba(0, 0, 0, ${(shadowAlpha * 0.45).toFixed(3)}) 48%, transparent 78%)`,
+  ].join(', ');
+
   return (
     <>
-      {/* Top-center compact FPV HUD bar clear of topbars */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-[#14181d]/95 border border-[#303a47] rounded-[var(--radius-panel)] px-3 py-1.5 shadow-lg text-xs max-w-[calc(100%-1.5rem)]">
+      {/* Top-center compact FPV HUD bar */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-[#14181d]/95 border border-[#303a47] rounded-[var(--radius-panel)] px-3 py-1.5 shadow-lg text-xs max-w-[calc(100%-1.5rem)]">
         <Footprints className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
         <span className="text-[#dce3eb] truncate">
           {showTouchPads
-            ? 'Walk Mode · Left Stick Move · Right Pad Look'
+            ? 'Walk Mode · Left Half Move · Right Half Look'
             : pointerLocked
-              ? 'Walk Mode · WASD Move · Shift Run · Esc Release'
-              : 'Walk Mode · Click viewport to lock mouse or press Exit'}
+              ? 'Walk Mode · WASD Move · Wheel Move · Shift+Wheel Strafe · Esc Release'
+              : 'Walk Mode · Drag Look · Wheel Move · Shift+Wheel Strafe'}
         </span>
         {!showTouchPads && !pointerLocked && (
           <button
@@ -66,93 +101,131 @@ export const FpvTouchControls: React.FC<FpvTouchControlsProps> = ({
         </button>
       </div>
 
-      {/* Touch Dual Virtual Controls (>=44px targets, portrait & landscape safe) */}
+      {/* Touchscreen ONLY: Full Left-Half Move & Full Right-Half Look Floating Zones + Dual-Gradient Edge Shadows */}
       {showTouchPads && (
-        <div
-          className="pointer-events-none absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex items-end justify-between gap-4"
-          aria-label="FPV Touch Navigation Controls"
-        >
-          {/* Left Virtual Movement Joystick */}
+        <>
+          {/* Interactive Half-Viewport Touch Zones */}
           <div
-            role="application"
-            aria-label="FPV Movement Joystick"
-            className="pointer-events-auto relative w-28 h-28 rounded-full bg-[#12161b]/85 border-2 border-[#364252] touch-none select-none grid place-items-center shadow-lg"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              movePointerIdRef.current = e.pointerId;
-              moveCenterRef.current = {
-                x: rect.left + rect.width / 2,
-                y: rect.top + rect.height / 2,
-              };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (movePointerIdRef.current !== e.pointerId) return;
-              e.stopPropagation();
-              const maxR = 38;
-              const dxRaw = e.clientX - moveCenterRef.current.x;
-              const dyRaw = e.clientY - moveCenterRef.current.y;
-              const dist = Math.hypot(dxRaw, dyRaw);
-              const clamped = dist > maxR ? maxR / dist : 1;
-              const nx = dxRaw * clamped;
-              const ny = dyRaw * clamped;
-              setKnobOffset({ x: nx, y: ny });
-              onMoveStick(nx / maxR, ny / maxR);
-            }}
-            onPointerUp={(e) => {
-              if (movePointerIdRef.current !== e.pointerId) return;
-              movePointerIdRef.current = null;
-              setKnobOffset({ x: 0, y: 0 });
-              onMoveStick(0, 0);
-            }}
-            onPointerCancel={() => {
-              movePointerIdRef.current = null;
-              setKnobOffset({ x: 0, y: 0 });
-              onMoveStick(0, 0);
-            }}
+            className="absolute inset-0 z-20 flex"
+            aria-label="FPV Touchscreen Half-Viewport Controls"
           >
-            <div className="w-11 h-11 rounded-full bg-[#38bdf8]/20 border border-[#38bdf8]/60 pointer-events-none" />
+            {/* Left Half: Auto-floating movement control anchored to touch-down point */}
             <div
-              className="absolute w-11 h-11 rounded-full bg-[#38bdf8] border-2 border-[#08131d] shadow pointer-events-none"
-              style={{
-                transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+              role="application"
+              aria-label="FPV Left Viewport Movement Zone"
+              className="w-1/2 h-full touch-none select-none pointer-events-auto"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                movePointerIdRef.current = e.pointerId;
+                moveOriginRef.current = { x: e.clientX, y: e.clientY };
+                setLeftActive(true);
+                setKnobOffset({ x: 0, y: 0 });
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore capture restriction
+                }
+              }}
+              onPointerMove={(e) => {
+                if (movePointerIdRef.current !== e.pointerId) return;
+                e.stopPropagation();
+                const maxDragR = 52;
+                const indicatorMaxR = 24;
+                const dxRaw = e.clientX - moveOriginRef.current.x;
+                const dyRaw = e.clientY - moveOriginRef.current.y;
+                const dist = Math.hypot(dxRaw, dyRaw);
+                const clampRatio = dist > maxDragR ? maxDragR / dist : 1;
+                const nx = (dxRaw * clampRatio) / maxDragR;
+                const ny = (dyRaw * clampRatio) / maxDragR;
+                setKnobOffset({ x: nx * indicatorMaxR, y: ny * indicatorMaxR });
+                onMoveStick(nx, ny);
+              }}
+              onPointerUp={(e) => {
+                if (movePointerIdRef.current !== e.pointerId) return;
+                movePointerIdRef.current = null;
+                setLeftActive(false);
+                setKnobOffset({ x: 0, y: 0 });
+                onMoveStick(0, 0);
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              }}
+              onPointerCancel={(e) => {
+                if (movePointerIdRef.current !== e.pointerId) return;
+                movePointerIdRef.current = null;
+                setLeftActive(false);
+                setKnobOffset({ x: 0, y: 0 });
+                onMoveStick(0, 0);
+              }}
+            />
+
+            {/* Right Half: Auto-floating camera look control */}
+            <div
+              role="application"
+              aria-label="FPV Right Viewport Look Zone"
+              className="w-1/2 h-full touch-none select-none pointer-events-auto"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                lookPointerIdRef.current = e.pointerId;
+                lookLastRef.current = { x: e.clientX, y: e.clientY };
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore capture restriction
+                }
+              }}
+              onPointerMove={(e) => {
+                if (lookPointerIdRef.current !== e.pointerId) return;
+                e.stopPropagation();
+                const dx = e.clientX - lookLastRef.current.x;
+                const dy = e.clientY - lookLastRef.current.y;
+                lookLastRef.current = { x: e.clientX, y: e.clientY };
+                onLookDrag(dx, dy);
+              }}
+              onPointerUp={(e) => {
+                if (lookPointerIdRef.current !== e.pointerId) return;
+                lookPointerIdRef.current = null;
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              }}
+              onPointerCancel={(e) => {
+                if (lookPointerIdRef.current === e.pointerId) {
+                  lookPointerIdRef.current = null;
+                }
               }}
             />
           </div>
 
-          {/* Right Look Pad */}
+          {/* Bottom-Left Dual-Gradient Edge Shadow + Retained Circular Knob Indicator */}
           <div
-            role="application"
-            aria-label="FPV Look Touch Pad"
-            className="pointer-events-auto w-32 h-28 rounded-[var(--radius-panel)] bg-[#12161b]/85 border-2 border-[#364252] touch-none select-none flex flex-col items-center justify-center text-[10px] text-[#8d96a3] shadow-lg"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              lookPointerIdRef.current = e.pointerId;
-              lookLastRef.current = { x: e.clientX, y: e.clientY };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (lookPointerIdRef.current !== e.pointerId) return;
-              e.stopPropagation();
-              const dx = e.clientX - lookLastRef.current.x;
-              const dy = e.clientY - lookLastRef.current.y;
-              lookLastRef.current = { x: e.clientX, y: e.clientY };
-              onLookDrag(dx, dy);
-            }}
-            onPointerUp={(e) => {
-              if (lookPointerIdRef.current === e.pointerId) {
-                lookPointerIdRef.current = null;
-              }
-            }}
-            onPointerCancel={() => {
-              lookPointerIdRef.current = null;
-            }}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 bottom-0 z-25 w-52 h-40 max-[640px]:w-40 max-[640px]:h-32"
+            style={{ backgroundImage: leftEdgeBackground }}
           >
-            <span className="font-semibold text-[#dce3eb]">LOOK PAD</span>
-            <span>Drag to turn camera</span>
+            <div
+              className={`absolute left-3.5 bottom-[max(0.85rem,env(safe-area-inset-bottom))] w-20 h-20 rounded-full border grid place-items-center transition-colors ${
+                leftActive ? 'bg-black/45 border-white/30' : 'bg-black/30 border-white/15'
+              }`}
+            >
+              <div
+                className="w-8 h-8 rounded-full border-2 shadow-md transition-transform duration-75"
+                style={{
+                  transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+                  backgroundColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${leftActive ? 0.92 : 0.68})`,
+                  borderColor: 'rgba(10, 15, 22, 0.85)',
+                }}
+              />
+            </div>
           </div>
-        </div>
+
+          {/* Bottom-Right Dual-Gradient Edge Shadow */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 bottom-0 z-25 w-52 h-40 max-[640px]:w-40 max-[640px]:h-32"
+            style={{ backgroundImage: rightEdgeBackground }}
+          />
+        </>
       )}
     </>
   );

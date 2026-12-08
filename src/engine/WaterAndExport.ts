@@ -8,8 +8,10 @@ import {
   WaterSurfaceMode,
 } from './types';
 
-export const MAX_WATER_RADIUS = 64; // Half of WORLD_SIZE (128m)
-export const MIN_WATER_RADIUS = 2;
+export const LANDSCAPE_WATER_BASE_RADIUS = 64; // Half of WORLD_SIZE (128m) — landscape perimeter floor
+export const MAX_ADDED_OCEAN_DISTANCE = 448; // Custom outward extension beyond landscape (up to 512m total radius)
+export const MAX_WATER_RADIUS = LANDSCAPE_WATER_BASE_RADIUS + MAX_ADDED_OCEAN_DISTANCE; // 512m outer hardware cap
+export const MIN_WATER_RADIUS = LANDSCAPE_WATER_BASE_RADIUS; // Never shrinks inward past the landscape perimeter
 export const PURE_CLAY_MATERIAL_NAME = 'PureClayPerimeterDepth';
 export const PERIMETER_FILL_NODE_NAME = 'PerimeterClayFill';
 export const WATER_SURFACE_NODE_NAME = 'WaterSurface';
@@ -40,23 +42,36 @@ export const DEFAULT_SCENE_EXPORT_OPTIONS: SceneExportOptions = {
 export interface WaterRadiusClampResult {
   requested: number;
   effective: number;
+  baseRadius: number;
+  addedDistance: number;
   clamped: boolean;
   maxRadius: number;
 }
 
 export function clampWaterRadius(
   requestedRadius: number,
-  maxRadius = MAX_WATER_RADIUS
+  minBaseRadius = LANDSCAPE_WATER_BASE_RADIUS,
+  maxOuterRadius = MAX_WATER_RADIUS
 ): WaterRadiusClampResult {
-  const safeMax = Math.max(MIN_WATER_RADIUS, maxRadius);
-  const finiteReq = Number.isFinite(requestedRadius) ? requestedRadius : safeMax;
-  const effective = Math.max(MIN_WATER_RADIUS, Math.min(safeMax, finiteReq));
+  const safeBase = Math.max(2, minBaseRadius);
+  const safeMax = Math.max(safeBase, maxOuterRadius);
+  const finiteReq = Number.isFinite(requestedRadius) ? requestedRadius : safeBase;
+  const effective = Math.max(safeBase, Math.min(safeMax, finiteReq));
   return {
     requested: finiteReq,
     effective,
+    baseRadius: safeBase,
+    addedDistance: Math.max(0, effective - safeBase),
     clamped: Math.abs(effective - finiteReq) > 1e-4,
     maxRadius: safeMax,
   };
+}
+
+export function resolveOceanAddedDistance(
+  waterRadius: number | undefined,
+  baseRadius = LANDSCAPE_WATER_BASE_RADIUS
+): number {
+  return clampWaterRadius(waterRadius ?? baseRadius, baseRadius).addedDistance;
 }
 
 export interface OceanSubdivisionResult {
@@ -220,7 +235,9 @@ export function buildWaterPlaneExportMesh(
   waveTimeSec = 0
 ): WaterPlaneExportMesh {
   const mode = resolveWaterSurfaceMode(env);
-  const effectiveRadius = clampWaterRadius(env.waterRadius ?? MAX_WATER_RADIUS).effective;
+  const effectiveRadius = clampWaterRadius(
+    env.waterRadius ?? LANDSCAPE_WATER_BASE_RADIUS
+  ).effective;
   const mod = normalizeOceanModifier(env.oceanModifier, env.oceanSeed ?? 7421);
   const segs =
     mode === 'plane'

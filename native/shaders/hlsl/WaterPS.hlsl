@@ -25,12 +25,16 @@ float4 main(WaterPSInput input) : SV_TARGET {
   }
 
   float worldSize = max(1.0, uWaterDetailParams.w);
+  float halfWorld = worldSize * 0.5;
+  float outsideTerrain = max(0.0, boundDist - halfWorld);
   float2 rawUv = (input.worldPos.xz / worldSize) + 0.5;
   float2 safeUv = clamp(rawUv, 0.004, 0.996);
 
   float hNorm = uTerrainHeightTex.Sample(uLinearClamp, safeUv).r;
   float terrainY = hNorm * 80.0 - 20.0;
-  float depth = max(0.0, uWaterTimeParams.z - terrainY);
+  float insideDepth = max(0.0, uWaterTimeParams.z - terrainY);
+  float openOceanFactor = smoothstep(0.0, 4.0, outsideTerrain);
+  float depth = lerp(insideDepth, max(insideDepth, uWaterDeepColor.a), openOceanFactor);
 
   float depthFactor = saturate(depth / max(0.25, uWaterDeepColor.a));
   float3 baseCol = lerp(uWaterColorTint.rgb, uWaterDeepColor.rgb, depthFactor);

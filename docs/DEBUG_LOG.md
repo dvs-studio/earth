@@ -208,3 +208,18 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` -> exit 0 (`All landscaper_tests checks passed.`, zero compiler warnings)
   - Vite build (`compile_applet`) & TypeScript lint (`lint_applet`) -> both succeeded.
 - **Open Warnings / Environments:** Live Chromium screenshot audit (`no-playwright`) and Windows MSVC x64 (`windows-2022`) D3D11/HLSL run remain open.
+
+### DBG-0031 — Viewport Controls Slider, Split Touch/PC FPV, Settings Controls & Outward Ocean Distance (2026-12-07 Phase 3)
+- **Status:** Implemented & verified in TS, Node engine parity checks, C++20 unit suite, Vite build, and ESLint/TS lint (live browser screenshot & Windows CI remain external gates).
+- **Summary of Changes:**
+  - **Viewport Controls Bar Slider (`src/App.tsx`, `src/index.css`):** Grouped `Tool/Orbit`, `Cam/FPV`, `Lit PBR/Elev/Slope/Contours/Wire`, and `3D/Iso/Top/Front + Grid` inside a scrollable horizontal `.viewport-slider-track` while keeping N-panel triggers pinned on far-left and far-right.
+  - **Split Touch vs. PC FPV Navigation (`src/components/FpvTouchControls.tsx`, `src/engine/TerrainViewportController.ts`, `src/App.tsx`):**
+    - Touchscreen mode (`touch` or `auto` on touch hardware): enabled full left-half (`0–50%`) floating relative movement + retained bottom-left circular indicator knob, full right-half (`50–100%`) look drag, and two-gradient bottom edge shadows (dark shadow + accent glow).
+    - Desktop PC mode: replaced mandatory click pointer-lock with direct canvas mouse-drag look (`Lock Look` HUD button remains optional), added Mouse Wheel forward/back movement and `Shift + Mouse Wheel` left/right strafe (`stepFpvScroll`), and omitted touch edge shadows.
+  - **Settings Controls (`src/engine/types.ts`, `src/engine/preferences.ts`, `src/components/SettingsModal.tsx`, `src/App.tsx`):** Added `fpvEdgeShadowOpacity`, `fpvEdgeGlowColor`, `fpvEdgeGlowOpacity`, `orbitPolarLockEnabled` (wired into `applyOrbitPolarConstraints()`), and `diagnosticPreloaderEnabled` (gating startup preloader progress visibility while preserving background checks & recovery).
+  - **Ocean Distance Radius Outward Correction (`src/engine/WaterAndExport.ts`, `TerrainDocument.ts`, `TerrainViewportController.ts`, `RightInspector.tsx`, `native/core/WaterAndExport.*`, `native/shaders/hlsl/WaterPS.hlsl`, `scripts/verify-engine.mjs`, `tests/unit/test_core.cpp`):** Corrected radius bounds so the `64 m` landscape half-world is the minimum inner boundary (`LANDSCAPE_WATER_BASE_RADIUS = 64`), custom user input (`0..448 m`) extends **outward** up to `MAX_WATER_RADIUS = 512 m`, camera `far` raised to `2400` (`OrbitControls.maxDistance = 950`), and GLSL/HLSL water shaders transition outer samples smoothly into deep open ocean beyond `halfWorld` with no cliff-edge foam smearing. Fixed JSX fragment closing mismatch in `RightInspector.tsx`.
+- **Commands & Results:**
+  - `npx tsc --noEmit` -> exit 0 (0 errors)
+  - `npm run test:engine` -> exit 0 (`All JS engine & parity verification checks passed.`)
+  - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` -> exit 0 (`All landscaper_tests checks passed.`, zero compiler warnings)
+

@@ -59,10 +59,15 @@ export interface AppPreferences {
   maxTextureWidth: MaxTextureWidthOption;
   toolButtonMinSize: number; // Default 60 CSS px (editable 44..88)
   interfaceScale: number; // Default 1.0 (editable 0.8..1.35)
-  nPanelBgOpacity: number; // 0.78 .. 0.98
+  nPanelBgOpacity: number; // 0.76 .. 0.99
   navigationInputMode: FpvInputMode;
   fpvMoveSpeed: number;
   fpvLookSensitivity: number;
+  fpvEdgeShadowOpacity: number; // 0 .. 1 (black edge shadow in touch FPV)
+  fpvEdgeGlowColor: string; // Hex accent color for second gradient in touch FPV
+  fpvEdgeGlowOpacity: number; // 0 .. 1 (accent glow opacity in touch FPV)
+  orbitPolarLockEnabled: boolean; // false = unlocked under-arch/cave viewing
+  diagnosticPreloaderEnabled: boolean; // true = show startup diagnostic progress overlay
 }
 
 export type MaterialChannel = 0 | 1 | 2 | 3; // 0: Grass, 1: Rock, 2: Sand, 3: Snow

@@ -37,13 +37,17 @@ MeshBounds computeMeshBounds(const std::vector<float>& positions) {
 
 }  // namespace
 
-WaterRadiusClampResult clampWaterRadius(float requestedRadius, float maxRadius) {
-  const float safeMax = std::max(kMinWaterRadius, maxRadius);
-  const float finiteReq = std::isfinite(requestedRadius) ? requestedRadius : safeMax;
-  const float effective = std::clamp(finiteReq, kMinWaterRadius, safeMax);
+WaterRadiusClampResult clampWaterRadius(
+    float requestedRadius, float minBaseRadius, float maxOuterRadius) {
+  const float safeBase = std::max(2.0f, minBaseRadius);
+  const float safeMax = std::max(safeBase, maxOuterRadius);
+  const float finiteReq = std::isfinite(requestedRadius) ? requestedRadius : safeBase;
+  const float effective = std::clamp(finiteReq, safeBase, safeMax);
   return {
       finiteReq,
       effective,
+      safeBase,
+      std::max(0.0f, effective - safeBase),
       std::abs(effective - finiteReq) > 1e-4f,
       safeMax,
   };
@@ -125,7 +129,8 @@ float evaluateOceanWaveHeight(
 WaterPlaneExportMesh buildWaterPlaneExportMesh(
     const WaterEnvironmentOptions& env, bool isSoftwareRenderer, float waveTimeSec) {
   const WaterSurfaceMode mode = env.waterSurfaceMode;
-  const float effectiveRadius = clampWaterRadius(env.waterRadius, kMaxWaterRadius).effective;
+  const float effectiveRadius =
+      clampWaterRadius(env.waterRadius, kLandscapeWaterBaseRadius, kMaxWaterRadius).effective;
   const OceanModifierSettings mod = normalizeOceanModifier(env.oceanModifier);
   const int segs =
       (mode == WaterSurfaceMode::Plane)

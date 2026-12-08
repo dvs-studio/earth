@@ -60,6 +60,17 @@
   font-size: calc(12px * var(--ui-scale, 1));
 }
 
+.viewport-slider-track {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+.viewport-slider-track::-webkit-scrollbar {
+  display: none;
+}
+
 button,
 input,
 select,

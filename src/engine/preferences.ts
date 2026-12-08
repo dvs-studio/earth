@@ -15,6 +15,11 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   navigationInputMode: 'auto',
   fpvMoveSpeed: 14,
   fpvLookSensitivity: 1.0,
+  fpvEdgeShadowOpacity: 0.55,
+  fpvEdgeGlowColor: '#38bdf8',
+  fpvEdgeGlowOpacity: 0.35,
+  orbitPolarLockEnabled: false,
+  diagnosticPreloaderEnabled: true,
 };
 
 function sanitizeMaxWidth(value: unknown): MaxTextureWidthOption {
@@ -23,6 +28,13 @@ function sanitizeMaxWidth(value: unknown): MaxTextureWidthOption {
     return num;
   }
   return 1024;
+}
+
+function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+    return value.trim().toLowerCase();
+  }
+  return fallback;
 }
 
 export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefined): AppPreferences {
@@ -54,6 +66,16 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
     ? Math.max(0.25, Math.min(3.0, sens))
     : DEFAULT_PREFERENCES.fpvLookSensitivity;
 
+  const edgeShadowOp = Number(raw.fpvEdgeShadowOpacity);
+  const clampedEdgeShadowOp = Number.isFinite(edgeShadowOp)
+    ? Math.max(0, Math.min(1, edgeShadowOp))
+    : DEFAULT_PREFERENCES.fpvEdgeShadowOpacity;
+
+  const edgeGlowOp = Number(raw.fpvEdgeGlowOpacity);
+  const clampedEdgeGlowOp = Number.isFinite(edgeGlowOp)
+    ? Math.max(0, Math.min(1, edgeGlowOp))
+    : DEFAULT_PREFERENCES.fpvEdgeGlowOpacity;
+
   const navMode =
     raw.navigationInputMode === 'mouse' ||
     raw.navigationInputMode === 'touch' ||
@@ -70,6 +92,17 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
     navigationInputMode: navMode,
     fpvMoveSpeed: Number(clampedSpeed.toFixed(1)),
     fpvLookSensitivity: Number(clampedSens.toFixed(2)),
+    fpvEdgeShadowOpacity: Number(clampedEdgeShadowOp.toFixed(2)),
+    fpvEdgeGlowColor: sanitizeHexColor(raw.fpvEdgeGlowColor, DEFAULT_PREFERENCES.fpvEdgeGlowColor),
+    fpvEdgeGlowOpacity: Number(clampedEdgeGlowOp.toFixed(2)),
+    orbitPolarLockEnabled:
+      raw.orbitPolarLockEnabled === undefined
+        ? DEFAULT_PREFERENCES.orbitPolarLockEnabled
+        : Boolean(raw.orbitPolarLockEnabled),
+    diagnosticPreloaderEnabled:
+      raw.diagnosticPreloaderEnabled === undefined
+        ? DEFAULT_PREFERENCES.diagnosticPreloaderEnabled
+        : Boolean(raw.diagnosticPreloaderEnabled),
   };
 }
 
@@ -104,4 +137,7 @@ export function applyVisualPreferencesToRoot(prefs: AppPreferences): void {
   root.style.setProperty('--npanel-bg-alpha', String(prefs.nPanelBgOpacity));
   root.style.setProperty('--tool-btn-min', `${prefs.toolButtonMinSize}px`);
   root.style.setProperty('--ui-scale', String(prefs.interfaceScale));
+  root.style.setProperty('--fpv-edge-shadow-opacity', String(prefs.fpvEdgeShadowOpacity));
+  root.style.setProperty('--fpv-edge-glow-color', prefs.fpvEdgeGlowColor);
+  root.style.setProperty('--fpv-edge-glow-opacity', String(prefs.fpvEdgeGlowOpacity));
 }

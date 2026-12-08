@@ -119,7 +119,9 @@ export function App() {
   const heightmapInputRef = useRef<HTMLInputElement | null>(null);
 
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
-  const [preloaderVisible, setPreloaderVisible] = useState(true);
+  const [preloaderVisible, setPreloaderVisible] = useState(
+    () => loadPreferences().diagnosticPreloaderEnabled
+  );
   const [preloaderPhases, setPreloaderPhases] = useState<PreloaderPhase[]>(INITIAL_PHASES);
   const [preloaderProgress, setPreloaderProgress] = useState(10);
   const [preloaderError, setPreloaderError] = useState<string | null>(null);
@@ -475,6 +477,7 @@ export function App() {
         }, reducedMotion ? 20 : 140);
       } catch (err) {
         if (!cancelled) {
+          setPreloaderVisible(true);
           setPreloaderError(err instanceof Error ? err.message : 'Initialization failed');
         }
       }
@@ -1169,12 +1172,13 @@ export function App() {
         }
       />
 
-      {/* Non-overlapping Docked Viewport Control Strip */}
+      {/* Viewport Controls Bar: Pinned Left N-Panel + Horizontal Scrollable Slider + Pinned Assets & Right N-Panel */}
       <div
         aria-label="Viewport Controls Bar"
-        className="bg-[#13161a] border-b border-[#242a32] px-2 py-1 flex flex-wrap items-center justify-between gap-1.5 shrink-0 z-25"
+        className="bg-[#13161a] border-b border-[#242a32] px-2 py-1 flex items-center gap-1.5 flex-nowrap shrink-0 z-25"
       >
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Pinned Left N-Panel Toggle (excluded from slider) */}
+        <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={handleToggleLeft}
@@ -1184,14 +1188,21 @@ export function App() {
           >
             {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
           </button>
+        </div>
 
+        {/* Center Horizontal Scrollable Slider: Tool/Orbit · Cam/FPV · Lit PBR..Wire · 3D..Front + Grid */}
+        <div
+          role="region"
+          aria-label="Viewport Controls Slider"
+          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto viewport-slider-track py-0.5"
+        >
           {/* Sculpt Tool vs Hand Orbit switch */}
-          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5">
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setInteractionMode('tool')}
               title="Active Tool Mode (Space)"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 interactionMode === 'tool' && !touchOverrideActive
                   ? 'bg-[#222b36] text-[#38bdf8] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
@@ -1204,7 +1215,7 @@ export function App() {
               type="button"
               onClick={() => setInteractionMode('orbit')}
               title="Orbit Navigation Mode (Space)"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 interactionMode === 'orbit' || touchOverrideActive
                   ? 'bg-[#222b36] text-[#f59e0b] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
@@ -1215,26 +1226,26 @@ export function App() {
             </button>
           </div>
 
-          {/* Camera Navigation Mode: Orbit vs FPV Walk (DBG-0003) */}
-          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5">
+          {/* Camera Navigation Mode: Cam (Orbit) vs FPV Walk */}
+          <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => controllerRef.current?.setNavigationCameraMode('orbit')}
               title="Free 3D Orbit Camera"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 navMode === 'orbit'
                   ? 'bg-[#222b36] text-[#38bdf8] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
               }`}
             >
               <Orbit className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Cam</span>
+              <span>Cam</span>
             </button>
             <button
               type="button"
               onClick={() => controllerRef.current?.setNavigationCameraMode('fpv')}
               title="First-Person Walk Navigation"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2 rounded-[var(--radius-btn)] text-xs cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] flex items-center gap-1 px-2.5 rounded-[var(--radius-btn)] text-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 navMode === 'fpv'
                   ? 'bg-[#1c2b28] text-[#34d399] font-medium'
                   : 'text-[#9aa3af] hover:text-white'
@@ -1244,10 +1255,8 @@ export function App() {
               <span>FPV</span>
             </button>
           </div>
-        </div>
 
-        {/* Center Zone: Overlay Modes + Camera Presets */}
-        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+          {/* Render Overlay Modes: Lit PBR / Elev / Slope / Contours / Wire */}
           <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 text-xs shrink-0">
             {(
               [
@@ -1262,7 +1271,7 @@ export function App() {
                 key={ov.id}
                 type="button"
                 onClick={() => setOverlay(ov.id)}
-                className={`min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded-[var(--radius-btn)] whitespace-nowrap cursor-pointer ${
+                className={`min-h-[34px] max-[640px]:min-h-[40px] px-2.5 rounded-[var(--radius-btn)] whitespace-nowrap shrink-0 cursor-pointer ${
                   overlay === ov.id
                     ? 'bg-[#222b36] text-[#38bdf8] font-medium'
                     : 'text-[#9aa3af] hover:text-white'
@@ -1273,8 +1282,9 @@ export function App() {
             ))}
           </div>
 
+          {/* Camera Presets: 3D / Iso / Top / Front + Chunk Bounds */}
           <div className="flex items-center bg-[#181c21] border border-[#2a313a] rounded-[var(--radius-btn)] p-0.5 text-xs shrink-0">
-            <Camera className="w-3.5 h-3.5 text-[#7e8794] mx-1.5 shrink-0 hidden sm:block" />
+            <Camera className="w-3.5 h-3.5 text-[#7e8794] mx-1.5 shrink-0" />
             {(
               [
                 { id: 'perspective', label: '3D' },
@@ -1287,7 +1297,7 @@ export function App() {
                 key={cam.id}
                 type="button"
                 onClick={() => controllerRef.current?.animateCameraPreset(cam.id)}
-                className="min-h-[34px] max-[640px]:min-h-[40px] px-2 rounded-[var(--radius-btn)] text-[#9aa3af] hover:text-white hover:bg-[#232830] whitespace-nowrap cursor-pointer"
+                className="min-h-[34px] max-[640px]:min-h-[40px] px-2.5 rounded-[var(--radius-btn)] text-[#9aa3af] hover:text-white hover:bg-[#232830] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {cam.label}
               </button>
@@ -1297,7 +1307,7 @@ export function App() {
               onClick={() => setShowChunkBounds((v) => !v)}
               title="Toggle 4×4 Chunk Boundaries"
               aria-label="Toggle 4x4 Chunk Boundaries"
-              className={`min-h-[34px] max-[640px]:min-h-[40px] min-w-[34px] grid place-items-center rounded-[var(--radius-btn)] cursor-pointer ${
+              className={`min-h-[34px] max-[640px]:min-h-[40px] min-w-[34px] grid place-items-center rounded-[var(--radius-btn)] shrink-0 cursor-pointer ${
                 showChunkBounds ? 'text-[#38bdf8] bg-[#222b36]' : 'text-[#9aa3af] hover:text-white'
               }`}
             >
@@ -1306,8 +1316,8 @@ export function App() {
           </div>
         </div>
 
-        {/* Right Zone */}
-        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+        {/* Pinned Right Controls: Assets + Right N-Panel Toggle (excluded from slider) */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1320,7 +1330,7 @@ export function App() {
               setGalleryOpen(true);
             }}
             title="Open Shared Asset Gallery"
-            className="min-h-[38px] max-[640px]:min-h-[44px] flex items-center gap-1.5 px-2.5 rounded-[var(--radius-btn)] bg-[#181c21] border border-[#2a313a] text-xs text-[#c7cdd6] hover:text-white cursor-pointer"
+            className="min-h-[38px] max-[640px]:min-h-[44px] flex items-center gap-1.5 px-2.5 rounded-[var(--radius-btn)] bg-[#181c21] border border-[#2a313a] text-xs text-[#c7cdd6] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Images className="w-3.5 h-3.5 text-[#79d6f0]" />
             <span className="hidden sm:inline">Assets</span>
@@ -1373,6 +1383,9 @@ export function App() {
             inputMode={preferences.navigationInputMode}
             pointerLocked={pointerLocked}
             isTouchDevice={isTouchDevice}
+            edgeShadowOpacity={preferences.fpvEdgeShadowOpacity}
+            edgeGlowColor={preferences.fpvEdgeGlowColor}
+            edgeGlowOpacity={preferences.fpvEdgeGlowOpacity}
             onMoveStick={(dx, dz) => controllerRef.current?.applyFpvMoveStick(dx, dz)}
             onLookDrag={(dx, dy) => controllerRef.current?.applyFpvLookDelta(dx, dy)}
             onRequestPointerLock={() => controllerRef.current?.requestFpvPointerLock()}
@@ -1547,7 +1560,9 @@ export function App() {
         preferences={preferences}
         cachedDerivativeCount={diagnostics.cachedDerivativeTextures ?? 0}
         maxDeviceTextureSize={diagnostics.maxTextureSize}
-        onChangePreferences={(patch) => setPreferences((prev) => ({ ...prev, ...patch }))}
+        onChangePreferences={(patch) =>
+          setPreferences((prev) => ({ ...prev, ...patch }))
+        }
         onRebuildTextureCache={() => controllerRef.current?.recalculateTextureCache()}
         onResetDefaults={() => setPreferences({ ...DEFAULT_PREFERENCES })}
         onClose={() => setSettingsOpen(false)}

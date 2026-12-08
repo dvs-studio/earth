@@ -280,9 +280,18 @@ void testToolDescriptorsAndManifest(const std::string& assetsDir) {
 }
 
 void testWaterOceanAndPerimeterFillParity() {
-  const auto clamped = core::clampWaterRadius(120.0f);
-  check(clamped.clamped && std::abs(clamped.effective - core::kMaxWaterRadius) < 1e-4f,
-        "Water radius clamps at kMaxWaterRadius (64m)");
+  const auto underClamp = core::clampWaterRadius(24.0f);
+  check(underClamp.clamped && std::abs(underClamp.effective - core::kLandscapeWaterBaseRadius) < 1e-4f,
+        "Water radius never shrinks inward below landscape perimeter (64m)");
+
+  const auto outward = core::clampWaterRadius(120.0f);
+  check(!outward.clamped && std::abs(outward.effective - 120.0f) < 1e-4f &&
+            std::abs(outward.addedDistance - 56.0f) < 1e-4f,
+        "Water radius extends outward beyond landscape perimeter");
+
+  const auto overCap = core::clampWaterRadius(900.0f);
+  check(overCap.clamped && std::abs(overCap.effective - core::kMaxWaterRadius) < 1e-4f,
+        "Water radius clamps above kMaxWaterRadius (512m)");
 
   const auto swCap = core::capOceanSubdivision(96, core::QualityTier::Advanced, true);
   check(swCap.wasCapped && swCap.effective == 32,
@@ -291,7 +300,7 @@ void testWaterOceanAndPerimeterFillParity() {
   core::WaterEnvironmentOptions planeEnv;
   planeEnv.waterLevel = 2.25f;
   planeEnv.waterSurfaceMode = core::WaterSurfaceMode::Plane;
-  planeEnv.waterRadius = 48.0f;
+  planeEnv.waterRadius = 64.0f;
   const auto planeT0 = core::buildWaterPlaneExportMesh(planeEnv, false, 0.0f);
   const auto planeT5 = core::buildWaterPlaneExportMesh(planeEnv, false, 5.0f);
   check(planeT0.isFlat && planeT0.subdivisions == 1 && planeT0.triangleCount == 2,
@@ -301,16 +310,16 @@ void testWaterOceanAndPerimeterFillParity() {
 
   core::WaterEnvironmentOptions oceanEnv = planeEnv;
   oceanEnv.waterSurfaceMode = core::WaterSurfaceMode::Ocean;
-  oceanEnv.waterRadius = 180.0f;
+  oceanEnv.waterRadius = 112.0f;
   oceanEnv.oceanModifier.subdivision = 48;
   oceanEnv.oceanModifier.waveAmplitude = 0.6f;
   oceanEnv.oceanModifier.seed = 9123;
   const auto oceanMesh = core::buildWaterPlaneExportMesh(oceanEnv, false, 1.5f);
   check(!oceanMesh.isFlat && oceanMesh.subdivisions == 48,
         "Ocean mode uses capability-bounded subdivided mesh");
-  check(std::abs(oceanMesh.effectiveRadius - core::kMaxWaterRadius) < 1e-4f &&
-            oceanMesh.bounds.maxX <= core::kMaxWaterRadius + 1e-4f,
-        "Ocean mesh clamps within terrain bounds");
+  check(std::abs(oceanMesh.effectiveRadius - 112.0f) < 1e-4f &&
+            std::abs(oceanMesh.bounds.maxX - 112.0f) < 1e-4f,
+        "Ocean mesh extends outward beyond 64m terrain perimeter");
   const float expectedWave = core::evaluateOceanWaveHeight(
       oceanMesh.positions[0], oceanMesh.positions[2], 1.5f, oceanEnv.oceanModifier);
   check(std::abs(oceanMesh.positions[1] - (oceanEnv.waterLevel + expectedWave)) < 1e-4f,

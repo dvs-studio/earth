@@ -287,3 +287,22 @@ No source implementation or visual verification is claimed. The grass-card edito
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
   - `compile_applet` (`vite build` succeeded) & `lint_applet` (`tsc --noEmit` succeeded)
   - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+
+---
+
+## 2026-12-07 — Viewport Controls Slider, Split Touch/PC FPV, Settings Toggles & Outward Ocean Distance (Implemented & Verified)
+
+- **Browser Client (`src/`):**
+  - Grouped **Tool / Orbit**, **Cam / FPV**, **Lit PBR / Elev / Slope / Contours / Wire**, and **3D / Iso / Top / Front + Chunk Bounds Grid** into a horizontal scrollable `.viewport-slider-track` (`src/App.tsx`, `src/index.css`) while keeping Left/Right N-panel and Assets drawer triggers pinned outside the slider.
+  - Restricted touch half-viewport FPV controls (left `0–50%` floating movement + retained bottom-left circular indicator knob; right `50–100%` camera look) and bottom-edge **2-gradient shadows** (black outer shadow + configurable accent glow) strictly to touchscreen FPV mode (`src/components/FpvTouchControls.tsx`, `src/App.tsx`).
+  - Enabled direct mouse-drag camera look on PC FPV (`TerrainViewportController.ts`, keeping explicit optional Lock Look button), plus Mouse Wheel forward/back and `Shift + Mouse Wheel` left/right strafing (`stepFpvScroll`), alongside `WASD`/Arrows.
+  - Added Settings controls (`src/engine/types.ts`, `src/engine/preferences.ts`, `src/components/SettingsModal.tsx`) for Touch FPV Dark Shadow Opacity, Accent Glow Color & Opacity, **Orbit Polar Axis Lock** toggle (`orbitPolarLockEnabled`), and **Diagnostic Preloader** toggle (`diagnosticPreloaderEnabled`).
+  - Corrected Ocean Distance Radius (`src/engine/WaterAndExport.ts`, `TerrainDocument.ts`, `TerrainViewportController.ts`, `RightInspector.tsx`): `LANDSCAPE_WATER_BASE_RADIUS = 64 m` is the inner minimum boundary and custom distance (`0..448 m`) extends **outward** up to `512 m`, with raised camera `far = 2400` / `OrbitControls.maxDistance = 950` and smooth outer open-ocean shader depth transition beyond `halfWorld` eliminating cliff-edge foam smearing.
+- **Native Windows C++20 & HLSL (`native/`, `tests/unit/test_core.cpp`):**
+  - Updated `native/core/WaterAndExport.hpp` / `.cpp` (`kLandscapeWaterBaseRadius = 64.0f`, `kMaxAddedOceanDistance = 448.0f`, `kMaxWaterRadius = 512.0f`, `resolveOceanAddedDistance`) and `native/shaders/hlsl/WaterPS.hlsl` outer deep-ocean transition.
+- **Verification Executed (Truthful Scope):**
+  - `npx tsc --noEmit` (0 errors)
+  - `npm run test:engine` (`scripts/verify-engine.mjs` passed including outward ocean bounds and new preference bounds)
+  - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
+  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+

@@ -279,6 +279,160 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-full studio-slider"
               />
             </div>
+
+            {/* Touchscreen FPV 2-Gradient Edge Shadow Controls */}
+            <div className="pt-2.5 border-t border-[#242931] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-medium text-[#dce3eb]">Touchscreen Edge Shadow &amp; Glow</div>
+                  <p className="text-[10.5px] text-[#8d96a3] mt-0.5">
+                    Two-layer bottom corner gradient (dark shadow + accent glow) indicating active Touch FPV.
+                  </p>
+                </div>
+                <div
+                  aria-label="Touch edge gradient preview"
+                  className="w-12 h-7 rounded-[var(--radius-btn)] border border-[#2f3742] shrink-0"
+                  style={{
+                    backgroundColor: '#0d1014',
+                    backgroundImage: `radial-gradient(ellipse at 0% 100%, ${preferences.fpvEdgeGlowColor}${Math.round(
+                      preferences.fpvEdgeGlowOpacity * 255
+                    )
+                      .toString(16)
+                      .padStart(2, '0')} 0%, transparent 75%), radial-gradient(ellipse at 0% 100%, rgba(0, 0, 0, ${
+                      preferences.fpvEdgeShadowOpacity
+                    }) 0%, transparent 80%)`,
+                  }}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-[#9aa3af]">Dark Edge Shadow Opacity</span>
+                  <span className="tabular-nums text-[#38bdf8]">
+                    {Math.round(preferences.fpvEdgeShadowOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Touch FPV Dark Edge Shadow Opacity"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={preferences.fpvEdgeShadowOpacity}
+                  onChange={(e) =>
+                    onChangePreferences({ fpvEdgeShadowOpacity: parseFloat(e.target.value) })
+                  }
+                  className="w-full studio-slider"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#9aa3af]">Accent Glow Color</span>
+                <div className="flex items-center gap-1.5">
+                  {['#38bdf8', '#34d399', '#f59e0b', '#a78bfa', '#f43f5e'].map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      aria-label={`Set touch edge glow color ${hex}`}
+                      onClick={() => onChangePreferences({ fpvEdgeGlowColor: hex })}
+                      className={`w-5 h-5 rounded-full border cursor-pointer ${
+                        preferences.fpvEdgeGlowColor.toLowerCase() === hex
+                          ? 'border-white scale-110'
+                          : 'border-[#2f3742]'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label="Custom touch edge glow color"
+                    value={preferences.fpvEdgeGlowColor}
+                    onChange={(e) => onChangePreferences({ fpvEdgeGlowColor: e.target.value })}
+                    className="w-7 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-[#9aa3af]">Accent Glow Opacity</span>
+                  <span className="tabular-nums text-[#38bdf8]">
+                    {Math.round(preferences.fpvEdgeGlowOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Touch FPV Accent Glow Opacity"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={preferences.fpvEdgeGlowOpacity}
+                  onChange={(e) =>
+                    onChangePreferences({ fpvEdgeGlowOpacity: parseFloat(e.target.value) })
+                  }
+                  className="w-full studio-slider"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Orbit Polar Axis Lock & Startup Diagnostic Preloader */}
+          <section className="space-y-3 bg-[#111315] border border-[#242931] rounded-[var(--radius-panel)] p-3.5">
+            <div className="font-semibold text-[#e6e8eb]">Camera Axis &amp; Startup Preloader</div>
+
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-medium text-[#dce3eb]">Orbit Polar Axis Lock</div>
+                <p className="text-[11px] text-[#8d96a3] mt-0.5 leading-relaxed">
+                  Lock camera pitch above the horizon, or leave disabled to tilt freely underneath arches and caves.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preferences.orbitPolarLockEnabled}
+                aria-label="Toggle Orbit Polar Axis Lock"
+                onClick={() =>
+                  onChangePreferences({
+                    orbitPolarLockEnabled: !preferences.orbitPolarLockEnabled,
+                  })
+                }
+                className={`min-h-[34px] px-3 rounded-[var(--radius-btn)] border text-[11px] font-medium cursor-pointer shrink-0 ${
+                  preferences.orbitPolarLockEnabled
+                    ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
+                    : 'bg-[#16191d] text-[#9aa3af] border-[#2a313b] hover:text-white'
+                }`}
+              >
+                {preferences.orbitPolarLockEnabled ? 'Locked' : 'Unlocked'}
+              </button>
+            </div>
+
+            <div className="pt-2.5 border-t border-[#242931] flex items-start justify-between gap-3">
+              <div>
+                <div className="font-medium text-[#dce3eb]">Diagnostic Preloader</div>
+                <p className="text-[11px] text-[#8d96a3] mt-0.5 leading-relaxed">
+                  Enable or disable the startup initialization progress bar overlay when launching the workspace.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preferences.diagnosticPreloaderEnabled}
+                aria-label="Toggle Diagnostic Preloader"
+                onClick={() =>
+                  onChangePreferences({
+                    diagnosticPreloaderEnabled: !preferences.diagnosticPreloaderEnabled,
+                  })
+                }
+                className={`min-h-[34px] px-3 rounded-[var(--radius-btn)] border text-[11px] font-medium cursor-pointer shrink-0 ${
+                  preferences.diagnosticPreloaderEnabled
+                    ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
+                    : 'bg-[#16191d] text-[#9aa3af] border-[#2a313b] hover:text-white'
+                }`}
+              >
+                {preferences.diagnosticPreloaderEnabled ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
           </section>
         </div>
 

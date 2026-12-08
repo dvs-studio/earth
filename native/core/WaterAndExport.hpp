@@ -7,8 +7,10 @@
 
 namespace landscaper::core {
 
-constexpr float kMaxWaterRadius = 64.0f;
-constexpr float kMinWaterRadius = 2.0f;
+constexpr float kLandscapeWaterBaseRadius = 64.0f;
+constexpr float kMaxAddedOceanDistance = 448.0f;
+constexpr float kMaxWaterRadius = kLandscapeWaterBaseRadius + kMaxAddedOceanDistance;
+constexpr float kMinWaterRadius = kLandscapeWaterBaseRadius;
 constexpr const char* kPureClayMaterialName = "PureClayPerimeterDepth";
 constexpr const char* kPerimeterFillNodeName = "PerimeterClayFill";
 constexpr const char* kWaterSurfaceNodeName = "WaterSurface";
@@ -48,14 +50,16 @@ struct WaterEnvironmentOptions {
   bool waterWaveAnimation = false;
   bool waterTextureAnimation = false;
   float waterOpacity = 0.72f;
-  float waterRadius = kMaxWaterRadius;
+  float waterRadius = kLandscapeWaterBaseRadius;
   QualityTier qualityTier = QualityTier::Standard;
   OceanModifierSettings oceanModifier{};
 };
 
 struct WaterRadiusClampResult {
-  float requested = kMaxWaterRadius;
-  float effective = kMaxWaterRadius;
+  float requested = kLandscapeWaterBaseRadius;
+  float effective = kLandscapeWaterBaseRadius;
+  float baseRadius = kLandscapeWaterBaseRadius;
+  float addedDistance = 0.0f;
   bool clamped = false;
   float maxRadius = kMaxWaterRadius;
 };
@@ -79,7 +83,7 @@ struct MeshBounds {
 struct WaterPlaneExportMesh {
   WaterSurfaceMode mode = WaterSurfaceMode::Plane;
   int subdivisions = 1;
-  float effectiveRadius = kMaxWaterRadius;
+  float effectiveRadius = kLandscapeWaterBaseRadius;
   bool isFlat = true;
   std::vector<float> positions;
   std::vector<float> normals;
@@ -115,7 +119,10 @@ struct PerimeterValidationReport {
   MeshBounds bounds{};
 };
 
-WaterRadiusClampResult clampWaterRadius(float requestedRadius, float maxRadius = kMaxWaterRadius);
+WaterRadiusClampResult clampWaterRadius(
+    float requestedRadius,
+    float minBaseRadius = kLandscapeWaterBaseRadius,
+    float maxOuterRadius = kMaxWaterRadius);
 
 OceanSubdivisionResult capOceanSubdivision(
     int requested,

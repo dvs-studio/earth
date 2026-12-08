@@ -62,7 +62,7 @@ import {
   capOceanSubdivision,
   clampWaterRadius,
   generatePureClayRgba,
-  MAX_WATER_RADIUS,
+  LANDSCAPE_WATER_BASE_RADIUS,
   normalizeOceanModifier,
   PERIMETER_FILL_NODE_NAME,
   PURE_CLAY_MATERIAL_NAME,
@@ -221,7 +221,7 @@ export class TerrainViewportController {
 
   private waterMesh: THREE.Mesh;
   private waterDepthTex: THREE.DataTexture;
-  private currentWaterRadius = MAX_WATER_RADIUS;
+  private currentWaterRadius = LANDSCAPE_WATER_BASE_RADIUS;
   private currentWaterMode: WaterSurfaceMode = 'plane';
   private currentWaterSubdiv = 1;
   private perimeterPreviewMesh: THREE.Mesh;
@@ -284,6 +284,9 @@ export class TerrainViewportController {
   private fpvPitch = 0;
   private fpvKeys = new Set<string>();
   private fpvStick = { dx: 0, dz: 0 };
+  private fpvDragLooking = false;
+  private fpvDragPointerId: number | null = null;
+  private fpvDragLast = { x: 0, y: 0 };
   private pointerLocked = false;
 
   private frameId = 0;
@@ -326,7 +329,7 @@ export class TerrainViewportController {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.35, 900);
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.35, 2400);
     this.camera.position.set(78, 56, 86);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -377,11 +380,9 @@ export class TerrainViewportController {
     this.controls.target.set(0, 6, 0);
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.08;
-    // Unlocked vertical/polar orbit so users can tilt freely under arches and caves (DBG-0010)
-    this.controls.minPolarAngle = 0.04;
-    this.controls.maxPolarAngle = Math.PI - 0.04;
+    this.applyOrbitPolarConstraints();
     this.controls.minDistance = 8;
-    this.controls.maxDistance = 240;
+    this.controls.maxDistance = 950;
     this.controls.mouseButtons = {
       LEFT: THREE.MOUSE.ROTATE,
       MIDDLE: THREE.MOUSE.DOLLY,
@@ -483,7 +484,10 @@ export class TerrainViewportController {
 
     const initMode = resolveWaterSurfaceMode(doc.environment);
     const initMod = normalizeOceanModifier(doc.environment.oceanModifier, doc.environment.oceanSeed ?? 7421);
-    const initRadius = clampWaterRadius(doc.environment.waterRadius ?? MAX_WATER_RADIUS, HALF_WORLD).effective;
+    const initRadius = clampWaterRadius(
+      doc.environment.waterRadius ?? LANDSCAPE_WATER_BASE_RADIUS,
+      HALF_WORLD
+    ).effective;
     const initSubdiv =
       initMode === 'plane'
         ? 1
@@ -623,11 +627,24 @@ export class TerrainViewportController {
     }
   }
 
+  private applyOrbitPolarConstraints(): void {
+    this.controls.minPolarAngle = 0.04;
+    this.controls.maxPolarAngle = this.preferences.orbitPolarLockEnabled
+      ? Math.PI / 2 - 0.04
+      : Math.PI - 0.04;
+  }
+
   public setPreferences(next: AppPreferences): void {
     const texChanged =
       next.textureOptimizationEnabled !== this.preferences.textureOptimizationEnabled ||
       next.maxTextureWidth !== this.preferences.maxTextureWidth;
+    const polarChanged = next.orbitPolarLockEnabled !== this.preferences.orbitPolarLockEnabled;
     this.preferences = { ...next };
+    if (polarChanged) {
+      this.applyOrbitPolarConstraints();
+      this.controls.update();
+      this.requestRender();
+    }
     if (texChanged) {
       this.recalculateTextureCache();
     }
@@ -1226,16 +1243,20 @@ export class TerrainViewportController {
           if (boundDist > uWaterRadius + 0.001) {
             discard;
           }
-          float edgeMask = 1.0 - smoothstep(max(0.0, uWaterRadius - 0.3), uWaterRadius, boundDist);
+          float edgeMask = 1.0 - smoothstep(max(0.0, uWaterRadius - 0.35), uWaterRadius, boundDist);
+          float halfWorld = uWorldSize * 0.5;
+          float outsideTerrain = max(0.0, boundDist - halfWorld);
           vec2 tUv = clamp((vWaterWorldPos.xz / uWorldSize) + 0.5, 0.004, 0.996);
           float hEncoded = texture2D(uTerrainHeightTex, tUv).r;
           float bedY = hEncoded * 85.0 - 25.0;
-          float waterDepth = max(0.0, uWaterLevel - bedY);
+          float insideDepth = max(0.0, uWaterLevel - bedY);
+          float openOceanFactor = smoothstep(0.0, 4.0, outsideTerrain);
+          float waterDepth = mix(insideDepth, max(insideDepth, uWaterShoreDepth), openOceanFactor);
           float depthT = clamp(waterDepth / max(0.2, uWaterShoreDepth), 0.0, 1.0);
 
           float tAnim = uWaterTexTime * uWaterWaveSpeed;
           float rip = waterWave(vWaterWorldPos.xz * uWaterWaveScale, tAnim, uOceanSeed);
-          float shoreLine = 1.0 - smoothstep(0.0, 0.45, waterDepth);
+          float shoreLine = (1.0 - smoothstep(0.0, 0.45, waterDepth)) * (1.0 - openOceanFactor);
 
           vec3 baseWater = mix(uWaterTint, uWaterDeepTint, smoothstep(0.0, 1.0, depthT));
           baseWater += vec3(0.09, 0.14, 0.17) * (rip - 0.5) * uWaterReflectionStrength;
@@ -1813,7 +1834,10 @@ export class TerrainViewportController {
     const env = this.doc.environment;
     const mode = resolveWaterSurfaceMode(env);
     const mod = normalizeOceanModifier(env.oceanModifier, env.oceanSeed ?? 7421);
-    const effectiveRadius = clampWaterRadius(env.waterRadius ?? MAX_WATER_RADIUS, HALF_WORLD).effective;
+    const effectiveRadius = clampWaterRadius(
+      env.waterRadius ?? LANDSCAPE_WATER_BASE_RADIUS,
+      HALF_WORLD
+    ).effective;
     const subdivInfo = capOceanSubdivision(mod.subdivision, env.qualityTier, this.isSoftwareGl);
     const targetSubdiv = mode === 'plane' ? 1 : subdivInfo.effective;
 
@@ -1932,6 +1956,8 @@ export class TerrainViewportController {
       }
       this.fpvKeys.clear();
       this.fpvStick = { dx: 0, dz: 0 };
+      this.fpvDragLooking = false;
+      this.fpvDragPointerId = null;
       this.navigationMode = 'orbit';
       this.camera.rotation.set(0, 0, 0);
       if (this.savedOrbitPose) {
@@ -2024,6 +2050,36 @@ export class TerrainViewportController {
     this.camera.position.set(finalX, finalY, finalZ);
     this.applyFpvOrientation();
     return true;
+  }
+
+  public stepFpvScroll(deltaY: number, shiftKey: boolean, deltaX = 0): void {
+    if (this.navigationMode !== 'fpv') return;
+    const rawDelta = shiftKey && Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+    if (Math.abs(rawDelta) < 1e-3) return;
+    const stepMag = Math.max(-3.0, Math.min(3.0, rawDelta / 100)) * Math.max(1.2, this.preferences.fpvMoveSpeed * 0.18);
+    const forwardAmt = shiftKey ? 0 : -stepMag;
+    const rightAmt = shiftKey ? Math.sign(rawDelta) * Math.abs(stepMag) : 0;
+
+    const sinY = Math.sin(this.fpvYaw);
+    const cosY = Math.cos(this.fpvYaw);
+    const moveX = -sinY * forwardAmt + cosY * rightAmt;
+    const moveZ = -cosY * forwardAmt - sinY * rightAmt;
+
+    const currX = this.camera.position.x;
+    const currZ = this.camera.position.z;
+    const currGround = this.doc.sampleHeightBilinear(currX, currZ);
+    const candX = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, currX + moveX));
+    const candZ = Math.max(-HALF_WORLD + 2, Math.min(HALF_WORLD - 2, currZ + moveZ));
+    const nextGround = this.doc.sampleHeightBilinear(candX, candZ);
+    const horizDist = Math.hypot(candX - currX, candZ - currZ);
+    const slopeTan = horizDist > 1e-4 ? (nextGround - currGround) / horizDist : 0;
+    const sdfVal = this.doc.sampleSdfWorld(candX, nextGround + 0.9, candZ);
+
+    if (slopeTan <= 1.6 && sdfVal >= -0.15) {
+      this.camera.position.set(candX, nextGround + 1.75, candZ);
+      this.applyFpvOrientation();
+      this.requestRender();
+    }
   }
 
   public animateCameraPreset(preset: 'perspective' | 'top' | 'front' | 'canyon' | 'iso'): void {
@@ -2464,8 +2520,15 @@ export class TerrainViewportController {
 
     const onPointerDown = (e: PointerEvent) => {
       if (this.navigationMode === 'fpv') {
-        if (this.preferences.navigationInputMode !== 'touch') {
-          this.requestFpvPointerLock();
+        if (e.pointerType !== 'touch' && !this.pointerLocked && (e.button === 0 || e.button === 2)) {
+          this.fpvDragLooking = true;
+          this.fpvDragPointerId = e.pointerId;
+          this.fpvDragLast = { x: e.clientX, y: e.clientY };
+          try {
+            dom.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture failure
+          }
         }
         return;
       }
@@ -2562,6 +2625,11 @@ export class TerrainViewportController {
       if (this.navigationMode === 'fpv') {
         if (this.pointerLocked) {
           this.applyFpvLookDelta(e.movementX, e.movementY);
+        } else if (this.fpvDragLooking && e.pointerId === this.fpvDragPointerId && e.pointerType !== 'touch') {
+          const dx = e.clientX - this.fpvDragLast.x;
+          const dy = e.clientY - this.fpvDragLast.y;
+          this.fpvDragLast = { x: e.clientX, y: e.clientY };
+          this.applyFpvLookDelta(dx, dy);
         }
         return;
       }
@@ -2648,6 +2716,17 @@ export class TerrainViewportController {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (this.navigationMode === 'fpv') {
+        if (this.fpvDragLooking && e.pointerId === this.fpvDragPointerId) {
+          this.fpvDragLooking = false;
+          this.fpvDragPointerId = null;
+          if (dom.hasPointerCapture(e.pointerId)) {
+            dom.releasePointerCapture(e.pointerId);
+          }
+        }
+        return;
+      }
+
       if (
         e.type === 'lostpointercapture' &&
         !this.touchNav.activePointers.has(e.pointerId) &&
@@ -2757,6 +2836,13 @@ export class TerrainViewportController {
       this.requestRender();
     };
 
+    const onWheel = (e: WheelEvent) => {
+      if (this.navigationMode === 'fpv') {
+        e.preventDefault();
+        this.stepFpvScroll(e.deltaY, e.shiftKey, e.deltaX);
+      }
+    };
+
     const onResize = () => this.resize();
 
     dom.addEventListener('pointerdown', onPointerDown);
@@ -2764,6 +2850,7 @@ export class TerrainViewportController {
     dom.addEventListener('pointerup', onPointerUp);
     dom.addEventListener('pointercancel', onPointerUp);
     dom.addEventListener('lostpointercapture', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: false });
     dom.addEventListener('contextmenu', (ev) => ev.preventDefault());
     dom.addEventListener('webglcontextlost', onContextLost);
     dom.addEventListener('webglcontextrestored', onContextRestored);
@@ -2778,6 +2865,7 @@ export class TerrainViewportController {
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerUp);
       dom.removeEventListener('lostpointercapture', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('webglcontextlost', onContextLost);
       dom.removeEventListener('webglcontextrestored', onContextRestored);
       document.removeEventListener('pointerlockchange', onPointerLockChange);

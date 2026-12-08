@@ -353,3 +353,26 @@ The horizontal tool shelf and horizontal scroll behaviour remain required. Minim
 1. Live Chromium responsive screenshot audit across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`) and touch-device verification (Playwright/Chromium unavailable in this container).
 2. Windows MSVC x64 CI (`windows-2022`) compilation of `landscaper_core`/`landscaper_d3d11`/`landscaper_app` and HLSL `WaterVS.hlsl`/`WaterPS.hlsl`.
 3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), and deferred grass-card editor (`DBG-0009`).
+
+---
+
+## 15. Handover update — 2026-12-07 (Viewport Controls Slider, Split Touch/PC FPV, Settings Controls & Outward Ocean Distance)
+
+### Owner Decisions & Approved Implementation Plan Summary
+1. **Viewport Controls Horizontal Slider (`src/App.tsx`, `src/index.css`):** Grouped `Tool/Orbit`, `Cam/FPV`, `Lit PBR/Elev/Slope/Contours/Wire`, and `3D/Iso/Top/Front + Grid` inside a horizontally scrollable track (`.viewport-slider-track`), keeping Left and Right N-panel + Assets triggers pinned outside the slider.
+2. **Touch vs. PC FPV Navigation (`src/components/FpvTouchControls.tsx`, `src/engine/TerrainViewportController.ts`):**
+   - **Touchscreen mode only (`touch` or `auto` on touch hardware):** Full left viewport half (`0–50%`) drives floating walking movement while retaining the bottom-left circular indicator knob; full right half (`50–100%`) drives look drag; bottom-left and bottom-right edge overlays display two configurable gradients (outer black dark shadow + inner accent glow).
+   - **PC / Mouse mode:** Direct canvas drag rotates camera look (without forcing Pointer Lock; explicit **Lock Look** button remains optional); Mouse Wheel steps forward/back and `Shift + Mouse Wheel` strafes left/right alongside `WASD`/Arrows. Touch corner gradients do not render on PC mouse mode.
+3. **Settings Controls (`src/engine/types.ts`, `src/engine/preferences.ts`, `src/components/SettingsModal.tsx`):** Added Touch FPV Dark Shadow Opacity (`fpvEdgeShadowOpacity`), Accent Glow Color (`fpvEdgeGlowColor`), Accent Glow Opacity (`fpvEdgeGlowOpacity`), **Orbit Polar Axis Lock** toggle (`orbitPolarLockEnabled`), and **Diagnostic Preloader** enable/disable toggle (`diagnosticPreloaderEnabled`).
+4. **Ocean Distance Radius Outward Correction (`src/engine/WaterAndExport.ts`, `TerrainDocument.ts`, `TerrainViewportController.ts`, `RightInspector.tsx`, `native/core/WaterAndExport.*`, `native/shaders/hlsl/WaterPS.hlsl`):** Corrected water radius bounds so the `64 m` landscape half-world is the minimum inner floor (`LANDSCAPE_WATER_BASE_RADIUS = 64`), custom user input (`0..448 m`) extends **outward** up to `512 m`, camera `far = 2400` / `OrbitControls.maxDistance = 950`, and outer ocean fragments beyond `halfWorld` smoothly transition into deep open ocean with zero cliff-border foam smearing. Fixed a JSX fragment mismatch in `RightInspector.tsx`.
+
+### Automated Verification Executed
+- `npx tsc --noEmit` -> exit 0 (0 errors)
+- `npm run test:engine` -> exit 0 (`All JS engine & parity verification checks passed.`)
+- `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` -> exit 0 (`All landscaper_tests checks passed.`, zero warnings)
+
+### Remaining Open Gates
+1. Live Chromium responsive screenshot & touch playtest across `320..ultrawide` (`DBG-0002`, `DBG-0025`, `DBG-0026`, `DBG-0031`).
+2. Windows MSVC x64 CI (`windows-2022`) compilation & live D3D11/HLSL run.
+3. Nano Banana 2.1 (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and Future Phase vegetation (`DBG-0027`, deliberately omitted).
+

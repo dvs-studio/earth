@@ -30,7 +30,7 @@ import {
   clampWaterRadius,
   DEFAULT_OCEAN_MODIFIER,
   DEFAULT_SCENE_EXPORT_OPTIONS,
-  MAX_WATER_RADIUS,
+  LANDSCAPE_WATER_BASE_RADIUS,
   normalizeOceanModifier,
   normalizeSceneExportOptions,
 } from './WaterAndExport';
@@ -151,7 +151,7 @@ export class TerrainDocument {
     waterSurfaceMode: 'plane',
     waterWaveAnimation: false,
     waterTextureAnimation: false,
-    waterRadius: MAX_WATER_RADIUS,
+    waterRadius: LANDSCAPE_WATER_BASE_RADIUS,
     oceanModifier: structuredClone(DEFAULT_OCEAN_MODIFIER),
   };
   public exportOptions: SceneExportOptions = structuredClone(DEFAULT_SCENE_EXPORT_OPTIONS);
@@ -1959,7 +1959,7 @@ export class TerrainDocument {
     if (m.environment) {
       const mergedEnv = { ...this.environment, ...m.environment };
       mergedEnv.waterRadius = clampWaterRadius(
-        mergedEnv.waterRadius ?? MAX_WATER_RADIUS,
+        mergedEnv.waterRadius ?? LANDSCAPE_WATER_BASE_RADIUS,
         HALF_WORLD
       ).effective;
       mergedEnv.waterSurfaceMode = mergedEnv.waterSurfaceMode === 'ocean' ? 'ocean' : 'plane';

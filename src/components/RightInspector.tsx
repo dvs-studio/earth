@@ -64,9 +64,11 @@ import {
   buildFourSidedPerimeterFillMesh,
   capOceanSubdivision,
   clampWaterRadius,
-  MAX_WATER_RADIUS,
+  LANDSCAPE_WATER_BASE_RADIUS,
+  MAX_ADDED_OCEAN_DISTANCE,
   normalizeOceanModifier,
   PURE_CLAY_MATERIAL_NAME,
+  resolveOceanAddedDistance,
   resolveWaterSurfaceMode,
   validatePerimeterFillMesh,
 } from '../engine/WaterAndExport';
@@ -2028,8 +2030,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               environment.oceanSeed ?? 7421
             );
             const radiusInfo = clampWaterRadius(
-              environment.waterRadius ?? MAX_WATER_RADIUS,
-              MAX_WATER_RADIUS
+              environment.waterRadius ?? LANDSCAPE_WATER_BASE_RADIUS,
+              LANDSCAPE_WATER_BASE_RADIUS
+            );
+            const addedOceanDistance = resolveOceanAddedDistance(
+              environment.waterRadius,
+              LANDSCAPE_WATER_BASE_RADIUS
             );
             const subdivInfo = capOceanSubdivision(
               oceanMod.subdivision,
@@ -2079,24 +2085,30 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       onChange={(waterOpacity) => onChangeEnvironment({ waterOpacity })}
                     />
 
-                    {/* Manual Water Distance Radius (clamped to Landscaper bounds) */}
+                    {/* Outward Ocean Distance Extension beyond Landscape Perimeter */}
                     <div className="space-y-1.5 pt-1.5 border-t border-[#20262e]">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <label htmlFor="water-radius-input" className="text-[#9aa3af]">
-                          Ocean Distance Radius
+                          Ocean Distance (+ Outward)
                         </label>
                         <div className="flex items-center gap-1">
+                          <span className="text-[11px] text-[#7e8794] tabular-nums">
+                            {LANDSCAPE_WATER_BASE_RADIUS} +
+                          </span>
                           <input
                             id="water-radius-input"
                             type="number"
-                            min={2}
-                            max={128}
+                            min={0}
+                            max={MAX_ADDED_OCEAN_DISTANCE}
                             step={1}
-                            value={environment.waterRadius ?? MAX_WATER_RADIUS}
+                            value={Math.round(addedOceanDistance * 10) / 10}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              if (Number.isFinite(val)) {
-                                onChangeEnvironment({ waterRadius: val });
+                              const raw = parseFloat(e.target.value);
+                              if (Number.isFinite(raw)) {
+                                onChangeEnvironment({
+                                  waterRadius:
+                                    LANDSCAPE_WATER_BASE_RADIUS + Math.max(0, raw),
+                                });
                               }
                             }}
                             className="w-16 bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-xs text-right text-[#e6e8eb] tabular-nums"
@@ -2106,25 +2118,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       </div>
                       <input
                         type="range"
-                        aria-label="Ocean Distance Radius Slider"
-                        min={2}
-                        max={MAX_WATER_RADIUS}
-                        step={1}
-                        value={radiusInfo.effective}
+                        aria-label="Ocean Distance Extension Slider"
+                        min={0}
+                        max={256}
+                        step={2}
+                        value={Math.min(256, addedOceanDistance)}
                         onChange={(e) =>
-                          onChangeEnvironment({ waterRadius: parseFloat(e.target.value) })
+                          onChangeEnvironment({
+                            waterRadius:
+                              LANDSCAPE_WATER_BASE_RADIUS + parseFloat(e.target.value),
+                          })
                         }
                         className="w-full studio-slider"
                       />
                       <div className="text-[10.5px] text-[#8d96a3] flex items-center justify-between tabular-nums">
                         <span>
-                          Effective: <strong className="text-[#38bdf8]">{radiusInfo.effective.toFixed(1)} m</strong>
+                          Total radius:{' '}
+                          <strong className="text-[#38bdf8]">
+                            {radiusInfo.effective.toFixed(1)} m
+                          </strong>
                         </span>
-                        <span>Max limit: {radiusInfo.maxRadius} m</span>
+                        <span>Landscape min: {radiusInfo.baseRadius} m</span>
                       </div>
                       {radiusInfo.clamped && (
                         <div className="text-[10.5px] text-[#f59e0b]">
-                          Requested radius clamped to Landscaper world limit ({radiusInfo.maxRadius} m).
+                          Adjusted to safe range ({radiusInfo.baseRadius}–{radiusInfo.maxRadius} m total radius).
                         </div>
                       )}
                     </div>

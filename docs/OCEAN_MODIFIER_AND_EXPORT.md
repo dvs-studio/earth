@@ -31,8 +31,8 @@ Contains an **Ocean modifier** controlling surface mode, subdivision/resolution 
 
 ## 3. Water appearance and bounds
 - Add independent opacity while preserving readable water colour, reflections and depth response.
-- Add a manual numeric ocean distance-radius field. Clamp effective radius to available Landscaper distance/world bounds and display the effective limit.
-- Diagnose the reported material clipping/spill beyond water edges: inspect UV range/projection, sampler wrap mode, mip/filter bleed, displacement bounds, mesh bounds and shader world-position sampling. Fix the cause rather than masking it with an arbitrary border.
+- Add a manual numeric ocean distance-radius field where the **landscape itself (`LANDSCAPE_WATER_BASE_RADIUS = 64 m`) is the minimum inner radius floor**. Custom added distance (`0..448 m`) extends **outward** past the landscape perimeter (`effective = clamp(64 + added, 64, 512)`), never shrinking water inside the terrain; display both the landscape base and total effective radius.
+- Diagnose the reported material clipping/spill beyond water edges: inspect UV range/projection, sampler wrap mode, mip/filter bleed, displacement bounds, mesh bounds and shader world-position sampling. Fix the cause rather than masking it with an arbitrary border. Smoothly transition terrain-border depth sampling outside `halfWorld` into deep open ocean (`smoothstep(0, 4, boundDist - halfWorld)`) so extended outward oceans never smear cliff-edge shoreline foam, while raising camera `far` (`2400`) and `OrbitControls.maxDistance` (`950`).
 - Define edge-safe sampling/fade where appropriate so the material does not continue or clip outside the intended plane.
 - Keep water separate from authoritative terrain height, SDF, cave and collision data unless separately approved.
 
@@ -62,7 +62,7 @@ The earlier phrase “head” was a typo. The intended companion export is terra
 4. Ocean modifier creates bounded subdivisions and coherent wave displacement.
 5. Ocean Wave Animation and Texture Animation can be toggled independently.
 6. Opacity changes appearance without disabling the surface.
-7. Manual radius is clamped to Landscaper distance and reports effective value.
+7. Manual ocean distance uses the `64 m` landscape perimeter as its inner floor and extends outward up to `512 m` (`64 + 448 m`), reporting effective radius cleanly with no terrain-edge foam smearing.
 8. Edge-clipping regression scene verifies no material spill/clipping outside the plane.
 9. Export independently includes water plane and terrain height data.
 10. Optional four-sided perimeter fill uses pure-clay base texture as a dedicated depth-only material, separate from the landscape surface environment.
