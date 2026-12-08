@@ -1,145 +1,104 @@
-# Cave and Tunnel Workflow — Landscaper 3D
+# Cave, SDF Tunnel and Export Workflow — Landscaper 3D
 
-**Status:** Owner-requested design and implementation specification, 2026-12-07. This document does not claim the complete workflow is implemented.
+**Status:** Active owner-approved implementation contract, corrected 2026-12-08. This document supersedes the earlier split cave-mixer / cave-colour-stack design. Read it with docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md and docs/PATH_SYSTEM_AND_EXPORT.md.
 
-## 1. What exists in the browser prototype today
+## 1. Verified prototype baseline
 
-The current browser source already has a volumetric workspace and a small SDF prototype:
+At the audited main commit:
+- Terrain document contains a fixed dense SDF prototype with a 49 × 29 × 49 grid, 1 m spacing and origin near (-24, -4, -24), plus a chunked-SDF synchronisation layer. It is not yet a freely extending cave volume.
+- Add Solid, Carve Void and Smooth SDF operations and deterministic Surface Nets meshing exist.
+- Cave data currently stores separate surfaceAssignments, colourLayers, displacementDetail, Sand-to-Clay settings and cave mixer enable state.
+- Cave colour compositing and displacement stamps exist. deriveCaveExportMaps() scans vertically for the highest valid SDF solid surface and combines that with scalar displacement detail.
+- A shared SplinePath record and cave-tunnel path kind exist. generateCaveTunnelSdf() sweeps the path into the SDF. The curve remains editable.
+- The right inspector still renders cave surface mixer assignments, cave colour layers and displacement detail as separate sections. This is legacy UI, not the approved architecture.
 
-- The terrain document stores an SDF array with dimensions 49 × 29 × 49, voxel spacing 1 metre and origin (-24, -4, -24). This is a fixed prototype volume, not an indefinitely scalable cave volume.
-- Volumetric brush operations include Add Solid SDF, Carve Cave / Void and Smooth Volume. The SDF sign convention is negative inside solid, positive in empty space and zero at the surface.
-- The document has a Generate Volumetric Stone Arch operation. It constructs an organic stone arch with a passable tunnel-like opening below it, using a procedural noise term.
-- The viewport rebuilds a mesh from the SDF zero isosurface using the deterministic Surface Nets implementation.
-- The path shelf currently exposes road and river splines. The present path bake changes heightfield elevations and material weights; it does not create an SDF tunnel.
+## 2. Shared Photoshop-style layer workspace
 
-This is a usable starting point for volumetric experiments, but not a complete cave design system. In particular, the prototype does not yet provide a general New Cave dialog, a cave-owned surface mixer, a colour texturing stack with substrate, displacement-detail painting, export map derivation or a path-driven tunnel builder.
+Cave colour paint and landscape surface material layers must use the same Photoshop-style layer manager and interaction model. There is one layer window/component, not a separate cave-only layer stack and surface-only layer stack. Each layer retains a target-domain badge and domain-specific source payload so the same UI does not mix incompatible texture coordinates or material data.
 
-## 2. How the cave representation works
+The shared layer-manager contract, layer migration and acceptance tests are defined in docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md. A cave layer remains a normal editable layer in that shared panel. The cave base Sand-to-Clay substrate is protected beneath its colour coverage.
 
-An SDF stores a signed distance value at each 3D sample. The sign tells the mesher which samples are solid and which are empty. A brush or procedural generator changes those scalar values; Surface Nets then examines neighbouring sample cells, locates where the field crosses zero, places surface vertices and connects them into a mesh.
+## 3. One Material Mixer with target selection
 
-For a carve operation, the tool combines the current solid field with a negative-space shape so the empty region is cut out of the solid. For add-solid, it unions a solid shape into the field. Smooth-SDF relaxes neighbouring values to soften rough transitions. These operations change the underlying volume, not just the visible triangle mesh.
+There is one contextual Material Mixer window, shown only while the Material Mixer tool is active. Its Target dropdown chooses Surface or Cave.
 
-The current prototype's fixed grid is small. The production cave system must use chunked SDF storage, ghost samples at chunk boundaries, local dirty-chunk rebuilds and consistent voxel spacing so long tunnels, branches and large rooms do not stop at the prototype bounds or develop visible seams.
+- An active Cave layer automatically selects Cave.
+- Otherwise the dropdown defaults to Surface.
+- Surface applies to the topmost Surface layer when there is no explicit compatible Surface target.
+- Cave applies to the active/selected Cave layer; never silently redirect a missing Cave target to Surface.
+- Cave surface assignment (floor, wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) lives inside this same Mixer window as classification/selection masks. Direct viewport picking overrides automatic classification until cleared.
+- Cave surface assignment is not an independent persistent layer list or a second cave mixer window.
 
-## 3. New Cave dialog
+See the full target-routing rules in docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md.
 
-The New Cave dialog owns the initial cave setup:
-- Name and optional location/anchor in the terrain project.
-- Template: natural chamber, tunnel, chamber plus tunnel, arch/overhang study, or empty SDF volume.
-- Initial bounds/extent and voxel-quality preset.
-- Optional entrance count/placement where the chosen template supports it.
-- Initial material packs and material distribution settings.
-- Cave-specific random seed, reroll and lock.
-- Material Mixer enabled by default.
+## 4. Displacement Influence Fill (scalar only)
 
-The random seed is generated once when the cave is created and then saved. It creates a unique, reproducible starting distribution of the cave's material masks and micro-variation. It must not silently randomise the cave's geometry. A separate explicit shape-generation option may be considered later, but must not be coupled to the material seed.
+The fill intended for displacement is a scalar influence layer. It is not RGB paint, not a surface-material layer and not a second colour stack.
 
-## 4. Cave Surface Material Mixer
+- It starts hidden by default, with an independent visibility/preview toggle.
+- Paint/fill and erase/reduce operations change only the scalar influence values.
+- It must remain distinct from colour-layer merge/delete operations.
+- The exported cave height uses the highest valid SDF surface-height sample for each output column, combined with this scalar influence and the user contribution controls.
+- Derive the final normal map from the combined height. Preserve original SDF and scalar influence; export is non-destructive.
 
-The mixer assigns material sources to semantic cave surface regions. It is not the Texturing Layer stack.
+The current CaveSystem.deriveCaveExportMaps() provides a partial CPU reference; tests must verify that the highest SDF surface is selected, not an arbitrary internal cave surface.
 
-Target classes:
+## 5. New Cave setup and surface classification
+
+Keep New Cave setup for name, anchor/extent, template and voxel quality, initial material choices, unique seed, reroll and seed lock. The seed controls reproducible material distribution and procedural surface variation; it must not unexpectedly randomise cave geometry.
+
+Cave classification uses SDF normals, curvature/overhang data, entrance distance and tunnel-centreline distance. A direct viewport pick is an override until cleared. The seven semantic classes are target masks within the Cave mode of the shared Mixer:
 1. Floor.
 2. Side wall.
 3. Ceiling/roof.
 4. Overhang underside.
 5. Entrance/rim.
 6. Tunnel interior.
-7. Exterior rock.
+7. Exterior rock surface where the same SDF object exposes it.
 
-Automatic classification combines:
-- Surface normal relative to world-up.
-- Local curvature/overhang information.
-- Distance to entrances and tunnel centreline.
-- Cave-region membership.
+## 6. Smoothness-to-roughness and cave formations
 
-Provide a direct viewport pick override so the user can select the exact side or overhang face to fill, even when automatic classification is ambiguous. A target may have multiple enabled material sources and a blend mask. Keep every assignment editable and cave-owned. Test that overhang undersides are not accidentally treated as ordinary floors or exterior top surfaces.
+Add the Smoothness ↔ Geological Roughness control to cave/tunnel path profiles. When the roughness exceeds an explicit, configurable threshold, show an optional cave-formation configurator. It supports cave dike/intrusion forms or stalactites with deterministic seed, density, clustering, dimensions, taper, orientation, location masks, clearance, preview, generate/regenerate, hide and remove. Feature creation is opt-in and undoable; high roughness must not force generation. Stalactites attach to overhead surfaces and point downward. Prevent self-intersection and tunnel blockage.
 
-## 5. Colour texturing and Sand-to-Clay substrate
+## 7. Open-ended tunnels and depth-base export
 
-The Texturing Layer stack stores colour paint and alpha/coverage. It supports add, reorder, opacity, visibility, merge and delete with undo. It is conceptually separate from the cave Material Mixer.
+A 3D cave-tunnel spline that crosses the landscape boundary is intentionally open-ended. The output must not be capped at the landscape edge, fixed dense-SDF edge or chunk boundary.
 
-At the bottom, place a procedural Sand-to-Clay substrate. A cloud/noise mask spatially blends sand and clay:
-- 0.0 = pure sand.
-- 1.0 = pure clay.
-- Intermediate values = a continuous mixture.
-- A simple randomisation amount and persistent seed vary the spatial pattern without changing the meaning of either endpoint.
+The owner-approved perimeter/depth-base export already exists as a separate optional four-sided extrusion with editable bottom level, downward depth and outward extension, using the pure-clay material on the extrusion only. Preserve that option. Add this missing tunnel integration:
+- Determine where the tunnel swept cross-section intersects the landscape perimeter/depth-base geometry.
+- Subtract the aperture from the depth-base side wall and any intersected closure face so the tunnel remains continuous to the outside.
+- Keep the exit open when the depth-base option is disabled; do not create a replacement cap.
+- When the depth-base option is enabled, do not leave a clay wall or bottom cap blocking the cave exit.
+- Mark intentional openings in export validation and distinguish them from accidental mesh holes.
 
-Painted colour layers cover the substrate according to their composited alpha. If all visible paint layers have zero alpha at a texel, the substrate is revealed. The actual cave surface must not show a transparency checkerboard in this case. A checkerboard can exist only as an optional editor diagnostic overlay.
+This behaviour is required independently of whether the user includes the optional depth base. The presence/absence of the base must never change the cave source path or SDF.
 
-Colour-layer merge/delete affects only the colour stack. It must preserve the cave Material Mixer, substrate configuration and displacement-detail layer.
+## 8. Export maps and scene components
 
-## 6. Procedural displacement-detail influence
+- Cave albedo/colour is the composited Cave paint stack over its Sand-to-Clay substrate.
+- Displacement height combines the highest valid SDF surface-height sample and scalar Displacement Influence using explicit contribution controls.
+- Derive normals from finite differences of that combined height using documented normal convention.
+- Derived roughness/specular/metallic are labelled estimates with explicit remapping; never claim they are scanned measurements.
+- Export preserves the editable path source, SDF and layers in the project. Generated meshes/maps are non-destructive outputs.
+- Water-level plane, terrain height surface, optional perimeter/depth-base and road/bridge structures remain distinct scene components.
 
-Add a separate scalar displacement-detail layer immediately below the colour texturing stack and above the Sand-to-Clay base. It has its own visibility toggle and starts hidden.
+## 9. Required implementation/test sequence
 
-The layer stores signed or normalised influence, not RGB colour. A paint stroke increases the existing influence; an erase/reduce stroke decreases it. The increment is modulated by brush strength, radial falloff, alpha mask and relevant opacity. Clamp values and preserve the source field for undo/redo. Its eye toggles its viewport overlay/relief preview, not whether the data exists.
+1. Extend SDF storage beyond the current fixed prototype bounds using streamed chunks and ghost samples. Keep deterministic CPU reference and seam tests.
+2. Route Cave Tunnel through the shared path editor/profile model; preserve stable path IDs and edit/rebuild/undo behaviour.
+3. Implement open-boundary and depth-base aperture geometry with regression fixtures for side exit, downward exit, both ends outside and crossing a chunk boundary.
+4. Implement smoothness/roughness and seeded formations without blocking the tunnel or changing unrelated terrain.
+5. Complete shared layer migration and Material Mixer target routing per the layer architecture audit.
+6. Integrate scalar influence with highest-SDF export, preview and save/reopen.
+7. Validate GLB topology, intended open boundaries, normals, materials and browser/native parity.
 
-Do not use this detail layer to replace the main SDF shape. It is a fine-detail channel that can be combined during an explicit texture-map export.
+## 10. Acceptance tests
 
-## 7. Cave texture export
-
-Before baking, show:
-- the merged colour composite;
-- the SDF-derived height influence;
-- the displacement-detail influence;
-- the combined height result;
-- a normal-lit preview.
-
-The user can adjust an SDF-height contribution slider and, where useful, a separate detail-strength slider. The preview must update live. Resolve the strongest/highest-priority SDF height influence per texel deterministically if multiple SDF sources overlap.
-
-On bake:
-- RGB/albedo = visible colour layers composited over Sand-to-Clay.
-- Combined height = neutral/base height plus the selected SDF-derived contribution and painted displacement-detail contribution, clamped and documented.
-- Normal = tangent-space normal derived from finite differences of the combined height; declare the convention.
-- Roughness, specular and metallic = independent grayscale maps derived from merged RGB multiplied by merged paint influence/coverage, then mapped through explicit channel/luminance and remap settings. Label these as derived estimates, not scanned physical measurements.
-- Retain separate maps and provide any required packed format for the target exporter.
-- Preserve original editable layers and cave data by default. A separate explicit destructive flatten command, if ever offered, must be confirmed and undoable.
-
-The live photorealistic appearance must not be made dependent on imported normal, roughness, metallic or specular maps. The export pipeline derives optional maps from the cave's own data.
-
-## 8. Cave Tunnel path workflow
-
-Add Cave Tunnel as a distinct path type, not a road style. The user draws a 3D centreline through the landscape and edits its points and profile.
-
-Required controls:
-- 3D control point placement, move, insert, delete, duplicate, reverse and smooth.
-- Width and height, per-point profile variation, circular/elliptical/arched/rounded cross-section.
-- Roof curvature, floor shape, roll where useful, entrance portal/rim profile and grade/slope constraints.
-- Optional chamber expansion at selected points.
-- Live tunnel-envelope and terrain-intersection preview.
-- Rebuild, commit, disable and remove operations.
-
-Generation algorithm:
-1. Resample the spline by arc length so spacing is stable through bends.
-2. Compute a stable local frame along the path; avoid sudden frame flips at nearly parallel tangents.
-3. Interpolate cross-section dimensions and shape along the path.
-4. Evaluate the swept cross-section as a continuous signed-distance void field.
-5. Subtract the swept void from the existing solid SDF using the agreed sign convention.
-6. Blend junctions/chambers smoothly and detect or warn about self-intersections.
-7. Mark only affected volume chunks dirty, rebuild Surface Nets in those chunks and stitch borders using ghost samples.
-8. Retain the source spline and settings so the SDF result can be regenerated.
-
-The source path remains editable. Generated SDF data is a derived result. Keep three operations distinct:
-- Bake to Terrain: modifies heightfield and terrain material weights.
-- Generate Path Mesh: creates a separate solid path mesh.
-- Generate SDF Tunnel: subtracts a tunnel void from volumetric terrain.
-
-Do not label one operation as another. Do not implement a cave tunnel as a shallow heightfield trench or as a visible tube mesh that leaves the underlying rock uncut.
-
-## 9. Acceptance tests
-
-- New Cave defaults to active Material Mixer and persists unique seed through save/reopen.
-- Two new caves receive different initial seeds/distributions; the same seed produces the same distribution.
-- Surface targeting independently selects floor, wall, ceiling, overhang underside, entrance/rim and tunnel interior.
-- Direct viewport picking overrides automatic surface classification.
-- Erasing all colour paint reveals Sand-to-Clay; exact mixer endpoints produce pure sand and pure clay.
-- Colour-layer merge/delete is undoable and does not alter the mixer or displacement data.
-- Displacement detail starts hidden, has independent visibility and supports incremental/reductive strokes with undo/redo.
-- SDF-height slider updates viewport preview without mutating project data until bake.
-- Normal/RGB/roughness/specular/metallic outputs are deterministic for identical source/settings and include metadata.
-- Straight, curved, steep and branching paths generate a continuous tunnel with no chunk seams or accidental uncut sections.
-- Editing the source spline and rebuilding updates the derived SDF predictably.
-- Save/reopen preserves cave, spline, mixer, seed, texturing layers, substrate and displacement detail.
-- Browser and native clients pass the same path-to-SDF and map-bake fixtures.
+- Same path source controls road, bridge, river and cave tunnel.
+- A cave layer is managed by the same Photoshop-style layer window as Surface layers.
+- The single Mixer auto-selects Cave when a Cave layer is active and otherwise Surface.
+- Cave surface target classes are controlled inside that Mixer only.
+- Displacement Influence Fill modifies scalar data only and is combined with the highest SDF surface height on export.
+- A tunnel exits the landscape without a cap and cuts through an enabled depth base.
+- Disabling depth base does not cause the tunnel exit to become capped.
+- Rebuild/undo/save/reopen preserve source splines, SDF, influence and generated formations.
