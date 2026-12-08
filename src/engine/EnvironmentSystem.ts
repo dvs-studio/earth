@@ -425,8 +425,16 @@ export class SkyEnvironmentSystem {
       let texture: THREE.Texture;
       if (isHdr) {
         const parsed = new RGBELoader().parse(decodeDataUrl(dataUrl));
-        texture = parsed;
+        // RGBELoader.parse returns decoded image data, not a Texture instance.
+        texture = new THREE.DataTexture(
+          parsed.data,
+          parsed.width,
+          parsed.height,
+          THREE.RGBAFormat,
+          parsed.type
+        );
         texture.colorSpace = THREE.LinearSRGBColorSpace;
+        texture.generateMipmaps = false;
       } else {
         const image = await loadImage(dataUrl);
         if (revision !== this.loadRevision) return;
