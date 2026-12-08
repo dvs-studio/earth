@@ -304,7 +304,7 @@ No source implementation or visual verification is claimed. The full grass-card 
   - `npx tsc --noEmit` (0 errors)
   - `npm run test:engine` (`scripts/verify-engine.mjs` passed including outward ocean bounds and new preference bounds)
   - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic` on `tests/unit/test_core.cpp --assets public/assets` (`All landscaper_tests checks passed.`, zero warnings)
-  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), deferred grass-card editor (`DBG-0009`), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
+  - **Open Gates:** Headless Chromium responsive screenshot sweep (`no-playwright` in Linux container), Windows MSVC x64 D3D11 compilation/HLSL verification, Nano Banana 2.1 (`DBG-0001`), owner GLBs (`DBG-0008`), active grass-card editor/generator (`DBG-0009`, implementation pending), and active vegetation runtime distribution (`DBG-0027`, implementation pending).
 
 
 
