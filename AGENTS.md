@@ -100,9 +100,9 @@ Before starting the next AI Studio implementation session, read `docs/ACTIVE_TAS
 
 The complete procedural grass/flower PNG-card authoring and vegetation runtime system is ACTIVE. The earlier grass-card editor/template deferral is cancelled by the owner's 2026-12-08 clarification. Read `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` before implementing vegetation.
 
-Before changing layers/materials, read `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`. Surface and Cave paint layers share one Photoshop-style layer window; one contextual Material Mixer selects Surface or Cave; Cave surface classification lives inside the Mixer; Displacement Influence is scalar-only and hidden by default.
+Before changing layers/materials, read `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`, `docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md` and `docs/TEXTURE_LIBRARY_AND_MIXER.md`. Surface and Cave use one shared domain-aware Photoshop-style layer manager. Manual Paint and Material Mixer are separate tools/input paths. Material Mixer procedurally auto-tiles/mixes gallery materials and applies the previewed result directly to the selected active layer. Layer Fill is a per-layer grayscale-displacement contribution slider, not a brush or bucket tool. Surface and Cave layers may blend/flatten only within their own domain.
 
-Before changing roads, rivers, bridges, tunnels or construction export, read `docs/PATH_SYSTEM_AND_EXPORT.md` and `docs/CAVE_AND_TUNNEL_WORKFLOW.md`. These use one shared spline editor but different type-specific apply/export lifecycles.
+Before changing roads, rivers, bridges, tunnels or construction export, read `docs/PATH_SYSTEM_AND_EXPORT.md` and `docs/CAVE_AND_TUNNEL_WORKFLOW.md`. These use one shared spline editor but different type-specific apply/export lifecycles. Before changing cave-mouth transitions or volcanic vents/craters, also read `docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md` and `docs/VOLCANIC_FEATURE_PINS.md`.
 
 Before changing water export, read `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Ocean may animate in preview, but exported water is always a flat transparent water-level plane.
 
@@ -114,3 +114,15 @@ All items in `docs/ACTIVE_TASKS.md` are active and pending unless explicitly mar
 When changing vegetation card authoring, distribution, particle systems, manual scatter layers or instance memory, read docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. When changing the water plane, Ocean modifier, Water Level controls, water material bounds or water export, read docs/OCEAN_MODIFIER_AND_EXPORT.md. When changing layers/material mixing, read docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md. When changing roads, rivers, bridges or tunnels, read docs/PATH_SYSTEM_AND_EXPORT.md and docs/CAVE_AND_TUNNEL_WORKFLOW.md. These are all active owner-approved requirements.
 
 The current owner UI decisions supersede earlier sizing guidance: horizontal shelf with horizontal scrolling; 60×60 CSS px default minimum tool-button size configurable in Settings; independent Interface Scale setting. The Ocean animation toggle belongs in Water Level controls, not general Settings.
+
+## Authoritative owner corrections — active-layer Mixer, Layer Fill and volcanic pins (2026-12-08)
+
+The latest dated owner clarification and the focused specs below override all older conflicting task text.
+- Manual Paint is brush/stroke-driven and writes only the selected layer's paint payload.
+- Material Mixer is procedural gallery-texture auto-tiling and source mixing on the exact selected active layer. It uses Surface slope/elevation/weight/noise or Cave SDF/classification masks, previews live and has Apply/Cancel. It is not a layer or a paint brush.
+- Layer Fill is a per-layer grayscale-displacement contribution slider. 0% means no contribution; 100% means full contribution. All eligible grayscale sources combine into one final displacement output. It is not a separate Fill tool.
+- Opacity, Layer Fill, Layer Blend Mode, Material Source Mix and Cave Opening Blend are distinct properties/operations.
+- Surface layers blend/flatten only with Surface; Cave layers only with compatible Cave layers in the same Cave owner. Never cross-merge.
+- Cave–Landscape Opening Blend is a separate geometry/material transition that preserves actual Cave geometry.
+- Read docs/VOLCANIC_FEATURE_PINS.md for two different virtual pins: Vent & Hornito Cluster (1–3 seeded structures with generated internal depth and no manual depth/material/paint controls) and Procedural Crater (one crater per pin). Both snap to Surface/Cave, remain editable/repositionable and merge only in export output.
+- Older statements naming “Displacement Influence Fill only”, routing Surface Mixer to the topmost layer, or prohibiting gallery-texture auto-fill are superseded. Do not use them as current coding instructions.
