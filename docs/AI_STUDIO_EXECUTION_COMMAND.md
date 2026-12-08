@@ -262,11 +262,13 @@ These are accepted implementation inputs. The complete control and runtime requi
   2. Lower: preset sample/example projects with thumbnail, description and load action. Loading must offer save/discard/cancel for unsaved work; never silently overwrite.
 - Keep regions independently scrollable/collapsible and responsive. Prevent overlap with viewport controls and the opposite N-panel.
 
-### Displacement Influence Fill and pixel selection/export
+### Per-layer Layer Fill and pixel selection/export
 
-- The Fill action in this layer/material workflow is **Displacement Influence Fill only**. It modifies the scalar Displacement Influence layer/payload associated with the current Surface/Cave target; it is not a gallery-texture/RGB/albedo bucket.
-- The active Material Mixer target resolves to Surface or Cave as specified in the 2026-12-08 architecture correction. Respect the active layer and domain ownership. Provide strength, add/reduce behaviour, mask-aware fill, preview, undo and independent visibility.
-- Do not use the legacy Material Fill / TextureFillBucket UI as the new Fill operation. Audit current TextureFillBucket consumers and retire or repurpose that code/UI without routing its colour writes into scalar influence.
+- Layer Fill is a Photoshop-style slider/property on each layer with grayscale displacement content. Zero percent means no displacement contribution from that layer; 100 percent means full configured contribution.
+- All applicable grayscale displacement information across eligible layers combines into one deterministic final displacement result. Do not generate one independent displacement surface per layer.
+- Layer Fill is not a brush, flood-fill, scalar-paint tool, RGB bucket or gallery-texture operation. Keep visual Opacity independent.
+- Material Mixer is a separate contextual procedural operation: select gallery textures/PBR sources, auto-tile and mix them over the exact selected active layer, use slope/world altitude/elevation/paint-weight/noise masks for Surface and SDF/classification masks for Cave, preview live, then Apply/Cancel.
+- Do not repurpose legacy TextureFillBucket RGB writes as Layer Fill. Audit its consumers/project compatibility before retaining or removing that separate legacy region operation.
 - Add pixel selection to texture/export workflow: rectangle and freeform/lasso selection, add/subtract/intersect, invert/clear, optional alpha/colour-tolerance selection, visible marching-ants overlay, and export selected pixels/region with correct UV placement and alpha. Support select-all and partial-region export.
 - Preserve original canvas dimensions/UV layout or explicitly crop to selection with recorded offset/size. Never crop silently. Selection should be non-destructive.
 
@@ -461,7 +463,7 @@ For each task add tests before marking complete. Update docs/IMPLEMENTATION_STAT
 
 ## Current execution status — owner clarification, 2026-12-07
 
-**Active:** All existing accepted and pending Landscaper 3D work in this execution command and the linked roadmap/specifications remains in the active queue, including the compact tool shelf/N-panels, Displacement Influence Fill and pixel export selection, touch navigation/camera changes, responsiveness work, road/path improvements, Settings and runtime texture optimisation, New Cave and cave-owned mixer, separate colour/displacement/base layers, SDF export maps, Cave Tunnel path generation, Animated Ocean, startup preloader, visual styling, asset/provenance work, browser/native parity and verification.
+**Active:** All existing accepted and pending Landscaper 3D work in this execution command and the linked roadmap/specifications remains in the active queue, including the compact tool shelf/N-panels, per-layer Layer Fill and pixel export selection, touch navigation/camera changes, responsiveness work, road/path improvements, Settings and runtime texture optimisation, New Cave and cave-owned mixer, separate colour/displacement/base layers, SDF export maps, Cave Tunnel path generation, Animated Ocean, startup preloader, visual styling, asset/provenance work, browser/native parity and verification.
 
 **No vegetation deferral:** the procedural grass/flower card editor, template generation, whole-field distribution, manual spray and Particle System layers are active. The 2026-12-08 owner confirmation supersedes every earlier hold note.
 
@@ -475,7 +477,7 @@ Do not reintroduce the superseded grass-card deferral. See the 2026-12-08 owner 
 
 **Historical scope correction from 2026-12-07, superseded by the owner's 2026-12-08 clarification:** At that time, vegetation distribution was marked as a future phase. It is now active current work. Implement procedural and GLB sources (GLB jitter limited to position/scale/rotation), whole-field and manual spray modes, configurable 10-second idle grouping, per-layer Particle System controls, density/hide/preview and export grouping by source type. The grass-card editor/template-authoring technology is also ACTIVE.
 
-Keep the shelf horizontal and horizontally scrollable. Minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. This supersedes the previous 44px minimum. Group Material Mixer and Displacement Influence Fill visually but preserve separate semantics.
+Keep the shelf horizontal and horizontally scrollable. Minimum button size defaults to 60×60 CSS px and is editable in Settings; add Interface Scale. This supersedes the previous 44px minimum. Keep Manual Paint and Material Mixer as distinctly labelled modes; show only the relevant contextual controls in each mode while keeping the shared layer panel accessible.
 
 For Ocean, use two independent animation controls in Water Level: Wave Animation and Texture Animation. Plane mode remains flat and permits texture animation only; Ocean modifier mode supports bounded subdivision and wave displacement, with wave and texture animation independently toggleable. Add opacity, manually entered distance radius capped by Landscaper distance, and repair material/UV edge clipping.
 
@@ -489,7 +491,7 @@ Verify shelf scrolling/sizing, Interface Scale, mixer/fill grouping, Plane/Ocean
 **Execution order:**
 1. Complete/validate browser non-volumetric Sky & Cloud environment system. Support mutually exclusive six-face cube, Blender 4×3 left-cross, HDRI/equirectangular panorama, procedural atmospheric, gradient and space backgrounds. Left-cross importer must support auto-fit, manual grid fit, right-click face assignment, face rotation and missing/duplicate validation. Add flat procedural cloud layers only; no volumetric clouds. Integrate cloud speed and sun/day-night cycle into Environment Animation. Add Settings master disable switch.
 2. Finish water shader and texture-flow rework without changing Plane/Ocean contract. Plane remains flat and supports Texture Animation only. Ocean supports independent Wave Animation and Texture Animation. Improve directional wave detail, Fresnel/reflection and shallow-edge fade; do not produce a white shoreline. Keep Texture Flow Speed/Detail Scale independent from Ocean modifier wave speed/amplitude.
-3. Continue the full layer/material audit. TextureMixerLayer[] is the persistent Surface Material Layers stack, not a Mixer layer. Mixer is an operation/tool visible only while selected and always targets the topmost Surface Material Layer when Target=Surface; when Target=Cave it targets the active Cave layer. Its pointer handler must not paint terrain weights. The Fill action is Displacement Influence Fill only; it writes scalar influence and is not a gallery-texture bucket. Make the surface stack and all other real layer categories clear, independently collapsible accordions, with correct ownership and save/undo/export rules.
+3. Continue the full layer/material audit. TextureMixerLayer is legacy persistent Surface layer data, not a Mixer layer. Material Mixer is a contextual procedural gallery-texture auto-tile/mix operation over the exact selected active layer. Do not silently use topmost Surface fallback. Manual Paint must use a separate brush command path. Layer Fill is a per-layer grayscale-displacement contribution slider and all eligible grayscale sources combine into one final output. Migrate Surface and Cave payloads into a shared domain-aware layer model without cross-domain merges.
 4. Maintain distinct data ownership for Terrain/Height, the shared Surface/Cave Photoshop-style layer workspace (including scalar Displacement Influence), Scatter/Particle, Paths/Construction, Water/Ocean and export-only perimeter/depth base. Cave Surface Assignment belongs inside the Cave mode of the shared Mixer; do not expose it as a separate layer/mixer subsystem.
 5. Vegetation distribution/runtime layers are **ACTIVE**, following the owner's 2026-12-08 correction. Implement procedural grass/flower cards, alternative GLB vegetation, whole-field generation, manual spray with configurable 10-second idle grouping, per-layer Particle System windows, hide/preview/density, memory-aware instancing and export grouped by source type. The complete grass-card template/editor authoring technology is ACTIVE; no card-authoring deferral remains.
 
@@ -524,11 +526,11 @@ The shared stack contains Surface layers, Cave paint layers, a protected Sand-to
 Material Mixer is a dedicated contextual window shown only while the Mixer tool is active. It is not a layer. Its Target dropdown has Surface and Cave:
 - If the active layer belongs to Cave, auto-select Cave.
 - Otherwise auto-select Surface.
-- Surface always applies to the topmost Surface layer, regardless of lower selected Surface layers.
+- The exact selected active layer is the target; never silently redirect to a topmost or first Surface layer.
 - Cave applies to the active/selected Cave layer. Never silently reroute a missing Cave target to Surface.
 - Cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override belong inside this same Mixer window. Do not render a separate Cave Surface Mixer panel/list.
-- The scalar Displacement Influence Fill modifies scalar influence only; it does not paint RGB, albedo, material weights or cave assignments.
-- Displacement Influence Fill is the only Fill action in this workflow. The legacy TextureFillBucket code/UI must be audited and removed or repurposed; it must not be presented as the product Fill.
+- Layer Fill scales only the grayscale displacement contribution of that layer. It is not a separate fill layer/tool.
+- Material Mixer auto-tiles gallery textures and mixes them directly onto the selected active layer. Audit legacy TextureFillBucket separately; do not repurpose its RGB writes as Layer Fill.
 
 Use docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md as the source of truth for data migration, target resolution, undo, persistence and acceptance tests.
 
