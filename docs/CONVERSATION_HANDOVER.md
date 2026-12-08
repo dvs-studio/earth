@@ -385,7 +385,7 @@ The current task is to implement and validate the non-volumetric sky/environment
 Current code change set (validation pending):
 - Environment renderer: six-face cube skybox, left-cross 4×3 import/assignment, HDRI panorama, procedural atmosphere, gradient and starfield; three flat procedural cloud layers; unified environment animation; Settings master enable switch.
 - Water: layered directional shader ripples, Fresnel/micro-normal/foam and shallow fade; separate water wave and texture animation controls retained.
-- Material tools: Mixer is a tool-only operation targeting a selected Surface Material Layer, not a persistent layer; Material Fill remains the separate gallery-texture bucket tool.
+- Historical Material tool note superseded 2026-12-08: Mixer is a contextual tool; Surface Fill always targets the topmost Surface layer and Cave Fill targets the active Cave layer. The only Fill action is scalar Displacement Influence Fill, not a gallery-texture bucket.
 - The complete vegetation scope is active as of the owner's 2026-12-08 correction, including PNG card-template authoring/editor and runtime distribution.
 
 **Validation and push status:** do not report the code as verified until the commit's GitHub Actions checks complete. Native D3D11 parity, responsive screenshots, interaction regression tests and visual tuning remain open. Record exact commit and check results when this work is pushed.
