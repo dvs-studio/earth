@@ -159,7 +159,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Reduce tool shelf visual button/icon/font scale to 65%, preserving 44px touch hit areas.
 - [ ] Double tap/click tool opens right contextual N-panel flyout; single tap selects; long-press help remains functional.
 - [ ] Split left N-panel into upper asset/brush preset selector and lower sample/example project browser.
-- [ ] Implement Displacement Influence Fill as a scalar-only operation. Audit and retire/repurpose legacy TextureFillBucket; it is not the requested Fill tool.
+- [ ] Historical instruction superseded 2026-12-08: Layer Fill is a per-layer grayscale-displacement contribution slider; Material Mixer auto-tiles gallery textures and mixes them onto the selected active layer. Do not implement a separate Displacement Influence Fill brush.
 - [ ] Add pixel/rectangle/lasso selection and non-destructive selected-region texture export.
 - [ ] Remove forced orbit polar/vertical axis lock without allowing unstable camera inversion.
 - [ ] Implement 800ms touch brush-start grace period and temporary two-finger Hand override for pan/pinch; restore prior tool after all fingers release.
@@ -221,7 +221,7 @@ Ocean Water Level controls have two independent toggles: Wave Animation and Text
 
 The non-volumetric sky/environment system is now a current browser implementation task: mutually exclusive cube, left-cross, HDRI, procedural atmosphere, gradient and space modes; layered flat-plane clouds; shared environment animation; and a Settings master disable switch. Volumetric clouds are explicitly excluded.
 
-Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation, never a layer itself, and Surface target always resolves to the topmost Surface layer; Displacement Influence Fill is the only Fill action in this workflow; legacy Material Fill/TextureFillBucket must not be presented as the product Fill.
+Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Historical instruction superseded 2026-12-08: Material Mixer is contextual and operates on the selected active layer; Layer Fill is the per-layer grayscale-displacement contribution property. Mixer performs gallery texture auto-tiling/mixing, not a manual paint stroke.
 
 Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; The complete card-template authoring/editor is ACTIVE. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
@@ -298,3 +298,32 @@ See docs/ACTIVE_TASKS.md for the execution queue and the subsystem specification
 - [ ] It uses the Material Mixer target context: Surface always targets the topmost Surface layer; Cave targets the active Cave layer.
 - [ ] On Cave export, combine this influence with the highest valid SDF surface-height sample and derive normals from the combined height.
 - [ ] Audit existing `TextureFillBucket` / `applyTextureFillBucket` code; remove or repurpose its current Material Fill tool UI. Do not silently route old texture-fill writes into scalar influence.
+
+
+## 2026-12-08 — authoritative Material Mixer, shared layer and volcanic feature programme
+
+The latest owner direction supersedes earlier roadmap language about topmost-Surface routing and scalar-only Displacement Influence Fill. Detailed code contract: docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md.
+
+### Manual Paint and Material Mixer
+- Manual Paint is brush-driven and user-directed.
+- Material Mixer is a contextual procedural operation: gallery material/PBR source selection, seamless auto-tiling, multi-source mixing, Surface slope/elevation/weight/noise masks, Cave SDF/classification masks, live preview and Apply/Cancel.
+- Mixer applies to the exact selected active layer, creates no new user-facing layer, and does not route brush strokes.
+
+### Shared Surface/Cave layer manager
+- One Photoshop-style layer manager with readable Surface/Cave badges and shared controls.
+- Opacity, Layer Fill and Layer Blend Mode remain independent.
+- Layer Fill is per-layer grayscale-displacement contribution; all eligible grayscale sources combine into one final displacement result.
+- Surface can blend/flatten only with Surface. Cave can blend/flatten only with compatible layers in the same Cave owner. No cross-domain merge.
+
+### Cave–Landscape opening blend
+- Separate deterministic, undoable transition using opening distance, SDF/terrain normals, curvature, slope/height and material continuity.
+- Preserve actual Cave geometry; do not blur away or merge the opening.
+
+### Procedural volcanic pins
+- Two distinct virtual pin types in docs/VOLCANIC_FEATURE_PINS.md.
+- Vent & Hornito Cluster: one pin generates one to three seed-randomised structures/holes; depth is randomised internally; no manual depth, paint or material selection. Host blend and seed are adjustable.
+- Procedural Crater: one separate parametric crater per pin.
+- Both snap to Surface and Cave, remain editable/repositionable and merge into export output without deleting source pins.
+
+### Verification
+These tasks remain active and pending unless source and tests prove implementation. Update browser and native parity independently; documentation is not implementation.
