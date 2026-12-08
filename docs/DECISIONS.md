@@ -89,7 +89,7 @@ Use `public/assets/` as the source library for both clients. Browser uses the ge
 ## D-017 — Two-mode vegetation distribution and independent layers
 
 **Status:** Accepted owner direction (2026-12-07); implementation pending.  
-Grass distribution has two distinct modes: whole-field procedural distribution with density/count, positive and inverse clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement analogous to rock/GLB scatter. Each grass distribution is independently managed through its own Particle System window, direct or indirect. Manually placed/sprayed sets have separate layer windows. Layer types are grouped in collapsible accordions and support visibility/preview. Instances reference shared assets; instance records and GPU buffers still consume memory and must be budgeted. This does not reopen the deferred grass-card editor/template technology.
+Grass distribution has two distinct modes: whole-field procedural distribution with density/count, positive and inverse clumping, positional variation, scale/rotation randomisation and exclusion brush; and manual spray scatter/placement analogous to rock/GLB scatter. Each grass distribution is independently managed through its own Particle System window, direct or indirect. Manually placed/sprayed sets have separate layer windows. Layer types are grouped in collapsible accordions and support visibility/preview. Instances reference shared assets; instance records and GPU buffers still consume memory and must be budgeted. This decision is historical; the complete grass-card editor/template technology was reactivated by the owner on 2026-12-08.
 
 ## D-018 — Workspace sizing and horizontal tool shelf
 
@@ -105,7 +105,7 @@ Ocean animation on/off belongs in Water Level controls, not general Settings. Th
 ## D-020 — Vegetation is a future phase, not current scope
 
 **Status:** Accepted owner clarification (2026-12-07).  
-Retain `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` as the future-phase specification, but exclude vegetation from the current task and current implementation acceptance tests. Future distribution may use procedural vegetation or GLB alternatives; GLB instances are limited to position/scale/rotation jitter. Manual spray strokes consolidate after a configurable idle delay (10 seconds default) into editable particle/layer groups with density and visibility controls. Export groups by GLB source type or procedural vegetation type. The grass-card editor/template technology remains separately deferred.
+**Historical status superseded 2026-12-08:** The complete procedural grass-card editor, card templating, whole-field distribution, manual spray, Particle System layers and GLB alternatives are active current tasks. Use docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md as the current implementation contract; no vegetation authoring component remains deferred.
 
 ## D-021 — Independent Water Level animation toggles
 
