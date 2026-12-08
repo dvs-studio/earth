@@ -104,6 +104,6 @@ Before starting the next AI Studio implementation session, read `docs/ACTIVE_TAS
 
 ## Additional subsystem specifications — 2026-12-07
 
-When changing vegetation distribution, particle systems, manual scatter layers or instance memory, read `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md`. When changing the water plane, Ocean modifier, Water Level controls, water material bounds or water export, read `docs/OCEAN_MODIFIER_AND_EXPORT.md`. These owner-approved requirements are active independently of the deferred grass-card editor/template-authoring technology.
+When changing vegetation card authoring, distribution, particle systems, manual scatter layers or instance memory, read docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md. When changing the water plane, Ocean modifier, Water Level controls, water material bounds or water export, read docs/OCEAN_MODIFIER_AND_EXPORT.md. When changing layers/material mixing, read docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md. When changing roads, rivers, bridges or tunnels, read docs/PATH_SYSTEM_AND_EXPORT.md and docs/CAVE_AND_TUNNEL_WORKFLOW.md. These are all active owner-approved requirements.
 
 The current owner UI decisions supersede earlier sizing guidance: horizontal shelf with horizontal scrolling; 60×60 CSS px default minimum tool-button size configurable in Settings; independent Interface Scale setting. The Ocean animation toggle belongs in Water Level controls, not general Settings.
