@@ -300,7 +300,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 ### Material tool and layer distinction
 - **Displacement Influence Fill** and **Material Mixer** are adjacent, visually grouped tools with distinct behaviour.
 - Displacement Influence Fill shows only scalar strength/add/reduce/preview controls while selected; it does not fill a texture or RGB channel.
-- Material Mixer shows one dedicated contextual window only while selected. Its Target dropdown contains Surface and Cave. An active Cave layer automatically selects Cave; otherwise select Surface. Surface targets the selected or topmost Surface layer; Cave targets the active/selected Cave layer only.
+- Material Mixer shows one dedicated contextual window only while selected. Its Target dropdown contains Surface and Cave. An active Cave layer automatically selects Cave; otherwise select Surface. Surface always targets the topmost Surface layer regardless of lower selected Surface layers; Cave targets the active Cave layer only.
 - Cave surface classification and direct viewport pick override are controls inside the Cave target of this same Mixer; do not create a separate Cave Surface Mixer panel/list.
 - Surface paint/material layers and Cave colour/paint layers appear in one shared Photoshop-style layer window with common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend/undo conventions. Show each row's target domain and preserve its domain-specific payload/coordinates.
 - The scalar **Displacement Influence** is a special non-RGB layer in that same layer manager, hidden by default. Its fill operation modifies scalar influence only and contributes with the highest valid SDF surface height during export. It is independent of ordinary colour-layer merge/delete.
@@ -319,7 +319,7 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 ### Material Mixer
 - The Mixer is a dedicated contextual window, not a layer, and appears only while its tool is active.
 - Target dropdown: Surface or Cave. Auto-select Cave if the active layer is Cave; otherwise Surface.
-- Surface acts on the selected Surface layer or topmost Surface layer fallback. Cave acts on the active/selected Cave layer and never silently falls back to Surface.
+- Surface always acts on the topmost Surface layer. Cave acts on the active Cave layer and never silently falls back to Surface.
 - Cave floor/wall/ceiling/overhang/entrance/tunnel/exterior classifications and direct viewport picking belong inside the Cave mode of the same Mixer window.
 - Displacement Influence Fill is the only Fill action in this workflow; no gallery-texture Material Fill bucket is part of this design.
 
