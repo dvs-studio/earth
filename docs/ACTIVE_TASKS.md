@@ -29,10 +29,10 @@
    - Split the left N-panel into upper 3D asset/brush preset selection and lower sample/example project presets.
    - Prevent floating controls, flyouts and panels from overlapping; support responsive layouts and independent scrolling.
 
-3. **Displacement Influence Fill — scalar only**
-   - The Fill action writes the scalar Displacement Influence layer/payload only; it is not a gallery-texture or RGB bucket fill.
-   - Respect the active Mixer target (Surface/Cave), selected layer ownership, brush mask and fill region. Provide strength, add/reduce behaviour, preview, undo and visibility controls.
-   - Combine Cave influence with the highest valid SDF surface-height sample on export. Do not modify albedo, RGB paint, material weights or Cave surface assignment records.
+3. **Layer Fill — per-layer grayscale displacement contribution**
+   - Layer Fill is a Photoshop-style per-layer slider/property, not a separate fill tool.
+   - 0% means that layer contributes no grayscale displacement; 100% means full contribution.
+   - Combine all eligible grayscale displacement sources into one final deterministic displacement result. Keep visual Opacity separate.
 
 4. **Texture export selection**
    - Non-destructive rectangle and lasso selection, add/subtract/intersect, invert/clear/select all and optional tolerance.
@@ -246,3 +246,40 @@ The following subsystem contracts are current and must be read before implementa
 - CaveSystem.deriveCaveExportMaps already selects the highest valid SDF surface and combines scalar displacement detail. Reuse this CPU reference and align its storage with the shared layer model.
 - The current export path can create mode-dependent water geometry. GLB/glTF export must explicitly build a flat water-level plane and a supported transparent/alpha-blended material regardless of Ocean preview mode.
 - The historical AI command already specified optional four-sided perimeter/depth-base extrusion with editable downward depth/outward extension and PureClayPerimeterDepth. It did not specify open-tunnel apertures through that geometry; implement that missing integration.
+
+## Latest owner correction — Material Mixer, Layer Fill and volcanic pins (2026-12-08)
+
+**This section is the current queue authority and supersedes earlier statements in this file that define a scalar-only Displacement Influence Fill tool, prescribe topmost-Surface target routing, or reject gallery-texture auto-fill.** Read docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md and docs/VOLCANIC_FEATURE_PINS.md before coding.
+
+### A. Manual Paint and Material Mixer must be distinct — ACTIVE
+- Manual Paint is brush/stroke-driven and changes only the selected active layer's manual-paint payload.
+- Material Mixer is a contextual procedural operation. It selects one or more gallery material/PBR sources, auto-tiles them seamlessly across the selected active layer and mixes them using domain-aware masks.
+- It operates on the exact selected active layer; no implicit topmost/first-layer fallback and no new visible Mixer layer.
+- Surface masks: slope, world altitude/elevation, applicable painted weight/material channels, deterministic noise. Expose range/band, threshold, feather/softness, weight and preview.
+- Cave masks: SDF normal/orientation/slope, Cave classes (floor/wall/ceiling/overhang/entrance/tunnel/exterior), curvature/overhang and distance-to-opening, with viewport-pick override.
+- Show a live viewport result. Apply commits one undoable edit to the target active layer; Cancel restores the exact pre-preview state.
+- Do not dispatch manual paint strokes during Mixer preview. Manual Paint never edits Mixer sources/settings.
+- Internal gallery source records belong to the active layer recipe, not an extra user-facing layer stack.
+
+### B. Layer Fill, Opacity and blending — ACTIVE
+- Opacity = visible colour/material contribution.
+- Layer Fill = per-layer grayscale-displacement contribution (0% none; 100% full).
+- All eligible grayscale sources combine into one final deterministic displacement output.
+- Layer Blend Mode = visual compositing between compatible layers of the same domain.
+- Surface layers may blend/flatten only with Surface layers. Cave layers only with compatible layers belonging to the same Cave owner. Never merge across domains/owners.
+- Keep Material Source Mix and Cave Opening Blend separate from Layer Blend Mode.
+
+### C. Cave–Landscape Opening Blend — ACTIVE
+- Add a non-destructive Cave-mouth transition based on opening distance, normals, curvature, slope/height differences, opening shape/SDF and material continuity.
+- Expose blend distance and smoothness/curve with preview and undo.
+- Preserve the actual SDF geometry, cave walls/overhangs and layer ownership. Do not approximate it as a simple blur or Surface/Cave merge.
+
+### D. Procedural Volcanic Virtual Pins — ACTIVE
+- Two distinct pin types from docs/VOLCANIC_FEATURE_PINS.md.
+- Vent & Hornito Cluster: one pin generates 1–3 seed-randomised small structures/openings. Depth is picked internally by seed; expose no manual depth, paint or material controls. Use the clay procedural base material. Only host blend and seed/randomisation are feature-specific manual controls.
+- Procedural Crater: separate advanced pin, exactly one parametric crater per pin.
+- Both pin types snap to Surface or Cave, remain editable/repositionable in the working project, and merge generated geometry into export output without deleting the source pins.
+
+### E. Validation
+- Test active-layer routing, preview/apply/cancel, Manual Paint/Mixer isolation, deterministic slope/altitude and Cave masks, independent Opacity/Fill/Blend, one combined displacement result, cross-domain merge rejection, cave-opening preservation, both pin types, save/reopen, undo/redo and export.
+- Keep browser and native implementation status separate. Documentation is not implementation.
