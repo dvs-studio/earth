@@ -241,7 +241,7 @@ The following are active pending implementation tasks and supersede conflicting 
 ### B. One contextual Material Mixer
 - [ ] Show the dedicated Mixer window only when the Mixer tool is active; never serialize it as a layer.
 - [ ] Add Surface/Cave Target dropdown. Auto-select Cave when a Cave layer is active, otherwise Surface.
-- [ ] Surface acts on selected Surface layer or topmost Surface fallback; Cave acts only on active/selected Cave layer.
+- [ ] Surface always acts on the topmost Surface layer; Cave acts only on the active Cave layer.
 - [ ] Put cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override inside the Cave mode of this same Mixer.
 - [ ] Keep Displacement Influence Fill strictly scalar-only; audit the legacy Material Fill/TextureFillBucket code and remove or repurpose its UI/API so it does not contradict the product Fill action.
 
