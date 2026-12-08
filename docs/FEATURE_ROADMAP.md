@@ -159,7 +159,7 @@ Do not mark these Windows and texture-mixer tasks implemented until native sourc
 - [ ] Reduce tool shelf visual button/icon/font scale to 65%, preserving 44px touch hit areas.
 - [ ] Double tap/click tool opens right contextual N-panel flyout; single tap selects; long-press help remains functional.
 - [ ] Split left N-panel into upper asset/brush preset selector and lower sample/example project browser.
-- [ ] Add material-aware Texture Fill Bucket with contiguous/global fill and tolerance.
+- [ ] Implement Displacement Influence Fill as a scalar-only operation. Audit and retire/repurpose legacy TextureFillBucket; it is not the requested Fill tool.
 - [ ] Add pixel/rectangle/lasso selection and non-destructive selected-region texture export.
 - [ ] Remove forced orbit polar/vertical axis lock without allowing unstable camera inversion.
 - [ ] Implement 800ms touch brush-start grace period and temporary two-finger Hand override for pan/pinch; restore prior tool after all fingers release.
@@ -205,7 +205,7 @@ All unchecked roadmap items remain active unless explicitly marked **DEFERRED / 
 
 Active requirements now include whole-field grass distribution with positive/inverse clumping and exclusion brush; manual spray scatter; independent per-distribution Particle System windows; separate manual-placement layers; accordion layer groups; hide/preview; and shared-asset instance memory budgeting. The grass-card editor/template technology is active alongside these distribution tasks.
 
-Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Material Mixer and Material Fill grouped visually but operationally distinct.
+Workspace refinements: horizontal scrolling shelf; configurable 60px default button size; Interface Scale in Settings; Material Mixer and Displacement Influence Fill grouped visually; Fill modifies scalar displacement influence only.
 
 Ocean refinements: animation toggle in Water Level controls; Ocean modifier in modifier stack for subdivision/wave distortion; flat non-subdivided Plane mode; opacity; manual radius capped by Landscaper distance; material edge-clipping repair; water-plane + terrain-height export; optional perimeter extrusion with editable depth/distance. See focused specifications.
 
@@ -221,7 +221,7 @@ Ocean Water Level controls have two independent toggles: Wave Animation and Text
 
 The non-volumetric sky/environment system is now a current browser implementation task: mutually exclusive cube, left-cross, HDRI, procedural atmosphere, gradient and space modes; layered flat-plane clouds; shared environment animation; and a Settings master disable switch. Volumetric clouds are explicitly excluded.
 
-Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation on the selected Surface Material Layer, never a layer itself; Material Fill remains the separate gallery-texture bucket tool.
+Water shader enhancement and the full layer/material audit are also active. Existing Plane/Ocean and independent wave/texture toggles are preserved. Material Mixer is a contextual operation on the selected Surface Material Layer, never a layer itself; Displacement Influence Fill is the only Fill action in this workflow; legacy Material Fill/TextureFillBucket must not be presented as the product Fill.
 
 Vegetation distribution/layers are **active again** following the owner's 2026-12-08 clarification. The procedural grass/flower and GLB distribution runtime remains active; The complete card-template authoring/editor is ACTIVE. See docs/ACTIVE_TASKS.md, docs/DECISIONS.md, and docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md.
 
@@ -243,7 +243,7 @@ The following are active pending implementation tasks and supersede conflicting 
 - [ ] Add Surface/Cave Target dropdown. Auto-select Cave when a Cave layer is active, otherwise Surface.
 - [ ] Surface acts on selected Surface layer or topmost Surface fallback; Cave acts only on active/selected Cave layer.
 - [ ] Put cave surface classification (floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior, exterior) and direct viewport pick override inside the Cave mode of this same Mixer.
-- [ ] Keep Material Fill / Texture Fill Bucket separate from scalar Displacement Influence Fill.
+- [ ] Keep Displacement Influence Fill strictly scalar-only; audit the legacy Material Fill/TextureFillBucket code and remove or repurpose its UI/API so it does not contradict the product Fill action.
 
 ### C. Displacement Influence and SDF export
 - [ ] Make Displacement Influence a scalar-only special layer/fill; it must not write albedo, RGB or terrain material weights.
@@ -289,3 +289,12 @@ The following are active pending implementation tasks and supersede conflicting 
 - [ ] Update implementation status, debug log, parity matrix and handover only with actual source/test evidence.
 
 See docs/ACTIVE_TASKS.md for the execution queue and the subsystem specifications for file-level sequencing.
+
+
+### Fill control correction — 2026-12-08 (supersedes earlier texture-bucket wording)
+
+- [ ] The material-tools Fill control is **Displacement Influence Fill only**.
+- [ ] Fill writes scalar influence associated with the selected Surface/Cave target and never writes RGB, albedo, texture pixels, material weights or cave assignment data.
+- [ ] It uses the Material Mixer target context and applies to the selected/topmost Surface layer or active Cave layer as specified in the layer architecture.
+- [ ] On Cave export, combine this influence with the highest valid SDF surface-height sample and derive normals from the combined height.
+- [ ] Audit existing `TextureFillBucket` / `applyTextureFillBucket` code; remove or repurpose its current Material Fill tool UI. Do not silently route old texture-fill writes into scalar influence.
