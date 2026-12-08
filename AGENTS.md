@@ -96,10 +96,17 @@ For renderer or algorithm work, compare at least one deterministic test fixture 
 Before starting the next AI Studio implementation session, read `docs/ACTIVE_TASKS.md` and execute `docs/AI_STUDIO_EXECUTION_COMMAND.md`. It is the current consolidated command for the two-ZIP feature reconciliation, Google Nano Banana 2.1 gallery generation, responsive floating-control collision repair, browser verification and native Windows stages. The model requirement is specifically Google Nano Banana 2.1; do not substitute another generator.
 
 
-## Current deferred task
+## Current active subsystem contracts
 
-- **DEFERRED / ON HOLD:** Procedural grass-card main editor and its template-authoring/generation technology. The historical request is confirmed, but the owner has not yet specified the editor workflow or templating approach. Do not implement, prototype, invent a template format, or let this item block other active roadmap work. Existing blade/atlas notes are provisional only.
-- All other outstanding tasks in `docs/FEATURE_ROADMAP.md` and `docs/AI_STUDIO_EXECUTION_COMMAND.md` remain active unless individually marked Deferred or Completed with evidence. Keep these documents, implementation status, debug log, handover and parity matrix synchronised.
+The complete procedural grass/flower PNG-card authoring and vegetation runtime system is ACTIVE. The earlier grass-card editor/template deferral is cancelled by the owner's 2026-12-08 clarification. Read `docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md` before implementing vegetation.
+
+Before changing layers/materials, read `docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md`. Surface and Cave paint layers share one Photoshop-style layer window; one contextual Material Mixer selects Surface or Cave; Cave surface classification lives inside the Mixer; Displacement Influence is scalar-only and hidden by default.
+
+Before changing roads, rivers, bridges, tunnels or construction export, read `docs/PATH_SYSTEM_AND_EXPORT.md` and `docs/CAVE_AND_TUNNEL_WORKFLOW.md`. These use one shared spline editor but different type-specific apply/export lifecycles.
+
+Before changing water export, read `docs/OCEAN_MODIFIER_AND_EXPORT.md`. Ocean may animate in preview, but exported water is always a flat transparent water-level plane.
+
+All items in `docs/ACTIVE_TASKS.md` are active and pending unless explicitly marked Implemented (verified) with source and test evidence. Previous deferral text in older handovers is superseded by these current owner instructions.
 
 
 ## Additional subsystem specifications — 2026-12-07
