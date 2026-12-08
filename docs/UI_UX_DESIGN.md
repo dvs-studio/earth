@@ -175,11 +175,9 @@ Add diagnostics for CPU/GPU frame time, draw calls, triangles, geometry/texture 
 - Left N-panel has two stacked sections: upper active 3D asset/brush preset selector with context-dependent combinations; lower sample/example-project browser with thumbnails and safe unsaved-work handling.
 - Right N-panel opens contextually for the selected tool and supports pin/close.
 
-## 19. Texture bucket and pixel selection
+## 19. Texture export selection
 
-The Fill action is **Displacement Influence Fill only**. It paints/fills the scalar influence layer, with add/reduce strength, mask-aware region control, preview, undo and visibility; it must not write RGB/albedo/texture pixels/material weights. Audit and retire or repurpose legacy TextureFillBucket UI/code so it is not presented as this Fill.
-
-Texture export must support rectangle/lasso pixel selection, add/subtract/intersect, invert/clear, alpha/colour tolerance, select-all, selected-region export and optional crop with preserved UV offset metadata. Do not crop silently.
+Texture export must support rectangle/lasso pixel selection, add/subtract/intersect, invert/clear, alpha/colour tolerance, select-all, selected-region export and optional crop with preserved UV offset metadata. Do not crop silently. This pixel-selection feature is independent from Material Mixer and per-layer Layer Fill.
 
 ## 20. Two-finger temporary Hand override
 
@@ -215,11 +213,11 @@ Texture optimisation is opt-in; the user has not prohibited downscaling. The set
 
 The New Cave dialog decides initial cave settings, including template/extent/voxel preset, material selection and a cave-specific random seed. New Cave enables its own Material Mixer by default and creates a deterministic but independently randomised starting distribution for each cave.
 
-The cave Material Mixer is separate from Texturing Layers. It assigns material sources to selectable cave surface classes: floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior. Provide both automatic normal/curvature classification and direct viewport region picking.
+The same contextual Material Mixer works on the selected active Surface or Cave layer. It selects gallery material/PBR sources, auto-tiles and mixes them across the target layer, and uses domain-specific masks. In Cave mode it offers floor, side wall, ceiling, overhang underside, entrance/rim, tunnel interior and exterior classes, automatic normal/curvature/distance classification and direct viewport picking. It is an operation on the selected layer, not a separate Cave material layer or competing cave-only mixer.
 
-Texturing Layers are the artist's colour-paint stack. Provide merge and delete, preserve undo, and composite over a procedural Sand-to-Clay base. At fully transparent paint coverage the base material appears; do not show a checkerboard as the actual surface.
+Manual Paint remains the artist's brush-driven colour/paint stack and is distinct from Material Mixer. Both modes use the same shared Surface/Cave layer manager. Preserve undo and domain-specific source payloads, and composite Cave paint over the procedural Sand-to-Clay substrate. At fully transparent paint coverage the base material appears; do not show a checkerboard as the actual surface.
 
-The scalar procedural displacement-detail layer is distinct from colour paint. It sits directly below the colour stack, has its own eye toggle, and starts hidden. Its brush adds or removes influence rather than painting albedo. Its separate export preview must show how it combines with the strongest SDF-derived height signal before map baking.
+Layer Fill is a per-layer property that scales the contribution of that layer's grayscale displacement source to the single final combined displacement result. It is not a brush or separately painted scalar layer. Preserve existing Cave displacement-detail data through migration as an appropriate grayscale source; do not present its legacy brush controls as the product's Layer Fill.
 
 ### Rounded controls and panels
 
@@ -243,8 +241,8 @@ The Ocean toggle does not open a modifier editor. A randomised seed is chosen on
 ### Tool shelf and Interface Scale
 Keep the shelf horizontal in one row and preserve horizontal slide/scroll when width is insufficient. Minimum tool-button size defaults to **60×60 CSS px**, editable in Settings; this supersedes earlier 44px guidance. Add an independent Interface Scale setting that scales panels, labels, icons, controls and spacing coherently without clipping.
 
-### Material Mixer and Displacement Influence Fill
-Place Material Mixer and Displacement Influence Fill together in the same material-tools group/window area. The Mixer selects Surface or Cave and edits the active target's material-mix settings. Fill modifies only the scalar Displacement Influence data for that target; it is not a gallery-texture bucket.
+### Manual Paint and Material Mixer — distinct tools
+Place Manual Paint and Material Mixer as clearly distinct modes with independent contextual inspectors and input routing. Manual Paint shows brush radius, strength, falloff, mask and stroke/channel controls. Material Mixer shows selected active-layer target, gallery sources, automatic tiling/seam reduction, source mix, slope/altitude masks or Cave-specific classification masks, randomisation seed, live preview, Apply and Cancel. Both retain access to the shared layer manager. Do not use a separate Displacement Influence Fill tool.
 
 ### Vegetation distribution and layers
 Provide whole-field grass distribution (count/density, positive clumping, inverse/negative clumping, position variation, scale/rotation randomisation and exclusion brush) and separate manual spray scatter like rock/GLB scatter. Every grass distribution layer owns its own Particle System window, direct or indirect. Every manually sprayed/placed set has its own independent layer/window. Use collapsible accordion groups by layer type. Layers support visibility, preview, rename, reorder, selection and undoable removal. Hidden layers retain settings and instance data. Instances share mesh/material assets; instance records and GPU buffers still consume memory and must be budgeted.
@@ -298,13 +296,15 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - Settings exposes one master Sky & Cloud Environment enable/disable control.
 
 ### Material tool and layer distinction
-- **Displacement Influence Fill** and **Material Mixer** are adjacent, visually grouped tools with distinct behaviour.
-- Displacement Influence Fill shows only scalar strength/add/reduce/preview controls while selected; it does not fill a texture or RGB channel.
-- Material Mixer shows one dedicated contextual window only while selected. Its Target dropdown contains Surface and Cave. An active Cave layer automatically selects Cave; otherwise select Surface. Surface always targets the topmost Surface layer regardless of lower selected Surface layers; Cave targets the active Cave layer only.
-- Cave surface classification and direct viewport pick override are controls inside the Cave target of this same Mixer; do not create a separate Cave Surface Mixer panel/list.
-- Surface paint/material layers and Cave colour/paint layers appear in one shared Photoshop-style layer window with common select/add/rename/visibility/lock/duplicate/delete/reorder/merge/mask/opacity/blend/undo conventions. Show each row's target domain and preserve its domain-specific payload/coordinates.
-- The scalar **Displacement Influence** is a special non-RGB layer in that same layer manager, hidden by default. Its fill operation modifies scalar influence only and contributes with the highest valid SDF surface height during export. It is independent of ordinary colour-layer merge/delete.
-- Sand-to-Clay is a protected cave substrate/base beneath colour coverage. The legacy Material Fill / TextureFillBucket implementation is not the requested Fill action and must be removed or repurposed.
+- **Manual Paint** and **Material Mixer** are separate contextual modes, not adjacent controls with ambiguous input behaviour.
+- Manual Paint shows brush/stroke controls and writes only the selected layer's manual-paint payload.
+- Material Mixer is a contextual procedural gallery-texture operation. It auto-tiles/mixes material sources across the exact selected active layer, previews live and commits with Apply/Cancel. It never silently targets the topmost Surface layer.
+- Surface Mixer masks include slope, world altitude/elevation, applicable painted weight channels and deterministic noise. Cave masks use SDF normals/orientation/slope, Cave surface classes, curvature/overhang and entrance/distance, with direct viewport pick override.
+- Mixer pointer movement must not dispatch normal paint strokes. Mixer source entries belong to the selected layer's recipe, not an extra user-facing layer stack.
+- Surface paint/material layers and Cave colour/paint layers appear in one shared Photoshop-style layer window with common select/add/rename/visibility/lock/duplicate/delete/reorder/mask/opacity/Layer Fill/Layer Blend/undo conventions. Show each row's domain badge and preserve its domain-specific payload/owner.
+- Opacity controls visible contribution. Layer Fill controls that layer's grayscale displacement contribution to the one final combined displacement output. Layer Blend Mode controls visual layer compositing. These are independent.
+- Surface layers may blend/flatten only with Surface layers. Cave layers may blend/flatten only with compatible layers in the same Cave owner. Never cross-merge.
+- Sand-to-Clay is a protected Cave substrate/base beneath colour coverage.
 - Keep truly separate data owners separate: Terrain/Height, Scatter/Particle layers, Paths/Construction, Water/Ocean surface/modifier and export-only perimeter/depth-base geometry. Shared layer UI does not mean merging incompatible data buffers.
 
 
@@ -317,11 +317,11 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 - Include Displacement Influence as a special scalar layer type, not RGB paint; default visibility is off. Keep the Sand-to-Clay cave base protected beneath colour coverage.
 
 ### Material Mixer
-- The Mixer is a dedicated contextual window, not a layer, and appears only while its tool is active.
-- Target dropdown: Surface or Cave. Auto-select Cave if the active layer is Cave; otherwise Surface.
-- Surface always acts on the topmost Surface layer. Cave acts on the active Cave layer and never silently falls back to Surface.
-- Cave floor/wall/ceiling/overhang/entrance/tunnel/exterior classifications and direct viewport picking belong inside the Cave mode of the same Mixer window.
-- Displacement Influence Fill is the only Fill action in this workflow; no gallery-texture Material Fill bucket is part of this design.
+- The Mixer is a dedicated contextual operation window, not a layer, and appears only while its tool is active.
+- The exact selected active Surface or Cave layer is the target. No topmost-layer or first-item fallback is permitted.
+- Gallery sources automatically tile and mix across that active layer using slope/altitude masks for Surface and SDF/classification/curvature/entrance masks for Cave.
+- Show a live viewport preview, Apply Mix to Active Layer and Cancel. It is an automatic material operation, not a manual paint stroke.
+- Cave floor/wall/ceiling/overhang/entrance/tunnel/exterior classifications and direct viewport picking belong inside this same Mixer window.
 
 ### Path tool presentation
 - All path types share one editable spline editor with common point selection/drag/insertion/deletion/smoothing controls.
@@ -332,8 +332,8 @@ Allow the water-level plane to export alongside terrain height data. Optionally 
 
 
 
-### Owner correction — Fill semantics (2026-12-08)
-The Fill action shown alongside Material Mixer is **Displacement Influence Fill only**. It writes scalar influence data and combines with the highest valid SDF surface-height sample during Cave export. It does not fill RGB/albedo/texture pixels or material weights. Material Mixer Target dropdown determines Surface/Cave context and the topmost Surface layer or active Cave layer, according to the resolved target. Do not retain Material Fill/TextureFillBucket as an alternate interpretation of this Fill action.
+### Owner correction — Fill and Mixer terminology (2026-12-08)
+This earlier interim scalar-only Fill definition is superseded. Material Mixer auto-tiles and mixes gallery textures directly on the selected active layer. Layer Fill is the per-layer slider controlling how much that layer's grayscale displacement contributes to one final combined displacement result. Opacity and Layer Blend Mode are independent. There is no separate scalar-only Displacement Influence Fill tool.
 
 
 ## 2026-12-08 owner correction — separate Manual Paint and Material Mixer
