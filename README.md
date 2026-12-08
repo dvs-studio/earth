@@ -88,3 +88,6 @@ Run `npm install`, then `npm run dev` for local development. `npm run assets:sca
 - [Vegetation distribution and layer systems](docs/VEGETATION_DISTRIBUTION_AND_LAYERS.md)
 - [Ocean modifier, Water Level and export](docs/OCEAN_MODIFIER_AND_EXPORT.md)
 - [AI Studio execution command](docs/AI_STUDIO_EXECUTION_COMMAND.md)
+- [Material Mixer and Manual Paint workflow](docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md)
+- [Volcanic feature pins](docs/VOLCANIC_FEATURE_PINS.md)
+- [Shared Surface/Cave layer architecture audit](docs/LAYER_AND_MATERIAL_ARCHITECTURE_AUDIT.md)
