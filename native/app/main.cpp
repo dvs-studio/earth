@@ -21,6 +21,7 @@
 #include "render/d3d11/D3D11Device.hpp"
 #include "ui/ToolDescriptors.hpp"
 #include "volume/SurfaceNets.hpp"
+#include "volume/CaveAndTunnel.hpp"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -33,6 +34,7 @@ using landscaper::materials::LayerDomain;
 using landscaper::materials::UnifiedMaterialLayer;
 
 enum class EditorTool { SculptRaise, SculptLower, Paint };
+enum class EditorDomain { Surface, Cave };
 
 struct AppContext {
   TerrainDocument doc{landscaper::core::TerrainPreset::Alpine};
@@ -41,6 +43,7 @@ struct AppContext {
 
   BrushSettings brush{};
   EditorTool activeTool = EditorTool::SculptRaise;
+  EditorDomain activeDomain = EditorDomain::Surface;
   bool imguiReady = false;
   float brushRadius = 8.0f;
   float panelOpacity = 0.90f;
@@ -63,6 +66,12 @@ struct AppContext {
   float caveRandomEdit = 0.4f;
   float caveScaleEdit = 4.5f;
   bool caveControlsInitialized = false;
+  std::array<float, 3> cavePathStart{-18.0f, 2.0f, 0.0f};
+  std::array<float, 3> cavePathMiddle{0.0f, 2.0f, 0.0f};
+  std::array<float, 3> cavePathEnd{18.0f, 2.0f, 0.0f};
+  float caveTunnelWidth = 5.0f;
+  float caveTunnelHeight = 4.0f;
+  bool caveTunnelOpenEnds = false;
   std::string status = "Ready";
 };
 
@@ -228,6 +237,107 @@ std::array<float, 3> getCellColor(const TerrainDocument& doc, int gx, int gz) {
   const float lighting = std::clamp(0.55f + normal[1] * 0.55f, 0.50f, 1.08f);
   for (float& component : color) component = std::clamp(component * lighting, 0.0f, 1.0f);
   return color;
+}
+
+float sampleCaveSdf(const TerrainDocument& doc, float x, float y, float z) {
+  const float gx = std::clamp((x - landscaper::core::kSdfOrigin[0]) / landscaper::core::kSdfVoxelSize,
+                              0.0f, static_cast<float>(landscaper::core::kSdfDims[0] - 1));
+  const float gy = std::clamp((y - landscaper::core::kSdfOrigin[1]) / landscaper::core::kSdfVoxelSize,
+                              0.0f, static_cast<float>(landscaper::core::kSdfDims[1] - 1));
+  const float gz = std::clamp((z - landscaper::core::kSdfOrigin[2]) / landscaper::core::kSdfVoxelSize,
+                              0.0f, static_cast<float>(landscaper::core::kSdfDims[2] - 1));
+  const int x0 = static_cast<int>(std::floor(gx)), y0 = static_cast<int>(std::floor(gy)), z0 = static_cast<int>(std::floor(gz));
+  const int x1 = std::min(x0 + 1, landscaper::core::kSdfDims[0] - 1);
+  const int y1 = std::min(y0 + 1, landscaper::core::kSdfDims[1] - 1);
+  const int z1 = std::min(z0 + 1, landscaper::core::kSdfDims[2] - 1);
+  const float tx = gx - x0, ty = gy - y0, tz = gz - z0;
+  const auto index = [](int ix, int iy, int iz) {
+    return static_cast<size_t>((iz * landscaper::core::kSdfDims[1] + iy) *
+                               landscaper::core::kSdfDims[0] + ix);
+  };
+  const auto& sdf = doc.sdf();
+  const auto sample = [&](int ix, int iy, int iz) {
+    const size_t i = index(ix, iy, iz);
+    return i < sdf.size() ? sdf[i] : 1.0f;
+  };
+  const float c00 = sample(x0, y0, z0) * (1.0f - tx) + sample(x1, y0, z0) * tx;
+  const float c10 = sample(x0, y1, z0) * (1.0f - tx) + sample(x1, y1, z0) * tx;
+  const float c01 = sample(x0, y0, z1) * (1.0f - tx) + sample(x1, y0, z1) * tx;
+  const float c11 = sample(x0, y1, z1) * (1.0f - tx) + sample(x1, y1, z1) * tx;
+  const float c0 = c00 * (1.0f - ty) + c10 * ty;
+  const float c1 = c01 * (1.0f - ty) + c11 * ty;
+  return c0 * (1.0f - tz) + c1 * tz;
+}
+
+bool screenToCavePoint(
+    const TerrainDocument& doc, const ImVec2& screen,
+    float yaw, float pitch, float distance,
+    const ImGuiViewport* viewport, landscaper::core::Point3& hit) {
+  using namespace DirectX;
+  XMMATRIX view, projection;
+  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
+  const float localX = screen.x - viewport->Pos.x;
+  const float localY = screen.y - viewport->Pos.y;
+  const XMVECTOR nearPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 0.0f, 1.0f),
+      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR farPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 1.0f, 1.0f),
+      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR ray = XMVector3Normalize(farPoint - nearPoint);
+  float lastT = 0.0f;
+  float lastValue = sampleCaveSdf(doc,
+      XMVectorGetX(nearPoint), XMVectorGetY(nearPoint), XMVectorGetZ(nearPoint));
+  for (float t = 0.35f; t <= 500.0f; t += 0.5f) {
+    const XMVECTOR point = nearPoint + ray * t;
+    XMFLOAT3 p{};
+    XMStoreFloat3(&p, point);
+    if (p.x < landscaper::core::kSdfOrigin[0] || p.x > landscaper::core::kSdfOrigin[0] +
+            (landscaper::core::kSdfDims[0] - 1) * landscaper::core::kSdfVoxelSize ||
+        p.y < landscaper::core::kSdfOrigin[1] || p.y > landscaper::core::kSdfOrigin[1] +
+            (landscaper::core::kSdfDims[1] - 1) * landscaper::core::kSdfVoxelSize ||
+        p.z < landscaper::core::kSdfOrigin[2] || p.z > landscaper::core::kSdfOrigin[2] +
+            (landscaper::core::kSdfDims[2] - 1) * landscaper::core::kSdfVoxelSize) {
+      lastT = t;
+      continue;
+    }
+    const float value = sampleCaveSdf(doc, p.x, p.y, p.z);
+    if ((lastValue < 0.0f && value >= 0.0f) || (lastValue > 0.0f && value <= 0.0f)) {
+      float low = lastT, high = t;
+      float lowValue = lastValue;
+      for (int iteration = 0; iteration < 10; ++iteration) {
+        const float mid = (low + high) * 0.5f;
+        const XMVECTOR midPoint = nearPoint + ray * mid;
+        XMFLOAT3 m{};
+        XMStoreFloat3(&m, midPoint);
+        const float midValue = sampleCaveSdf(doc, m.x, m.y, m.z);
+        if ((lowValue < 0.0f && midValue < 0.0f) || (lowValue > 0.0f && midValue > 0.0f)) {
+          low = mid;
+          lowValue = midValue;
+        } else {
+          high = mid;
+        }
+      }
+      const XMVECTOR finalPoint = nearPoint + ray * high;
+      XMFLOAT3 result{};
+      XMStoreFloat3(&result, finalPoint);
+      hit = {result.x, result.y, result.z};
+      return true;
+    }
+    lastT = t;
+    lastValue = value;
+  }
+  return false;
+}
+
+std::array<float, 3> caveMaterialColor(const std::string& materialId) {
+  if (materialId.find("sand") != std::string::npos) return {0.72f, 0.58f, 0.38f};
+  if (materialId.find("rock") != std::string::npos) return {0.43f, 0.40f, 0.36f};
+  if (materialId.find("snow") != std::string::npos) return {0.82f, 0.84f, 0.86f};
+  if (materialId.find("grass") != std::string::npos) return {0.29f, 0.43f, 0.26f};
+  return {0.63f, 0.39f, 0.28f};
 }
 
 void drawTerrainViewport(AppContext& app) {
@@ -604,6 +714,68 @@ void buildTerrainMesh(
         indices.insert(indices.end(), {p00, p01, p10, p10, p01, p11});
       }
     }
+  }
+}
+
+void buildCaveMesh(
+    const TerrainDocument& doc,
+    std::vector<landscaper::render::d3d11::TerrainRenderVertex>& vertices,
+    std::vector<uint32_t>& indices) {
+  const auto mesh = landscaper::volume::buildSurfaceNetsMesh(
+      doc.sdf(), landscaper::core::kSdfDims,
+      landscaper::core::kSdfOrigin, landscaper::core::kSdfVoxelSize);
+  vertices.clear();
+  indices = mesh.indices;
+  const size_t count = mesh.positions.size() / 3;
+  vertices.reserve(count);
+
+  landscaper::volume::CaveSandToClaySettings base;
+  base.mixAmount = doc.caveSubstrate().mixAmount;
+  base.randomAmount = doc.caveSubstrate().randomAmount;
+  base.seed = doc.caveSubstrate().seed;
+  base.scale = doc.caveSubstrate().scale;
+  base.clayOnly = doc.caveSubstrate().mode == landscaper::core::CaveSubstrateMode::ClayOnly;
+
+  for (size_t i = 0; i < count; ++i) {
+    const float x = mesh.positions[i * 3];
+    const float y = mesh.positions[i * 3 + 1];
+    const float z = mesh.positions[i * 3 + 2];
+    const float u = std::clamp((x - landscaper::core::kSdfOrigin[0]) /
+        ((landscaper::core::kSdfDims[0] - 1) * landscaper::core::kSdfVoxelSize), 0.0f, 1.0f);
+    const float v = std::clamp((z - landscaper::core::kSdfOrigin[2]) /
+        ((landscaper::core::kSdfDims[2] - 1) * landscaper::core::kSdfVoxelSize), 0.0f, 1.0f);
+    const auto substrate = landscaper::volume::evaluateSandToClaySubstrate(u, v, base);
+    std::array<float, 3> color{
+        substrate.r / 255.0f, substrate.g / 255.0f, substrate.b / 255.0f};
+
+    const int gx = std::clamp(static_cast<int>(std::round((x - landscaper::core::kSdfOrigin[0]) /
+        landscaper::core::kSdfVoxelSize)), 0, landscaper::core::kSdfDims[0] - 1);
+    const int gy = std::clamp(static_cast<int>(std::round((y - landscaper::core::kSdfOrigin[1]) /
+        landscaper::core::kSdfVoxelSize)), 0, landscaper::core::kSdfDims[1] - 1);
+    const int gz = std::clamp(static_cast<int>(std::round((z - landscaper::core::kSdfOrigin[2]) /
+        landscaper::core::kSdfVoxelSize)), 0, landscaper::core::kSdfDims[2] - 1);
+    const size_t sample = static_cast<size_t>((gz * landscaper::core::kSdfDims[1] + gy) *
+        landscaper::core::kSdfDims[0] + gx);
+    for (const auto& layer : doc.unifiedLayers()) {
+      if (!layer.visible || layer.domain != LayerDomain::Cave ||
+          layer.opacity <= 0.0f || sample >= layer.paintWeights.size()) continue;
+      const float alpha = std::clamp(layer.paintWeights[sample] * layer.opacity, 0.0f, 1.0f);
+      if (alpha <= 1e-4f) continue;
+      std::array<float, 3> source = layer.hasSolidColor
+          ? std::array<float, 3>{layer.solidColor[0], layer.solidColor[1], layer.solidColor[2]}
+          : caveMaterialColor(layer.materialId);
+      for (size_t c = 0; c < 3; ++c) color[c] = color[c] * (1.0f - alpha) + source[c] * alpha;
+    }
+
+    landscaper::render::d3d11::TerrainRenderVertex vertex{};
+    vertex.position[0] = x;
+    vertex.position[1] = y;
+    vertex.position[2] = z;
+    for (size_t c = 0; c < 3; ++c) {
+      vertex.normal[c] = mesh.normals[i * 3 + c];
+      vertex.color[c] = color[c];
+    }
+    vertices.push_back(vertex);
   }
 }
 
