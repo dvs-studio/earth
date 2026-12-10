@@ -143,7 +143,7 @@ ImVec2 projectWorldPoint(
 
 ImVec2 projectTerrainPoint(
     const TerrainDocument& doc, int gx, int gz, float yaw, float pitch, float distance,
-    const ImGuiViewport* viewport) {
+    const CameraViewport& viewport) {
   return projectWorldPoint(doc.gridToWorldX(gx), doc.getHeight(gx, gz), doc.gridToWorldZ(gz),
                            yaw, pitch, distance, viewport);
 }
