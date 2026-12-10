@@ -364,6 +364,67 @@ std::array<float, 3> caveMaterialColor(const std::string& materialId) {
   return {0.63f, 0.39f, 0.28f};
 }
 
+float pathVerticalShift(PathKind kind, float depthValue) {
+  return (kind == PathKind::River || kind == PathKind::CaveTunnel) ? -depthValue : depthValue;
+}
+
+const char* pathKindLabel(PathKind kind) {
+  switch (kind) {
+    case PathKind::Road: return "Road";
+    case PathKind::River: return "River";
+    case PathKind::Footpath: return "Footpath";
+    case PathKind::Shoreline: return "Shoreline";
+    case PathKind::Bridge: return "Bridge";
+    case PathKind::CaveTunnel: return "Cave / Tunnel";
+    default: return "Path";
+  }
+}
+
+ImU32 pathKindColor(PathKind kind) {
+  switch (kind) {
+    case PathKind::Road: return colorU32(0.96f, 0.64f, 0.24f);
+    case PathKind::River: return colorU32(0.25f, 0.63f, 0.94f);
+    case PathKind::Footpath: return colorU32(0.32f, 0.78f, 0.48f);
+    case PathKind::Shoreline: return colorU32(0.22f, 0.78f, 0.84f);
+    case PathKind::Bridge: return colorU32(0.68f, 0.48f, 0.92f);
+    case PathKind::CaveTunnel: return colorU32(0.94f, 0.34f, 0.56f);
+    default: return IM_COL32(220, 220, 220, 255);
+  }
+}
+
+landscaper::core::Point3 evaluatePathBezier(
+    const SplinePath& path, size_t segment, float t, float depthValue) {
+  const auto& a = path.bezierPoints[segment];
+  const auto& b = path.bezierPoints[segment + 1];
+  const float omt = 1.0f - t;
+  const float b0 = omt * omt * omt;
+  const float b1 = 3.0f * omt * omt * t;
+  const float b2 = 3.0f * omt * t * t;
+  const float b3 = t * t * t;
+  const float shift = pathVerticalShift(path.kind, depthValue);
+  return {
+      b0 * a.position.x + b1 * (a.position.x + a.outTangentOffset.x) +
+          b2 * (b.position.x + b.inTangentOffset.x) + b3 * b.position.x,
+      b0 * a.position.y + b1 * (a.position.y + a.outTangentOffset.y) +
+          b2 * (b.position.y + b.inTangentOffset.y) + b3 * b.position.y + shift,
+      b0 * a.position.z + b1 * (a.position.z + a.outTangentOffset.z) +
+          b2 * (b.position.z + b.inTangentOffset.z) + b3 * b.position.z};
+}
+
+float distanceToSegmentSquared(const ImVec2& p, const ImVec2& a, const ImVec2& b) {
+  const float dx = b.x - a.x;
+  const float dy = b.y - a.y;
+  const float lengthSq = dx * dx + dy * dy;
+  const float t = lengthSq > 1e-5f
+      ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq, 0.0f, 1.0f)
+      : 0.0f;
+  const float qx = a.x + dx * t;
+  const float qy = a.y + dy * t;
+  const float ex = p.x - qx;
+  const float ey = p.y - qy;
+  return ex * ex + ey * ey;
+}
+
 void drawTerrainViewport(AppContext& app) {
   ImGuiViewport* viewport = ImGui::GetMainViewport();
   const float shelfHeight = 62.0f;
@@ -393,6 +454,57 @@ void drawTerrainViewport(AppContext& app) {
   
   const auto& doc = app.doc;
   draw->AddRect(canvasMin, canvasMax, IM_COL32(54, 72, 83, 180), 4.0f, 0, 1.0f);
+
+  std::vector<std::pair<std::string, std::vector<ImVec2>>> screenPaths;
+  screenPaths.reserve(doc.paths().size());
+  for (const auto& sourcePath : doc.paths()) {
+    const SplinePath* path = &sourcePath;
+    if (app.pathHandleDragging && app.pathHandlePathId == sourcePath.id)
+      path = &app.pathHandleDraft;
+    if (path->bezierPoints.size() < 2) continue;
+    const bool selected = path->id == app.selectedPathId;
+    const float depthValue = selected && app.pathDepthEditId == path->id
+        ? app.pathDepthEdit : path->depthOffset;
+    std::vector<ImVec2> samples;
+    samples.reserve((path->bezierPoints.size() - 1) * 17 + 1);
+    for (size_t segment = 0; segment + 1 < path->bezierPoints.size(); ++segment) {
+      for (int step = 0; step <= 16; ++step) {
+        if (segment > 0 && step == 0) continue;
+        const auto p = evaluatePathBezier(*path, segment, static_cast<float>(step) / 16.0f, depthValue);
+        samples.push_back(projectWorldPoint(
+            p.x, p.y, p.z, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport));
+      }
+    }
+    if (samples.size() >= 2) {
+      draw->AddPolyline(samples.data(), static_cast<int>(samples.size()), pathKindColor(path->kind),
+                        0, selected ? 3.5f : 2.0f);
+      screenPaths.emplace_back(path->id, samples);
+    }
+    if (selected) {
+      const float shift = pathVerticalShift(path->kind, depthValue);
+      for (size_t pointIndex = 0; pointIndex < path->bezierPoints.size(); ++pointIndex) {
+        const auto& point = path->bezierPoints[pointIndex];
+        const ImVec2 center = projectWorldPoint(
+            point.position.x, point.position.y + shift, point.position.z,
+            app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
+        const ImVec2 inHandle = projectWorldPoint(
+            point.position.x + point.inTangentOffset.x,
+            point.position.y + shift + point.inTangentOffset.y,
+            point.position.z + point.inTangentOffset.z,
+            app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
+        const ImVec2 outHandle = projectWorldPoint(
+            point.position.x + point.outTangentOffset.x,
+            point.position.y + shift + point.outTangentOffset.y,
+            point.position.z + point.outTangentOffset.z,
+            app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
+        draw->AddLine(center, inHandle, IM_COL32(140, 205, 224, 210), 1.5f);
+        draw->AddLine(center, outHandle, IM_COL32(140, 205, 224, 210), 1.5f);
+        draw->AddCircleFilled(center, 5.5f, IM_COL32(246, 221, 171, 255), 16);
+        draw->AddCircleFilled(inHandle, 4.0f, IM_COL32(96, 194, 220, 255), 12);
+        draw->AddCircleFilled(outHandle, 4.0f, IM_COL32(96, 194, 220, 255), 12);
+      }
+    }
+  }
 
   if (app.doc.environment().waterEnabled) {
     draw->AddText(ImVec2(canvasMin.x + 14.0f, canvasMin.y + 12.0f),
@@ -437,6 +549,99 @@ void drawTerrainViewport(AppContext& app) {
       }
     }
   }
+  bool pathSelectionClick = false;
+  if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.WantCaptureMouse) {
+    // Tangent handles take precedence over the curve hit target.
+    const auto* selectedPath = doc.findPath(app.selectedPathId);
+    if (selectedPath && !app.pathHandleDragging) {
+      const float depthValue = app.pathDepthEditId == selectedPath->id
+          ? app.pathDepthEdit : selectedPath->depthOffset;
+      const float shift = pathVerticalShift(selectedPath->kind, depthValue);
+      for (size_t pointIndex = 0; pointIndex < selectedPath->bezierPoints.size() && !pathSelectionClick; ++pointIndex) {
+        const auto& point = selectedPath->bezierPoints[pointIndex];
+        const ImVec2 center = projectWorldPoint(
+            point.position.x, point.position.y + shift, point.position.z,
+            app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
+        const ImVec2 handles[] = {
+            projectWorldPoint(point.position.x + point.inTangentOffset.x,
+                point.position.y + shift + point.inTangentOffset.y,
+                point.position.z + point.inTangentOffset.z,
+                app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport),
+            projectWorldPoint(point.position.x + point.outTangentOffset.x,
+                point.position.y + shift + point.outTangentOffset.y,
+                point.position.z + point.outTangentOffset.z,
+                app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport)};
+        for (int handleIndex = 0; handleIndex < 2; ++handleIndex) {
+          const float dx = mouse.x - handles[handleIndex].x;
+          const float dy = mouse.y - handles[handleIndex].y;
+          if (dx * dx + dy * dy <= 100.0f) {
+            app.pathHandleDragging = true;
+            app.pathHandlePathId = selectedPath->id;
+            app.pathHandlePointIndex = pointIndex;
+            app.pathHandleIncoming = handleIndex == 0;
+            app.pathHandleDraft = *selectedPath;
+            pathSelectionClick = true;
+            break;
+          }
+        }
+        (void)center;
+      }
+    }
+    if (!pathSelectionClick) {
+      float nearestSq = 144.0f;
+      std::string nearestPathId;
+      for (const auto& [pathId, samples] : screenPaths) {
+        for (size_t i = 1; i < samples.size(); ++i) {
+          const float distanceSq = distanceToSegmentSquared(mouse, samples[i - 1], samples[i]);
+          if (distanceSq < nearestSq) {
+            nearestSq = distanceSq;
+            nearestPathId = pathId;
+          }
+        }
+      }
+      if (!nearestPathId.empty()) {
+        app.selectedPathId = nearestPathId;
+        const auto* path = doc.findPath(nearestPathId);
+        app.pathDepthEditId = nearestPathId;
+        app.pathDepthEdit = path ? path->depthOffset : 0.0f;
+        if (path && path->kind == PathKind::CaveTunnel) app.activeDomain = EditorDomain::Cave;
+        else app.activeDomain = EditorDomain::Surface;
+        app.status = std::string(path ? pathKindLabel(path->kind) : "Path") + " selected · Bezier controls revealed";
+        pathSelectionClick = true;
+      } else {
+        app.selectedPathId.clear();
+        app.pathDepthEditId.clear();
+      }
+    }
+  }
+
+  if (app.pathHandleDragging && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onTerrain) {
+    auto& draft = app.pathHandleDraft;
+    if (app.pathHandlePointIndex < draft.bezierPoints.size()) {
+      auto& point = draft.bezierPoints[app.pathHandlePointIndex];
+      const float shift = pathVerticalShift(draft.kind, app.pathDepthEdit);
+      const landscaper::core::Point3 hit{worldX, worldY - shift, worldZ};
+      const landscaper::core::Point3 offset{
+          hit.x - point.position.x, hit.y - point.position.y, hit.z - point.position.z};
+      if (app.pathHandleIncoming) {
+        point.inTangentOffset = offset;
+        if (point.smooth) point.outTangentOffset = {-offset.x, -offset.y, -offset.z};
+      } else {
+        point.outTangentOffset = offset;
+        if (point.smooth) point.inTangentOffset = {-offset.x, -offset.y, -offset.z};
+      }
+    }
+  }
+  if (app.pathHandleDragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+    app.doc.upsertPath(app.pathHandleDraft);
+    app.selectedPathId = app.pathHandlePathId;
+    app.pathDepthEditId = app.pathHandlePathId;
+    if (const auto* path = app.doc.findPath(app.selectedPathId)) app.pathDepthEdit = path->depthOffset;
+    app.pathHandleDragging = false;
+    app.pathHandlePathId.clear();
+    app.status = "Bezier tangent updated · undo available";
+  }
+
   const auto* selectedLayer = activeLayer(doc);
   const bool selectedDomainMatches = selectedLayer &&
       ((app.activeDomain == EditorDomain::Surface && selectedLayer->domain == LayerDomain::Surface) ||
@@ -451,8 +656,8 @@ void drawTerrainViewport(AppContext& app) {
     draw->AddCircle(brushCenter, pixelRadius, IM_COL32(235, 213, 160, 220), 40, 1.5f);
   }
 
-  if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-      (app.activeTool != EditorTool::Paint || selectedDomainMatches)) {
+  if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !pathSelectionClick &&
+      !app.pathHandleDragging && (app.activeTool != EditorTool::Paint || selectedDomainMatches)) {
     app.strokeActive = true;
     app.strokeLayerId = app.doc.activeLayerId();
     app.strokeLastX = worldX;
@@ -505,6 +710,45 @@ void drawTerrainViewport(AppContext& app) {
     app.heightTouched.clear();
     app.sdfTouched.clear();
     app.status = "Stroke committed to undo history";
+  }
+
+  if (!app.selectedPathId.empty() && !app.pathHandleDragging) {
+    const auto* selectedPath = doc.findPath(app.selectedPathId);
+    if (selectedPath && selectedPath->bezierPoints.size() >= 2) {
+      const auto anchorPoint = evaluatePathBezier(
+          *selectedPath, (selectedPath->bezierPoints.size() - 2) / 2, 0.5f,
+          app.pathDepthEditId == selectedPath->id ? app.pathDepthEdit : selectedPath->depthOffset);
+      const ImVec2 anchor = projectWorldPoint(
+          anchorPoint.x, anchorPoint.y, anchorPoint.z,
+          app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
+      const float popupWidth = 236.0f;
+      const float popupHeight = 82.0f;
+      const ImVec2 popupPos(
+          std::clamp(anchor.x + 14.0f, canvasMin.x + 8.0f, std::max(canvasMin.x + 8.0f, canvasMax.x - popupWidth - 8.0f)),
+          std::clamp(anchor.y + 14.0f, canvasMin.y + 8.0f, std::max(canvasMin.y + 8.0f, canvasMax.y - popupHeight - 8.0f)));
+      ImGui::SetNextWindowPos(popupPos, ImGuiCond_Always);
+      ImGui::SetNextWindowSize(ImVec2(popupWidth, popupHeight), ImGuiCond_Always);
+      ImGui::SetNextWindowBgAlpha(std::clamp(app.panelOpacity, 0.20f, 0.99f));
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+      const ImGuiWindowFlags popupFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+          ImGuiWindowFlags_NoFocusOnAppearing;
+      if (ImGui::Begin("##SelectedPathDepth", nullptr, popupFlags)) {
+        ImGui::Text("%s  ·  Depth", pathKindLabel(selectedPath->kind));
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##PathDepthValue", &app.pathDepthEdit, -32.0f, 32.0f, "%.2f m");
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+          app.doc.setPathDepth(app.selectedPathId, app.pathDepthEdit);
+          app.status = "Selected path depth updated · undo available";
+        }
+        ImGui::SetItemTooltip(
+            selectedPath->kind == PathKind::River ? "Channel depth; positive values move the channel down."
+            : selectedPath->kind == PathKind::CaveTunnel ? "Tunnel centre depth; positive values move the tunnel down."
+            : "Path or deck elevation offset; positive values move it upward.");
+      }
+      ImGui::End();
+      ImGui::PopStyleVar();
+    }
   }
 
   draw->PopClipRect();
