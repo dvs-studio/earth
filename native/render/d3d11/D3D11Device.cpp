@@ -240,7 +240,7 @@ bool D3D11Device::createTerrainPipeline() {
   rasterDesc.FillMode = D3D11_FILL_SOLID;
   rasterDesc.CullMode = D3D11_CULL_NONE;
   rasterDesc.DepthClipEnable = TRUE;
-  rasterDesc.ScissorEnable = FALSE;
+  rasterDesc.ScissorEnable = TRUE;
   hr = device_->CreateRasterizerState(&rasterDesc, terrainRasterizerState_.ReleaseAndGetAddressOf());
   if (FAILED(hr)) return false;
 
@@ -258,7 +258,11 @@ bool D3D11Device::drawTerrain(
     const std::vector<uint32_t>& indices,
     float orbitYaw,
     float orbitPitch,
-    float cameraDistance) {
+    float cameraDistance,
+    float viewportX,
+    float viewportY,
+    float viewportWidth,
+    float viewportHeight) {
   if (!context_ || !device_ || !terrainVertexShader_ || vertices.empty() || indices.empty()) return false;
   if (vertices.size() > std::numeric_limits<UINT>::max() / sizeof(TerrainRenderVertex) ||
       indices.size() > std::numeric_limits<UINT>::max() / sizeof(uint32_t)) return false;
@@ -312,8 +316,9 @@ bool D3D11Device::drawTerrain(
       std::cos(orbitYaw) * horizontal,
       1.0f);
   const XMMATRIX view = XMMatrixLookAtLH(eye, target, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
-  const float aspect = static_cast<float>(std::max(1u, width_)) /
-                       static_cast<float>(std::max(1u, height_));
+  const float safeViewportWidth = std::max(1.0f, viewportWidth);
+  const float safeViewportHeight = std::max(1.0f, viewportHeight);
+  const float aspect = safeViewportWidth / safeViewportHeight;
   const XMMATRIX projection = XMMatrixPerspectiveFovLH(0.76f, aspect, 0.1f, 500.0f);
   const XMMATRIX viewProjection = XMMatrixTranspose(view * projection);
 
@@ -337,6 +342,21 @@ bool D3D11Device::drawTerrain(
   context_->VSSetConstantBuffers(0, 1, constantBuffers);
   context_->PSSetShader(terrainPixelShader_.Get(), nullptr, 0);
   context_->PSSetConstantBuffers(0, 1, constantBuffers);
+  D3D11_VIEWPORT terrainViewport{};
+  terrainViewport.TopLeftX = std::clamp(viewportX, 0.0f, static_cast<float>(width_));
+  terrainViewport.TopLeftY = std::clamp(viewportY, 0.0f, static_cast<float>(height_));
+  terrainViewport.Width = std::min(safeViewportWidth, static_cast<float>(width_) - terrainViewport.TopLeftX);
+  terrainViewport.Height = std::min(safeViewportHeight, static_cast<float>(height_) - terrainViewport.TopLeftY);
+  terrainViewport.MinDepth = 0.0f;
+  terrainViewport.MaxDepth = 1.0f;
+  if (terrainViewport.Width <= 0.0f || terrainViewport.Height <= 0.0f) return false;
+  context_->RSSetViewports(1, &terrainViewport);
+  D3D11_RECT terrainScissor{
+      static_cast<LONG>(terrainViewport.TopLeftX),
+      static_cast<LONG>(terrainViewport.TopLeftY),
+      static_cast<LONG>(terrainViewport.TopLeftX + terrainViewport.Width),
+      static_cast<LONG>(terrainViewport.TopLeftY + terrainViewport.Height)};
+  context_->RSSetScissorRects(1, &terrainScissor);
   context_->RSSetState(terrainRasterizerState_.Get());
   context_->OMSetDepthStencilState(terrainDepthState_.Get(), 0);
   context_->DrawIndexed(static_cast<UINT>(indices.size()), 0, 0);
