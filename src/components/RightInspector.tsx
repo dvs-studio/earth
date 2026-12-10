@@ -258,6 +258,9 @@ const SliderField: React.FC<{
   </div>
 );
 
+
+const PAINT_SWATCHES = ['#d7c6a5', '#a88b68', '#74675b', '#4e6650', '#78915c', '#567e83', '#5a6f98', '#9d6f62'] as const;
+
 export const RightInspector: React.FC<RightInspectorProps> = ({
   workspace,
   terrainTool,
@@ -460,6 +463,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     workspace === 'scatter';
 
   const selectedPath = paths.find((p) => p.id === selectedPathId) ?? paths[paths.length - 1] ?? null;
+  const activeSurfacePaintLayer = unifiedLayers.find(
+    (layer) => layer.id === activeLayerId && layer.domain === 'surface' && layer.payloadKind === 'surface-pbr'
+  ) ?? null;
 
   const perimeterReport = useMemo(() => {
     if (
@@ -530,6 +536,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
             Brush Settings
           </div>
+
+          {((workspace === 'materials' && materialTool === 'paint') || (workspace === 'volumetric' && volumetricTool === 'paint-cave-colour')) && (
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-btn)] bg-[#10151b] border border-[#28313c]">
+              <button
+                type="button"
+                aria-pressed={!brush.eraseMode}
+                onClick={() => onChangeBrush({ eraseMode: false })}
+                className={`min-h-[38px] rounded-[var(--radius-btn)] border text-[11px] font-medium cursor-pointer ${!brush.eraseMode ? 'bg-[#1d3340] text-[#79d6f0] border-[#36576d]' : 'bg-transparent text-[#9aa3af] border-transparent'}`}
+              >Paint</button>
+              <button
+                type="button"
+                aria-pressed={brush.eraseMode === true}
+                onClick={() => onChangeBrush({ eraseMode: true })}
+                className={`min-h-[38px] rounded-[var(--radius-btn)] border text-[11px] font-medium cursor-pointer ${brush.eraseMode ? 'bg-[#392126] text-[#fda4af] border-[#733b49]' : 'bg-transparent text-[#9aa3af] border-transparent'}`}
+              >Eraser</button>
+            </div>
+          )}
 
           <SliderField
             label="Radius"
@@ -857,6 +880,55 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           id="inspector-section-material-tools"
           className="space-y-4 pt-3 border-t border-[#282e36]"
         >
+          {materialTool === 'paint' && activeSurfacePaintLayer && (
+            <section id="inspector-section-manual-paint-source" className="npanel-subsurface border border-[#2b3945] rounded-[var(--radius-panel)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#79d6f0]">Manual Paint Source</div>
+                <span className="text-[10px] text-[#8d96a3] truncate">{activeSurfacePaintLayer.name}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Paint colour swatches">
+                {PAINT_SWATCHES.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    title={`Use paint colour ${color}`}
+                    aria-label={`Use paint colour ${color}`}
+                    aria-pressed={activeSurfacePaintLayer.paintColor?.toLowerCase() === color}
+                    onClick={() => onChangeUnifiedLayer(activeSurfacePaintLayer.id, {
+                      paintColor: color,
+                      materialId: '',
+                      mixerRecipe: { ...activeSurfacePaintLayer.mixerRecipe, sources: [] },
+                    }, 'Set Paint Colour Swatch')}
+                    className={`w-8 h-8 rounded-[6px] border-2 cursor-pointer ${activeSurfacePaintLayer.paintColor?.toLowerCase() === color ? 'border-white ring-1 ring-[#79d6f0]' : 'border-[#3c4652]'}`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex flex-1 items-center gap-2 text-[11px] text-[#9aa3af] min-w-0">
+                  <span className="shrink-0">Custom</span>
+                  <input
+                    type="color"
+                    aria-label="Surface paint colour"
+                    value={activeSurfacePaintLayer.paintColor ?? '#a88b68'}
+                    onChange={(e) => onChangeUnifiedLayer(activeSurfacePaintLayer.id, {
+                      paintColor: e.target.value,
+                      materialId: '',
+                      mixerRecipe: { ...activeSurfacePaintLayer.mixerRecipe, sources: [] },
+                    }, 'Set Custom Paint Colour')}
+                    className="w-10 h-8 rounded border border-[#3c4652] bg-transparent cursor-pointer"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onOpenGallery('textures', { mixerLayerId: activeSurfacePaintLayer.id })}
+                  className="min-h-[38px] flex-1 px-2 rounded-[var(--radius-btn)] border border-[#315469] bg-[#192d3a] text-[#79d6f0] text-[11px] font-medium cursor-pointer"
+                >Choose Texture…</button>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#7e8794]">New Surface layers start blank. Paint with a solid swatch or assign a seamless PBR texture; Material Mixer remains a separate procedural operation.</p>
+            </section>
+          )}
+
           {materialTool === 'texture-fill' && (
             <section
               id="inspector-section-texture-fill"
@@ -1268,19 +1340,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
                 Manual Cave Paint Controls
               </div>
-              <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 flex items-center justify-between text-xs">
-                <span className="text-[#9aa3af]">Active Paint Color</span>
-                <input
-                  type="color"
-                  value={caveData.activePaintColor}
-                  onChange={(e) =>
-                    onChangeCaveData('Set Cave Paint Color', {
-                      ...caveData,
-                      activePaintColor: e.target.value,
-                    })
-                  }
-                  className="w-9 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
-                />
+              <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#9aa3af]">Active Paint Colour</span>
+                  <input
+                    type="color"
+                    aria-label="Cave paint colour"
+                    value={caveData.activePaintColor}
+                    onChange={(e) => onChangeCaveData('Set Cave Paint Colour', { ...caveData, activePaintColor: e.target.value })}
+                    className="w-10 h-8 rounded border border-[#2c343e] bg-transparent cursor-pointer"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cave paint colour swatches">
+                  {PAINT_SWATCHES.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      title={`Use cave paint colour ${color}`}
+                      aria-label={`Use cave paint colour ${color}`}
+                      aria-pressed={caveData.activePaintColor.toLowerCase() === color}
+                      onClick={() => onChangeCaveData('Set Cave Paint Swatch', { ...caveData, activePaintColor: color })}
+                      className={`w-7 h-7 rounded-[5px] border-2 cursor-pointer ${caveData.activePaintColor.toLowerCase() === color ? 'border-white ring-1 ring-[#c084fc]' : 'border-[#3c4652]'}`}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
               </div>
             </section>
           )}
