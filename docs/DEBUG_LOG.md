@@ -308,9 +308,14 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 
 - Date: 2026-12-10
 - Client: Shared browser/native path editor.
-- Status: Accepted design; implementation pending.
+- Status: Partially implemented in native source; build/runtime verification and remaining path lifecycle work pending.
 - Owner request: Clicking each path should reveal its Bezier curves and show a floating Depth value slider.
 - Design: One shared selected-path overlay reveals curve, control points and editable in/out tangent handles. A compact slider floats beside the selected path, remains clamped inside the viewport, displays a numeric metre value and modifies only that path. Semantic mapping is type-aware: River channel depth; Cave/Tunnel depth or vertical centre offset; Road/Footpath/Bridge/Shoreline deck/path elevation offset.
 - Expected behaviour: live preview, one undoable value edit, serialisation/save-reopen, deselection hides the overlay only, no duplicate path records or per-type editors.
 - Verification required: path isolation, Bezier tangent edits, type-specific depth mapping, undo/redo, save/reopen, responsive viewport clamping and browser/native shared fixtures.
 - Current implementation finding: Native source has a basic three-point Cave tunnel path configurator; a complete shared Bezier editor and floating selected-path slider are not present yet.
+
+- Native source files: `native/core/TerrainDocument.hpp/.cpp`, `native/volume/CaveAndTunnel.hpp/.cpp`, `native/app/main.cpp`, `tests/unit/test_core.cpp`.
+- Source implementation: shared path kinds, undoable Bezier records/depth values, selected-curve overlay, tangent handle drag, floating path Depth slider and Bezier-driven Cave tunnel resampling.
+- Remaining: selected-point smooth/corner controls, native path save/reopen, safe replacement of prior Cave SDF contribution on rebuild, and viewport visual QA.
+- Verification: fixtures authored; no compile/tests/Actions/Windows build run by owner instruction.
