@@ -238,6 +238,7 @@ export class TerrainViewportController {
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
   private fpvDofComposer: EffectComposer | null = null;
+  private mixerVisualRevision = 0;
   private isSoftwareGl: boolean;
   private rendererName: string;
   private floatTextures: boolean;
@@ -879,6 +880,7 @@ export class TerrainViewportController {
     layers: TextureMixerLayer[],
     displacement: HeightDisplacementSettings
   ): void {
+    const revision = ++this.mixerVisualRevision;
     const anySolo = layers.some((l) => l.enabled && l.solo);
     const channelLayer: Array<TextureMixerLayer | undefined> = [
       undefined,
@@ -945,7 +947,7 @@ export class TerrainViewportController {
       if (layer.materialId) {
         const url = `/assets/textures/${layer.materialId}/albedo.png`;
         this.getOrLoadTexture(url, true).then((tex) => {
-          if (this.disposed || !tex) return;
+          if (this.disposed || !tex || revision !== this.mixerVisualRevision) return;
           texUniforms[c].value = tex;
           const vec = this.terrainShaderUniforms.uChannelTexEnabled.value;
           vec.setComponent(c, 1);
