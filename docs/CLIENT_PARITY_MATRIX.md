@@ -1,6 +1,6 @@
 # Landscaper 3D — Browser / Native Windows Client Parity Matrix
 
-**Updated:** 2026-12-07  
+**Updated:** 2026-12-10  
 **Browser Client:** `src/` (Vite + React 19 + TypeScript + Three.js WebGL 2)  
 **Native Windows Client:** `native/` (C++20 + CMake + Win32 + Direct3D 11)
 
@@ -139,3 +139,17 @@ This section supersedes prior parity text saying Surface Mixer always targets th
 | Nano Banana `2.1` assets (`DBG-0001`) & Owner GLBs (`DBG-0008`) | Blocked on external generator / owner files | Shared asset source (`public/assets/`) | `asset-manifest.json` (32 assets) & truthful `generation-log.json` preserved without model substitution or placeholder GLBs. |
 
 Note: Linux `g++` C++20 unit parity (`All landscaper_tests checks passed.`) and Web Vite/TypeScript builds are verified; Windows `windows-2022` MSVC x64 D3D11/HLSL/Dear ImGui UI execution and headless Playwright Chromium responsive screenshot sweeps (`DBG-0002`) remain open external verification gates.
+
+## 2026-12-10 Browser repair pass — parity status
+
+| Capability | Browser status | Native Windows status | Evidence / limitation |
+|---|---|---|---|
+| Manual Surface paint source and swatches | Implemented in source on the existing four-channel material-weight layer model | Pending | Blank Surface source recipes, per-layer colour swatches/custom colour and gallery texture assignment committed. Independent unlimited RGBA Surface canvases are not introduced by this pass. Regression fixture authored, not executed. |
+| Visible Paint/Eraser mode | Implemented in source | Pending | UI toggle drives Surface weight erasing and Cave colour alpha erasing; Surface eraser reassigns removed weight. Regression fixture authored, not executed. |
+| Collapsible Surface/Cave layer rows | Implemented in source | Pending | Each row is individually collapsible and defaults compact; no responsive screenshot/interaction QA yet. |
+| Protected Cave Sand-to-Clay / Clay-only base | Implemented in source | Pending | Path tunnel generation switches to Clay-only; base mode included in undo/redo. Regression fixtures authored, not executed. |
+| Left/right N-panel opacity | Implemented in source | Pending | 20–99% preference applied to nested docker surfaces. No visual opacity sweep yet. |
+| FPV depth of field / orbit cloud-edge feather | Implemented in source | Pending | Bokeh pass only runs in FPV on non-software GL; orbit remains sharp; cloud-plane edge alpha feather. No runtime/performance verification yet. |
+| Tool shelf spacing and touch scroll | Implemented in source | Pending | Spacing/padding updated; responsive visual QA outstanding. |
+
+The 2026-12-10 browser repair commits have not been tested or built. No Actions or Windows checks were run for this batch, following the owner's requested sequence.
