@@ -43,7 +43,11 @@ class D3D11Device {
       const std::vector<uint32_t>& indices,
       float orbitYaw,
       float orbitPitch,
-      float cameraDistance);
+      float cameraDistance,
+      float viewportX,
+      float viewportY,
+      float viewportWidth,
+      float viewportHeight);
 
   const D3D11Diagnostics& diagnostics() const { return diagnostics_; }
   ID3D11Device* device() const { return device_.Get(); }
