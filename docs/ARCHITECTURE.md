@@ -24,9 +24,9 @@ The supplied research document explicitly defines this blueprint as a clean-room
 
 This repository currently contains the React/TypeScript/Three.js browser prototype, the authoritative engineering documentation, shared document/edit semantics, and agent guidance. This is an explicit owner-directed consolidation for the current development stage.
 
-### Future native Windows client
+### Native Windows client
 
-The native C++20/CMake/Direct3D 11 client remains a planned implementation and is not present in the current source tree. Its project/build files must be introduced separately from the browser runtime while continuing to consume the shared document and command contracts.
+The native C++20/CMake/Win32/Direct3D 11 source now exists under `native/`, including an early Win32 workspace, interactive D3D11 terrain viewport, Surface/Cave switching, Cave SDF editing, 3D Cave paint layers and path-tunnel generation. It remains an incomplete implementation stage: the Windows build, GPU runtime, input/visual parity and full path/material UI are not yet verified. Continue as a distinct runtime target while consuming the shared document and command contracts.
 
 ### Future extraction boundary
 
