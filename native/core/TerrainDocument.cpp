@@ -60,6 +60,24 @@ TerrainDocument::TerrainDocument(TerrainPreset initialPreset)
       weights_(static_cast<size_t>(kGridSize) * kGridSize * 4, 0.0f),
       sdf_(static_cast<size_t>(kSdfDims[0]) * kSdfDims[1] * kSdfDims[2], 10.0f),
       mixerLayers_(materials::createDefaultMixerLayers()) {
+  // Keep the legacy four-channel biome records while exposing them through
+  // the unified stack. New layers own independent coverage maps.
+  for (const auto& mixer : mixerLayers_) {
+    materials::UnifiedMaterialLayer layer;
+    layer.id = mixer.id;
+    layer.name = mixer.name;
+    layer.domain = materials::LayerDomain::Surface;
+    layer.ownerId = "surface-terrain";
+    layer.payloadKind = materials::LayerPayloadKind::SurfacePbr;
+    layer.materialId = mixer.materialId;
+    layer.weightChannel = mixer.weightChannel;
+    layer.opacity = mixer.opacity;
+    unifiedLayers_.push_back(std::move(layer));
+  }
+  if (!unifiedLayers_.empty()) {
+    activeLayerId_ = unifiedLayers_.front().id;
+    activeMaterialChannel_ = unifiedLayers_.front().weightChannel;
+  }
   chunks_.reserve(static_cast<size_t>(kTilesPerSide) * kTilesPerSide);
   for (int tz = 0; tz < kTilesPerSide; ++tz) {
     for (int tx = 0; tx < kTilesPerSide; ++tx) {
@@ -415,6 +433,248 @@ std::vector<int> TerrainDocument::applyHeightBrushSegment(
   return tiles;
 }
 
+void TerrainDocument::commitLayerStateChange(
+    const std::string& label,
+    const std::vector<materials::UnifiedMaterialLayer>& beforeLayers,
+    const std::string& beforeActiveLayerId,
+    const CaveSubstrateSettings& beforeCaveBase) {
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.hasLayerSnapshot = true;
+  cmd.beforeLayers = beforeLayers;
+  cmd.afterLayers = unifiedLayers_;
+  cmd.beforeActiveLayerId = beforeActiveLayerId;
+  cmd.afterActiveLayerId = activeLayerId_;
+  cmd.hasCaveBaseSnapshot = true;
+  cmd.beforeCaveBase = beforeCaveBase;
+  cmd.afterCaveBase = caveSubstrate_;
+  pushCommand(std::move(cmd));
+  std::vector<int> allTiles;
+  allTiles.reserve(chunks_.size());
+  for (const auto& chunk : chunks_) allTiles.push_back(chunk.id);
+  markTilesDirty(allTiles);
+}
+
+bool TerrainDocument::addUnifiedLayer(materials::LayerDomain domain) {
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  const uint32_t serial = nextLayerSerial_++;
+
+  materials::UnifiedMaterialLayer layer;
+  layer.id = (domain == materials::LayerDomain::Surface ? "surface-layer-" : "cave-layer-") +
+             std::to_string(serial);
+  layer.name = (domain == materials::LayerDomain::Surface ? "Surface Paint " : "Cave Paint ") +
+               std::to_string(serial);
+  layer.domain = domain;
+  layer.ownerId = domain == materials::LayerDomain::Surface ? "surface-terrain" : "cave-main";
+  layer.payloadKind = domain == materials::LayerDomain::Surface
+                          ? materials::LayerPayloadKind::SurfacePbr
+                          : materials::LayerPayloadKind::CaveColour;
+  layer.paintWidth = kGridSize;
+  layer.paintHeight = kGridSize;
+  layer.paintWeights.assign(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+  unifiedLayers_.push_back(std::move(layer));
+  activeLayerId_ = unifiedLayers_.back().id;
+
+  commitLayerStateChange(domain == materials::LayerDomain::Surface ? "Add Blank Surface Paint Layer"
+                                                                    : "Add Blank Cave Paint Layer",
+                         beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::removeUnifiedLayer(const std::string& layerId) {
+  const auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                  [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end() || found->locked) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  unifiedLayers_.erase(std::remove_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                      [&layerId](const auto& layer) { return layer.id == layerId; }),
+                       unifiedLayers_.end());
+  if (activeLayerId_ == layerId)
+    activeLayerId_ = unifiedLayers_.empty() ? std::string{} : unifiedLayers_.back().id;
+  commitLayerStateChange("Delete Paint Layer", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::activateUnifiedLayer(const std::string& layerId) {
+  const auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                  [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end()) return false;
+  activeLayerId_ = layerId;
+  activeMaterialChannel_ = found->weightChannel;
+  return true;
+}
+
+bool TerrainDocument::setUnifiedLayerColor(
+    const std::string& layerId, const std::array<float, 4>& color) {
+  auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end() || found->locked) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  for (size_t i = 0; i < color.size(); ++i)
+    found->solidColor[i] = std::clamp(color[i], 0.0f, 1.0f);
+  found->hasSolidColor = true;
+  found->materialId.clear();
+  commitLayerStateChange("Set Layer Paint Colour", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::setUnifiedLayerMaterial(const std::string& layerId, const std::string& materialId) {
+  auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end() || found->locked) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  found->materialId = materialId;
+  found->hasSolidColor = false;
+  commitLayerStateChange("Assign Layer Texture", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::setUnifiedLayerVisible(const std::string& layerId, bool visible) {
+  auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end() || found->visible == visible) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  found->visible = visible;
+  commitLayerStateChange("Toggle Layer Visibility", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::setUnifiedLayerOpacity(const std::string& layerId, float opacity) {
+  auto found = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& layer) { return layer.id == layerId; });
+  if (found == unifiedLayers_.end() || found->locked) return false;
+  const float value = std::clamp(opacity, 0.0f, 1.0f);
+  if (std::abs(found->opacity - value) < 1e-5f) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  found->opacity = value;
+  commitLayerStateChange("Adjust Layer Opacity", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::setCaveSubstrateMode(CaveSubstrateMode mode) {
+  if (caveSubstrate_.mode == mode) return false;
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  caveSubstrate_.mode = mode;
+  commitLayerStateChange(mode == CaveSubstrateMode::ClayOnly ? "Use Clay-Only Cave Base"
+                                                              : "Use Sand-to-Clay Cave Base",
+                         beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+bool TerrainDocument::setCaveSandToClay(float mixAmount, float randomAmount, uint32_t seed, float scale) {
+  const auto beforeLayers = unifiedLayers_;
+  const auto beforeActive = activeLayerId_;
+  const auto beforeBase = caveSubstrate_;
+  caveSubstrate_.mixAmount = std::clamp(mixAmount, 0.0f, 1.0f);
+  caveSubstrate_.randomAmount = std::clamp(randomAmount, 0.0f, 1.0f);
+  caveSubstrate_.seed = seed;
+  caveSubstrate_.scale = std::clamp(scale, 0.05f, 64.0f);
+  if (beforeBase.mixAmount == caveSubstrate_.mixAmount &&
+      beforeBase.randomAmount == caveSubstrate_.randomAmount &&
+      beforeBase.seed == caveSubstrate_.seed &&
+      beforeBase.scale == caveSubstrate_.scale) return false;
+  commitLayerStateChange("Adjust Sand-to-Clay Cave Base", beforeLayers, beforeActive, beforeBase);
+  return true;
+}
+
+std::vector<int> TerrainDocument::applySurfaceLayerPaintSegment(
+    const std::string& layerId, float ax, float az, float bx, float bz,
+    const BrushSettings& settings, const MaskImageBuffer* maskBuffer,
+    std::unordered_map<uint32_t, float>* touchedMap,
+    float strokeOriginX, float strokeOriginZ, bool useExplicitStrokeOrigin) {
+  auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& candidate) { return candidate.id == layerId; });
+  if (layer == unifiedLayers_.end() || layer->locked || !layer->visible) return {};
+  const size_t sampleCount = static_cast<size_t>(kGridSize) * kGridSize;
+  if (layer->paintWidth != kGridSize || layer->paintHeight != kGridSize ||
+      layer->paintWeights.size() != sampleCount) {
+    layer->paintWidth = kGridSize;
+    layer->paintHeight = kGridSize;
+    layer->paintWeights.assign(sampleCount, 0.0f);
+  }
+
+  const float originX = useExplicitStrokeOrigin ? strokeOriginX : ax;
+  const float originZ = useExplicitStrokeOrigin ? strokeOriginZ : az;
+  const float radius = std::max(0.5f, settings.radius);
+  const int minGx = std::max(0, static_cast<int>(std::floor(worldToGridX(std::min(ax, bx) - radius))));
+  const int maxGx = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridX(std::max(ax, bx) + radius))));
+  const int minGz = std::max(0, static_cast<int>(std::floor(worldToGridZ(std::min(az, bz) - radius))));
+  const int maxGz = std::min(kGridSize - 1, static_cast<int>(std::ceil(worldToGridZ(std::max(az, bz) + radius))));
+  if (minGx > maxGx || minGz > maxGz) return {};
+
+  bool modified = false;
+  for (int gz = minGz; gz <= maxGz; ++gz) {
+    const float wz = gridToWorldZ(gz);
+    for (int gx = minGx; gx <= maxGx; ++gx) {
+      const float wx = gridToWorldX(gx);
+      const auto segment = closestPointOnSegment2D(wx, wz, ax, az, bx, bz);
+      if (segment.dist > radius) continue;
+      const float radial = evaluateFalloff(segment.dist / radius, settings.falloff);
+      const float maskAlpha = sampleBrushMask(maskBuffer, settings.mask, wx, wz,
+                                               segment.cx, segment.cz, radius, originX, originZ);
+      const float influence = radial * maskAlpha;
+      if (influence <= 1e-4f) continue;
+      if (settings.constraints.enabled) {
+        const float h = heights_[static_cast<size_t>(gz) * kGridSize + gx];
+        const float slope = std::atan(sampleSlope(gx, gz)) * 180.0f / kPi;
+        if (!passesTerrainConstraints(h, slope, settings.constraints)) continue;
+      }
+
+      const uint32_t index = static_cast<uint32_t>(gz * kGridSize + gx);
+      float& coverage = layer->paintWeights[index];
+      if (touchedMap && touchedMap->find(index) == touchedMap->end()) (*touchedMap)[index] = coverage;
+      const float delta = std::clamp(settings.strength * influence, 0.0f, 1.0f);
+      const float next = settings.eraseMode ? std::max(0.0f, coverage - delta)
+                                            : std::min(1.0f, coverage + delta);
+      if (std::abs(next - coverage) > 1e-6f) {
+        coverage = next;
+        modified = true;
+      }
+    }
+  }
+
+  if (!modified) return {};
+  const auto tiles = getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
+  markTilesDirty(tiles);
+  return tiles;
+}
+
+void TerrainDocument::commitSurfaceLayerPaintStroke(
+    const std::string& layerId, const std::string& label,
+    const std::unordered_map<uint32_t, float>& touchedMap) {
+  if (touchedMap.empty()) return;
+  const auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                  [&layerId](const auto& candidate) { return candidate.id == layerId; });
+  if (layer == unifiedLayers_.end()) return;
+  HistoryDelta cmd;
+  cmd.label = label;
+  cmd.paintLayerId = layerId;
+  cmd.paintIndices.reserve(touchedMap.size());
+  cmd.beforePaintWeights.reserve(touchedMap.size());
+  cmd.afterPaintWeights.reserve(touchedMap.size());
+  for (const auto& [index, before] : touchedMap) {
+    if (index >= layer->paintWeights.size()) continue;
+    cmd.paintIndices.push_back(index);
+    cmd.beforePaintWeights.push_back(before);
+    cmd.afterPaintWeights.push_back(layer->paintWeights[index]);
+  }
+  pushCommand(std::move(cmd));
+}
+
 std::vector<int> TerrainDocument::applyMaterialBrushSegment(
     uint8_t channel,
     float ax,
@@ -463,7 +723,23 @@ std::vector<int> TerrainDocument::applyMaterialBrushSegment(
       }
 
       const float delta = std::min(0.85f, settings.strength * f * 0.35f);
-      weights_[wBase + channel] += delta;
+      if (settings.eraseMode) {
+        const float removed = std::min(weights_[wBase + channel], delta);
+        if (removed <= 1e-6f) continue;
+        weights_[wBase + channel] -= removed;
+        float otherSum = 0.0f;
+        for (uint32_t c = 0; c < 4; ++c)
+          if (c != channel) otherSum += std::max(0.0f, weights_[wBase + c]);
+        if (otherSum > 1e-6f) {
+          for (uint32_t c = 0; c < 4; ++c)
+            if (c != channel) weights_[wBase + c] += removed * weights_[wBase + c] / otherSum;
+        } else {
+          for (uint32_t c = 0; c < 4; ++c)
+            if (c != channel) weights_[wBase + c] += removed / 3.0f;
+        }
+      } else {
+        weights_[wBase + channel] += delta;
+      }
 
       float sum = 0.0f;
       for (uint32_t c = 0; c < 4; ++c) {
@@ -743,6 +1019,21 @@ bool TerrainDocument::undo() {
   for (size_t i = 0; i < cmd.sdfIndices.size(); ++i) {
     sdf_[cmd.sdfIndices[i]] = cmd.beforeSdf[i];
   }
+  if (!cmd.paintIndices.empty()) {
+    const auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                    [&cmd](const auto& candidate) { return candidate.id == cmd.paintLayerId; });
+    if (layer != unifiedLayers_.end()) {
+      if (layer->paintWeights.size() != static_cast<size_t>(kGridSize) * kGridSize)
+        layer->paintWeights.resize(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+      for (size_t i = 0; i < cmd.paintIndices.size(); ++i)
+        layer->paintWeights[cmd.paintIndices[i]] = cmd.beforePaintWeights[i];
+    }
+  }
+  if (cmd.hasLayerSnapshot) {
+    unifiedLayers_ = cmd.beforeLayers;
+    activeLayerId_ = cmd.beforeActiveLayerId;
+  }
+  if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.beforeCaveBase;
 
   redoStack_.push_back(std::move(cmd));
   std::vector<int> allTiles;
@@ -765,6 +1056,21 @@ bool TerrainDocument::redo() {
   for (size_t i = 0; i < cmd.sdfIndices.size(); ++i) {
     sdf_[cmd.sdfIndices[i]] = cmd.afterSdf[i];
   }
+  if (!cmd.paintIndices.empty()) {
+    const auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                                    [&cmd](const auto& candidate) { return candidate.id == cmd.paintLayerId; });
+    if (layer != unifiedLayers_.end()) {
+      if (layer->paintWeights.size() != static_cast<size_t>(kGridSize) * kGridSize)
+        layer->paintWeights.resize(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+      for (size_t i = 0; i < cmd.paintIndices.size(); ++i)
+        layer->paintWeights[cmd.paintIndices[i]] = cmd.afterPaintWeights[i];
+    }
+  }
+  if (cmd.hasLayerSnapshot) {
+    unifiedLayers_ = cmd.afterLayers;
+    activeLayerId_ = cmd.afterActiveLayerId;
+  }
+  if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.afterCaveBase;
 
   undoStack_.push_back(std::move(cmd));
   std::vector<int> allTiles;
