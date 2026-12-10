@@ -408,6 +408,8 @@ void drawLayerPanel(AppContext& app) {
       (void)colorInserted;
       auto& editColor = colorIt->second;
       ImGui::ColorEdit4("Layer colour", editColor.data(), ImGuiColorEditFlags_NoInputs);
+      if (ImGui::IsItemDeactivatedAfterEdit())
+        app.doc.setUnifiedLayerColor(current.id, editColor);
       if (ImGui::IsItemDeactivatedAfterEdit()) app.doc.setUnifiedLayerColor(current.id, editColor);
 
       ImGui::BeginGroup();
