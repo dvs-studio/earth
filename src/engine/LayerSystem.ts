@@ -135,6 +135,7 @@ export function migrateLegacyToUnifiedLayers(
 ): UnifiedMaterialLayer[] {
   const unified: UnifiedMaterialLayer[] = mixerLayers.map((ml, index) => {
     const recipe = createDefaultUnifiedRecipe('surface', ml.materialId, ml.seed, ml.weightChannel);
+    if (!ml.materialId) recipe.sources = [];
     recipe.blendMode = ml.blendMode;
     recipe.heightInfluence = ml.heightInfluence;
     recipe.surfaceMask.maskSource = ml.maskSource;
