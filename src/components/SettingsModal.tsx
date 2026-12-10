@@ -203,7 +203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <input
               type="range"
               aria-label="N-panel background opacity"
-              min={0.76}
+              min={0.20}
               max={0.99}
               step={0.01}
               value={preferences.nPanelBgOpacity}
