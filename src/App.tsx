@@ -227,6 +227,7 @@ export function App() {
   const [brush, setBrush] = useState<BrushSettings>({
     radius: 9,
     strength: 0.45,
+    eraseMode: false,
     falloff: 'smoothstep',
     spacing: 0.25,
     targetHeight: 6,
@@ -1553,9 +1554,10 @@ export function App() {
       layerFill: null,
       blendMode: 'normal',
       weightChannel: ch,
-      materialId: 'alpine-rock',
+      materialId: '',
+      paintColor: null,
       grayscaleDisplacement: null,
-      mixerRecipe: createDefaultUnifiedRecipe('surface', 'alpine-rock', seed, ch),
+      mixerRecipe: { ...createDefaultUnifiedRecipe('surface', 'alpine-rock', seed, ch), sources: [] },
     };
     const next = [...doc.unifiedLayers, layer];
     doc.commitUnifiedLayersChange('Add Surface Layer', next, layer.id);
@@ -1752,12 +1754,21 @@ export function App() {
         const nextRecipe = structuredClone(targetLayer.mixerRecipe);
         if (nextRecipe.sources[0]) {
           nextRecipe.sources[0].materialId = materialSlug;
+        } else {
+          nextRecipe.sources.push({
+            id: `src-${Date.now()}`,
+            materialId: materialSlug,
+            weight: 1,
+            worldScale: targetLayer.domain === 'cave' ? 0.12 : 0.08,
+            seed: Math.floor(Math.random() * 9000) + 100,
+          });
         }
         handleChangeUnifiedLayer(
           targetLayer.id,
           {
             materialId: materialSlug,
-            name: item.name.replace(/\b\w/g, (c) => c.toUpperCase()),
+            paintColor: null,
+            name: item.name.replace(/\\b\\w/g, (c) => c.toUpperCase()),
             visible: true,
             mixerRecipe: nextRecipe,
           },
