@@ -80,14 +80,30 @@ struct Point3 {
   float z = 0.0f;
 };
 
+enum class PathKind : uint8_t { Road, River, Footpath, Shoreline, Bridge, CaveTunnel };
+
+struct BezierControlPoint {
+  Point3 position;
+  // Tangents are offsets relative to position, so moving a point preserves its handle shape.
+  Point3 inTangentOffset;
+  Point3 outTangentOffset;
+  bool smooth = true;
+  float width = -1.0f;
+  float height = -1.0f;
+};
+
 struct SplinePath {
   std::string id;
   std::string name;
-  bool isRiver = false;
+  PathKind kind = PathKind::Road;
+  bool isRiver = false;  // Legacy compatibility; new code should use kind.
   float width = 4.0f;
   float shoulderWidth = 3.0f;
+  // Type-aware selected-path control: channel/tunnel depth or deck/path elevation offset.
   float depthOffset = 0.0f;
-  std::vector<Point3> points;
+  float tension = 0.35f;
+  std::vector<Point3> points;  // Legacy point representation retained for older tunnel fixtures.
+  std::vector<BezierControlPoint> bezierPoints;
 };
 
 enum class CaveSubstrateMode { SandToClay, ClayOnly };
@@ -123,6 +139,9 @@ struct HistoryDelta {
   bool hasCaveBaseSnapshot = false;
   CaveSubstrateSettings beforeCaveBase;
   CaveSubstrateSettings afterCaveBase;
+  bool hasPathSnapshot = false;
+  std::vector<SplinePath> beforePaths;
+  std::vector<SplinePath> afterPaths;
 };
 
 class TerrainDocument {
@@ -202,6 +221,11 @@ class TerrainDocument {
   bool setUnifiedLayerVisible(const std::string& layerId, bool visible);
   bool setUnifiedLayerOpacity(const std::string& layerId, float opacity);
   bool setCaveSubstrateMode(CaveSubstrateMode mode);
+  bool upsertPath(SplinePath path);
+  bool removePath(const std::string& pathId);
+  bool setPathDepth(const std::string& pathId, float depthOffset);
+  const std::vector<SplinePath>& paths() const { return paths_; }
+  const SplinePath* findPath(const std::string& pathId) const;
   landscaper::volume::TunnelGenerationReport generateCaveTunnel(const landscaper::volume::TunnelPathSpec& path);
   bool setCaveSandToClay(float mixAmount, float randomAmount, uint32_t seed, float scale);
 
