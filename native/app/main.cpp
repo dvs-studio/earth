@@ -232,7 +232,6 @@ std::array<float, 3> getCellColor(const TerrainDocument& doc, int gx, int gz) {
 
 void drawTerrainViewport(AppContext& app) {
   ImGuiViewport* viewport = ImGui::GetMainViewport();
-  const float menuHeight = 24.0f;
   const float shelfHeight = 62.0f;
   const float leftWidth = app.showToolPanel ? 254.0f : 0.0f;
   const float rightWidth = app.showLayerPanel ? 326.0f : 0.0f;
@@ -242,22 +241,16 @@ void drawTerrainViewport(AppContext& app) {
   ImGui::SetNextWindowPos(ImVec2(workPos.x + leftWidth, workPos.y + shelfHeight));
   ImGui::SetNextWindowSize(ImVec2(std::max(200.0f, workSize.x - leftWidth - rightWidth),
                                    std::max(180.0f, workSize.y - shelfHeight)));
-  ImGui::SetNextWindowBgAlpha(1.0f);
+  ImGui::SetNextWindowBgAlpha(0.0f);
   ImGui::Begin("Terrain Viewport", nullptr,
                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-                   ImGuiWindowFlags_NoBringToFrontOnFocus);
+                   ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground);
   const ImVec2 canvasMin = ImGui::GetCursorScreenPos();
   const ImVec2 canvasSize = ImGui::GetContentRegionAvail();
   const ImVec2 canvasMax(canvasMin.x + canvasSize.x, canvasMin.y + canvasSize.y);
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->PushClipRect(canvasMin, canvasMax, true);
-  draw->AddRectFilled(canvasMin, canvasMax, IM_COL32(18, 24, 30, 255));
-
-  const float fitX = std::max(0.1f, (canvasSize.x - 64.0f) / (landscaper::core::kWorldSize * 1.44f));
-  const float fitY = std::max(0.1f, (canvasSize.y - 100.0f) / (landscaper::core::kWorldSize * 0.90f + 64.0f));
-  const float zoom = std::clamp(std::min(fitX, fitY) * app.terrainZoom, 0.35f, 7.0f);
-  const ImVec2 center(canvasMin.x + canvasSize.x * 0.5f, canvasMin.y + canvasSize.y * 0.58f);
-
+  
   const auto& doc = app.doc;
   draw->AddRect(canvasMin, canvasMax, IM_COL32(54, 72, 83, 180), 4.0f, 0, 1.0f);
 
