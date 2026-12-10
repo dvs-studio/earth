@@ -289,3 +289,16 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
   - `lint_applet` (`tsc --noEmit`) -> succeeded
   - `restart_dev_server` -> succeeded on port 3000
 - **Remaining Risk / Open External Gates:** Live Playwright/Chromium responsive DOM screenshot sweeps (`DBG-0002`, unavailable in container), Nano Banana 2.1 model generation (`DBG-0001`), owner-supplied GLBs (`DBG-0008`), and Windows MSVC `windows-2022` D3D11/ImGui runtime build & visual check.
+
+### DBG-0035 — Owner-reported paint, cave-base, docker and FPV presentation repairs
+
+- Date: 2026-12-10
+- Client: Browser reference client; native parity follows after browser implementation.
+- Status: Source changes committed; regression fixtures authored but execution and visual verification deferred by owner instruction.
+- Affected files: `src/engine/types.ts`, `src/engine/TerrainDocument.ts`, `src/engine/LayerSystem.ts`, `src/engine/CaveSystem.ts`, `src/engine/TerrainViewportController.ts`, `src/engine/preferences.ts`, `src/engine/EnvironmentSystem.ts`, `src/App.tsx`, `src/components/RightInspector.tsx`, `src/components/LayerManagerPanel.tsx`, `src/components/LeftToolShelf.tsx`, `src/components/SettingsModal.tsx`, `src/index.css`, `scripts/verify-engine.mjs`.
+- Reported issues: Paint source did not expose switchable colour/texture selection; Surface layers auto-started with an assigned PBR asset; no visible eraser mode; Cave lacked a distinct selectable protected Clay-only base for generated path caves; docker card fills ignored opacity; FPV far depth and cloud-plane edge softness were missing.
+- Root causes: New Surface layer creation seeded an Alpine Rock source; material erasing was only a hidden modifier key and its weight normalization could restore a pure channel to full strength; Cave substrate mode was implicit; nested panel cards used hard-coded opaque backgrounds; viewport render had no FPV DOF pass; cloud shader had no UV-edge fade.
+- Fix: Added blank Surface source recipes, per-layer solid swatches/custom colour/gallery texture selection, visible Paint/Eraser mode and weight-transfer erase; protected Sand-to-Clay/Clay-only Cave mode with tunnel-generation undo/redo; collapsible layer cards/base panel; 20–99% alpha-aware left/right dockers; FPV-only Bokeh post-process; cloud UV-perimeter feather; better shelf spacing.
+- Regression fixtures added: Surface eraser transfer, blank source recipe migration/synchronization, Clay-only substrate determinism, path tunnel base switch undo/redo, and N-panel minimum opacity.
+- Commands/results: No commands run for this batch by owner instruction. No TypeScript/Vite check, engine tests, Actions, Windows/MSVC or visual browser sweep executed.
+- Remaining risk: Four-channel Surface weight-map architecture is preserved; this change does not add unlimited standalone RGBA Surface paint canvases. FPV Bokeh focus/performance and the browser UI require runtime visual review. Native parity is still pending.
