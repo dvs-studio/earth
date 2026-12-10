@@ -152,6 +152,7 @@ export function createNewCaveDocument(opts: NewCaveOptions): CaveDocumentData {
     mixerEnabled: true, // Material Mixer enabled by default (docs/CAVE_AND_TUNNEL_WORKFLOW.md §3)
     textureSize: texSize,
     surfaceAssignments: assignments,
+    substrateMode: 'sand-to-clay',
     sandToClay: {
       mixAmount: 0.5,
       randomAmount: 0.4,
@@ -477,8 +478,12 @@ export function deriveCaveExportMaps(
       const idx = py * size + px;
       const p4 = idx * 4;
 
-      // 1. Procedural Sand-to-Clay substrate
-      const sub = evaluateSandToClaySubstrate(u, v, cave.sandToClay);
+      // 1. Protected cave base. Path-generated caves use pure clay; ordinary caves
+      // retain the deterministic Sand-to-Clay substrate. Legacy files default to Sand-to-Clay.
+      const substrateSettings = cave.substrateMode === 'clay-only'
+        ? { ...cave.sandToClay, mixAmount: 1, randomAmount: 0 }
+        : cave.sandToClay;
+      const sub = evaluateSandToClaySubstrate(u, v, substrateSettings);
       let r = sub.r;
       let g = sub.g;
       let b = sub.b;
