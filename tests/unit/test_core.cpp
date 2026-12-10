@@ -140,7 +140,7 @@ void testNativeLayerPaintHistoryAndCaveBase() {
         "Native Cave layer is an independently owned blank 3D voxel paint layer");
 
   std::fill(doc.mutableSdf().begin(), doc.mutableSdf().end(), -2.0f);
-  const size_t caveSurfaceIndex = static_cast<size_t>((8 * core::kSdfDims[1] + 8) * core::kSdfDims[0] + 24);
+  const size_t caveSurfaceIndex = static_cast<size_t>((24 * core::kSdfDims[1] + 8) * core::kSdfDims[0] + 24);
   doc.mutableSdf()[caveSurfaceIndex] = 0.0f;
   std::unordered_map<uint32_t, float> caveTouched;
   const auto cavePaintTiles = doc.applyCaveLayerPaintSphere(
@@ -148,9 +148,15 @@ void testNativeLayerPaintHistoryAndCaveBase() {
   check(!cavePaintTiles.empty() && !caveTouched.empty(),
         "Native Cave paint brush applies coverage only at the SDF wall surface");
   doc.commitSurfaceLayerPaintStroke(caveId, "Paint Native Cave Layer", caveTouched);
-  const float cavePainted = std::find_if(
+  const auto caveAfterPaintIt = std::find_if(
       doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
-      [&caveId](const auto& layer) { return layer.id == caveId; })->paintWeights[caveSurfaceIndex];
+      [&caveId](const auto& layer) { return layer.id == caveId; });
+  check(caveAfterPaintIt != doc.unifiedLayers().end() &&
+            caveSurfaceIndex < caveAfterPaintIt->paintWeights.size(),
+        "Native Cave paint layer remains available after applying a stroke");
+  if (caveAfterPaintIt == doc.unifiedLayers().end() ||
+      caveSurfaceIndex >= caveAfterPaintIt->paintWeights.size()) return;
+  const float cavePainted = caveAfterPaintIt->paintWeights[caveSurfaceIndex];
   std::unordered_map<uint32_t, float> caveEraseTouched;
   doc.applyCaveLayerPaintSphere(
       caveId, {0.0f, 4.0f, 0.0f}, 3.0f, 0.4f, true, &caveEraseTouched);
@@ -168,6 +174,13 @@ void testNativeLayerPaintHistoryAndCaveBase() {
   check(caveAfterUndoIt != doc.unifiedLayers().end() &&
             std::abs(caveAfterUndoIt->paintWeights[caveSurfaceIndex] - cavePainted) < 1e-5f,
         "Native Cave paint undo restores surface voxel coverage");
+  check(doc.redo(), "Native Cave erase supports redo");
+  const auto caveAfterRedoIt = std::find_if(
+      doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
+      [&caveId](const auto& layer) { return layer.id == caveId; });
+  check(caveAfterRedoIt != doc.unifiedLayers().end() &&
+            caveAfterRedoIt->paintWeights[caveSurfaceIndex] < cavePainted,
+        "Native Cave paint redo reapplies erase to 3D coverage");
 
   check(doc.setCaveSubstrateMode(core::CaveSubstrateMode::ClayOnly),
         "Native protected Cave base supports Clay-only mode");
