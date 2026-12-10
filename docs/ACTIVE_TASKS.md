@@ -334,3 +334,10 @@ The following browser-side source changes are now committed on `main`:
 - Reveal the path's Bezier curve and editable in/out tangent handles on selection. Support smooth/corner transitions without replacing the shared path record.
 - Use a type-aware label/help description and explicit metre units: River = channel depth; Cave/Tunnel = depth or vertical centre offset; Road, Footpath, Bridge and Shoreline = elevation/deck offset.
 - This is accepted design scope; implementation and runtime QA are still pending. See D-033 and docs/PATH_SYSTEM_AND_EXPORT.md.
+
+
+### 2026-12-10 — Native shared path editor source checkpoint
+- Added native editable path records for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel, with persistent Bezier control points, in/out tangent offsets, smooth-handle state, path depth/offset and undo/redo snapshots.
+- Native viewport now draws type-coloured selected/unselected Bezier curves, reveals control points and tangent handles on selection, supports tangent dragging on a world-space height plane, and shows a compact viewport-clamped floating Depth slider with type-aware semantics and metre values.
+- Cave tunnel resampling now consumes the same cubic Bezier handles used by the visible curve; a regression fixture was added for the Bezier-to-tunnel path.
+- **Not verified:** no C++ compile, CTest, Windows build, Actions or runtime visual checks have been run. Project save/reopen persistence for native path records and live SDF rebuild when changing an already-generated tunnel remain open.
