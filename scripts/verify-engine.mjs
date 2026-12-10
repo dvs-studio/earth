@@ -467,11 +467,13 @@ assert.equal(pureClay.r, 158);
 // Clay-only protected base is independent of Sand-to-Clay seed/noise settings.
 const clayOnlyDataA = {
   ...caveDoc.caveData,
+  mixerEnabled: false,
   substrateMode: 'clay-only',
   sandToClay: { ...caveDoc.caveData.sandToClay, mixAmount: 0.15, randomAmount: 0.95, seed: 17 },
 };
 const clayOnlyDataB = {
   ...caveDoc.caveData,
+  mixerEnabled: false,
   substrateMode: 'clay-only',
   sandToClay: { ...caveDoc.caveData.sandToClay, mixAmount: 0.85, randomAmount: 0.1, seed: 9001 },
 };
