@@ -731,7 +731,8 @@ export class TerrainDocument {
     touchedMap?: Map<number, number>,
     strokeOriginX = ax,
     strokeOriginZ = az,
-    paintGuide?: { path: SplinePath; state: PaintPathGuideState }
+    paintGuide?: { path: SplinePath; state: PaintPathGuideState },
+    erase = false
   ): number[] {
     let effAx = ax;
     let effAz = az;
@@ -812,7 +813,10 @@ export class TerrainDocument {
         }
 
         const delta = Math.min(0.85, settings.strength * f * 0.35);
-        this.weights[wBase + channel] += delta;
+        this.weights[wBase + channel] = Math.max(
+          0,
+          this.weights[wBase + channel] + (erase ? -delta : delta)
+        );
 
         // Normalize weights to sum to 1
         let sum = 0;
@@ -1988,6 +1992,9 @@ export class TerrainDocument {
           nextRecipe.surfaceMask.maskSource = item.mixerRecipe.surfaceMask.maskSource;
           nextRecipe.surfaceMask.weightChannel = item.mixerRecipe.surfaceMask.weightChannel;
           nextRecipe.autoTile = { ...old.mixerRecipe.autoTile, ...item.mixerRecipe.autoTile };
+          if (item.payloadKind === 'surface-pbr' && item.mixerRecipe.sources.length === 0) {
+            nextRecipe.sources = [];
+          }
           if (nextRecipe.sources[0] && item.mixerRecipe.sources[0]) {
             nextRecipe.sources[0] = {
               ...nextRecipe.sources[0],
