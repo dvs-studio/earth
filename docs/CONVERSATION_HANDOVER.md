@@ -499,3 +499,17 @@ The following browser source changes are committed on `main`:
 - More spacious horizontal tool shelf.
 
 Regression fixtures were added for the new paint erase, blank source round-trip, Cave base output/history and docker opacity. They are **not executed yet**. No post-change build, TypeScript check, Actions run, Windows build or visual responsive sweep was performed. These changes remain source-implemented but unverified until the later deferred verification stage.
+
+
+## 2026-12-10 — Native implementation checkpoint and selected-path UI decision
+
+The owner asked for a status update and added a path interaction requirement: clicking any path should reveal its Bezier curve and tangent handles, together with a floating Depth value slider anchored near that path. The slider is path-specific and type-aware (River channel depth; Cave/Tunnel depth/vertical centre offset; Road/Footpath/Bridge/Shoreline elevation offset), uses metres, stays inside the viewport, and edits only the selected path with undo/redo. This is now recorded as D-033 and in docs/PATH_SYSTEM_AND_EXPORT.md.
+
+Native source has advanced on main: Win32/Dear ImGui workspace, D3D11 Surface/Cave viewport, Cave SDF ray interaction, 3D Cave paint coverage and eraser, SDF Add/Carve tools, path tunnel controls, Clay-only base assignment and central viewport/cursor alignment. Recent relevant commits are listed in docs/IMPLEMENTATION_STATUS.md. These are source changes only. No Windows build, CTest, Actions, or runtime visual checks have been run.
+
+Next execution:
+1. Continue from the current native source; do not repeat already committed work.
+2. Implement shared path selection, Bezier curve/tangent overlay and floating type-aware Depth slider.
+3. Audit and complete native Surface/Cave layer and paint parity, Material Mixer and remaining browser repairs.
+4. Keep every layer collapsible and keep the tool shelf/panels proportioned with the viewport.
+5. Only after native source implementation is complete, run the deferred build/tests and Windows Actions. Do not substitute owner-supplied vegetation GLBs.
