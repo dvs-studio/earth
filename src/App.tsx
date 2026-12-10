@@ -1451,10 +1451,18 @@ export function App() {
     setStatusBanner('Discarded unapplied Material Mixer preview');
   };
 
+  const activateLayer = (id: string) => {
+    doc.activeLayerId = id;
+    setActiveLayerId(id);
+    const selectedLayer = doc.unifiedLayers.find((layer) => layer.id === id);
+    if (selectedLayer?.domain === 'surface') {
+      setMaterialChannel(selectedLayer.weightChannel ?? 0);
+    }
+  };
+
   const executeGuardTarget = (guard: PendingMixerGuard) => {
     if (guard.kind === 'layer') {
-      doc.activeLayerId = guard.id;
-      setActiveLayerId(guard.id);
+      activateLayer(guard.id);
     } else if (guard.kind === 'workspace') {
       setWorkspace(guard.next);
     } else if (guard.kind === 'materialTool') {
@@ -1470,8 +1478,7 @@ export function App() {
       setPendingMixerGuard({ kind: 'layer', id });
       return;
     }
-    doc.activeLayerId = id;
-    setActiveLayerId(id);
+    activateLayer(id);
   };
 
   const handleSelectWorkspace = (next: WorkspaceMode) => {
@@ -1561,6 +1568,7 @@ export function App() {
     };
     const next = [...doc.unifiedLayers, layer];
     doc.commitUnifiedLayersChange('Add Surface Layer', next, layer.id);
+    setMaterialChannel(ch);
     syncAfterDocChange();
     setStatusBanner(`Added Surface layer: ${layer.name}`);
   };
