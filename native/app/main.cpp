@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include <windows.h>
+#include <DirectXMath.h>
 
 #include <algorithm>
 #include <array>
@@ -44,6 +45,9 @@ struct AppContext {
   float brushRadius = 8.0f;
   float panelOpacity = 0.90f;
   float terrainZoom = 1.0f;
+  float orbitYaw = 0.72f;
+  float orbitPitch = 0.68f;
+  float terrainCameraDistance = 170.0f;
   bool showGrid = false;
   bool showLayerPanel = true;
   bool showToolPanel = true;
@@ -89,43 +93,96 @@ const UnifiedMaterialLayer* activeLayer(const TerrainDocument& doc) {
   return it == layers.end() ? nullptr : &*it;
 }
 
+void computeTerrainCamera(
+    float width, float height, float yaw, float pitch, float distance,
+    DirectX::XMMATRIX& view, DirectX::XMMATRIX& projection) {
+  using namespace DirectX;
+  const XMVECTOR target = XMVectorSet(0.0f, 4.0f, 0.0f, 1.0f);
+  const float safePitch = std::clamp(pitch, 0.12f, 1.25f);
+  const float safeDistance = std::clamp(distance, 85.0f, 320.0f);
+  const float horizontal = std::cos(safePitch) * safeDistance;
+  const XMVECTOR eye = XMVectorSet(
+      std::sin(yaw) * horizontal,
+      4.0f + std::sin(safePitch) * safeDistance,
+      std::cos(yaw) * horizontal,
+      1.0f);
+  view = XMMatrixLookAtLH(eye, target, XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+  projection = XMMatrixPerspectiveFovLH(
+      0.76f, std::max(0.25f, width) / std::max(0.25f, height), 0.1f, 500.0f);
+}
+
 ImVec2 projectTerrainPoint(
-    const TerrainDocument& doc, int gx, int gz, float zoom, const ImVec2& center) {
-  constexpr float kIsoX = 0.70710678f;
-  constexpr float kIsoY = 0.34f;
-  constexpr float kHeightScale = 0.72f;
-  const float wx = doc.gridToWorldX(gx);
-  const float wz = doc.gridToWorldZ(gz);
-  const float h = doc.getHeight(gx, gz);
-  const float unit = zoom;
-  return ImVec2(
-      center.x + (wx - wz) * kIsoX * unit,
-      center.y + (wx + wz) * kIsoY * unit - h * kHeightScale * unit);
+    const TerrainDocument& doc, int gx, int gz, float yaw, float pitch, float distance,
+    const ImGuiViewport* viewport) {
+  using namespace DirectX;
+  XMMATRIX view, projection;
+  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
+  const XMVECTOR world = XMVectorSet(
+      doc.gridToWorldX(gx), doc.getHeight(gx, gz), doc.gridToWorldZ(gz), 1.0f);
+  const XMVECTOR screen = XMVector3Project(
+      world, 0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  XMFLOAT3 out{};
+  XMStoreFloat3(&out, screen);
+  return ImVec2(out.x + viewport->Pos.x, out.y + viewport->Pos.y);
 }
 
 bool screenToTerrainPoint(
-    const TerrainDocument& doc,
-    const ImVec2& screen,
-    float zoom,
-    const ImVec2& center,
-    float& worldX,
-    float& worldZ) {
-  constexpr float kIsoX = 0.70710678f;
-  constexpr float kIsoY = 0.34f;
-  constexpr float kHeightScale = 0.72f;
-  if (zoom < 0.05f) return false;
+    const TerrainDocument& doc, const ImVec2& screen,
+    float yaw, float pitch, float distance,
+    const ImGuiViewport* viewport, float& worldX, float& worldZ) {
+  using namespace DirectX;
+  XMMATRIX view, projection;
+  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
+  const float localX = screen.x - viewport->Pos.x;
+  const float localY = screen.y - viewport->Pos.y;
+  const XMVECTOR nearPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 0.0f, 1.0f),
+      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR farPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 1.0f, 1.0f),
+      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR ray = XMVector3Normalize(farPoint - nearPoint);
 
-  const float dx = (screen.x - center.x) / (kIsoX * zoom);
-  float h = 0.0f;
-  float dy = 0.0f;
-  for (int pass = 0; pass < 3; ++pass) {
-    dy = (screen.y - center.y + h * kHeightScale * zoom) / (kIsoY * zoom);
-    worldX = (dx + dy) * 0.5f;
-    worldZ = (dy - dx) * 0.5f;
-    h = doc.sampleHeightBilinear(worldX, worldZ);
+  float previousT = 0.0f;
+  bool havePrevious = false;
+  float previousSigned = 0.0f;
+  for (float t = 0.5f; t <= 500.0f; t += 1.5f) {
+    const XMVECTOR point = nearPoint + ray * t;
+    XMFLOAT3 p{};
+    XMStoreFloat3(&p, point);
+    if (std::abs(p.x) > landscaper::core::kHalfWorld + 1.0f ||
+        std::abs(p.z) > landscaper::core::kHalfWorld + 1.0f) {
+      havePrevious = false;
+      continue;
+    }
+    const float signedDistance = p.y - doc.sampleHeightBilinear(p.x, p.z);
+    if (havePrevious && previousSigned > 0.0f && signedDistance <= 0.0f) {
+      float low = previousT;
+      float high = t;
+      for (int iteration = 0; iteration < 9; ++iteration) {
+        const float mid = (low + high) * 0.5f;
+        const XMVECTOR midPoint = nearPoint + ray * mid;
+        XMFLOAT3 m{};
+        XMStoreFloat3(&m, midPoint);
+        const float d = m.y - doc.sampleHeightBilinear(m.x, m.z);
+        if (d > 0.0f) low = mid;
+        else high = mid;
+      }
+      const XMVECTOR hit = nearPoint + ray * high;
+      XMFLOAT3 h{};
+      XMStoreFloat3(&h, hit);
+      worldX = h.x;
+      worldZ = h.z;
+      return true;
+    }
+    previousT = t;
+    previousSigned = signedDistance;
+    havePrevious = true;
   }
-  return std::abs(worldX) <= landscaper::core::kHalfWorld + 2.0f &&
-         std::abs(worldZ) <= landscaper::core::kHalfWorld + 2.0f;
+  return false;
 }
 
 std::array<float, 3> getCellColor(const TerrainDocument& doc, int gx, int gz) {
@@ -202,23 +259,7 @@ void drawTerrainViewport(AppContext& app) {
   const ImVec2 center(canvasMin.x + canvasSize.x * 0.5f, canvasMin.y + canvasSize.y * 0.58f);
 
   const auto& doc = app.doc;
-  for (int gz = 0; gz < landscaper::core::kGridSize - 1; ++gz) {
-    for (int gx = 0; gx < landscaper::core::kGridSize - 1; ++gx) {
-      const ImVec2 p00 = projectTerrainPoint(doc, gx, gz, zoom, center);
-      const ImVec2 p10 = projectTerrainPoint(doc, gx + 1, gz, zoom, center);
-      const ImVec2 p01 = projectTerrainPoint(doc, gx, gz + 1, zoom, center);
-      const ImVec2 p11 = projectTerrainPoint(doc, gx + 1, gz + 1, zoom, center);
-      const auto color = getCellColor(doc, gx, gz);
-      const ImU32 tint = colorU32(color[0], color[1], color[2]);
-      draw->AddTriangleFilled(p00, p01, p10, tint);
-      draw->AddTriangleFilled(p10, p01, p11, tint);
-      if (app.showGrid) {
-        const ImU32 gridColor = IM_COL32(25, 34, 39, 72);
-        draw->AddLine(p00, p10, gridColor, 0.5f);
-        draw->AddLine(p00, p01, gridColor, 0.5f);
-      }
-    }
-  }
+  draw->AddRect(canvasMin, canvasMax, IM_COL32(54, 72, 83, 180), 4.0f, 0, 1.0f);
 
   if (app.doc.environment().waterEnabled) {
     draw->AddText(ImVec2(canvasMin.x + 14.0f, canvasMin.y + 12.0f),
@@ -229,16 +270,31 @@ void drawTerrainViewport(AppContext& app) {
   }
 
   const bool hovered = ImGui::IsWindowHovered();
-  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  ImGuiIO& io = ImGui::GetIO();
+  if (hovered && !io.WantCaptureMouse) {
+    if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f)) {
+      app.orbitYaw -= io.MouseDelta.x * 0.006f;
+      app.orbitPitch = std::clamp(app.orbitPitch + io.MouseDelta.y * 0.0045f, 0.12f, 1.25f);
+    }
+    if (std::abs(io.MouseWheel) > 1e-4f) {
+      app.terrainCameraDistance = std::clamp(
+          app.terrainCameraDistance * std::pow(0.88f, io.MouseWheel), 85.0f, 320.0f);
+      app.terrainZoom = std::clamp(170.0f / app.terrainCameraDistance, 0.55f, 1.7f);
+    }
+  }
+  const ImVec2 mouse = io.MousePos;
   float worldX = 0.0f, worldZ = 0.0f;
-  const bool onTerrain = hovered && screenToTerrainPoint(doc, mouse, zoom, center, worldX, worldZ);
+  const bool onTerrain = hovered && screenToTerrainPoint(
+      doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
+      viewport, worldX, worldZ);
   if (onTerrain && app.activeTool == EditorTool::Paint && !app.doc.activeLayerId().empty()) {
     const ImVec2 brushCenter = projectTerrainPoint(
         doc,
         std::clamp(static_cast<int>(std::round(doc.worldToGridX(worldX))), 0, landscaper::core::kGridSize - 1),
         std::clamp(static_cast<int>(std::round(doc.worldToGridZ(worldZ))), 0, landscaper::core::kGridSize - 1),
-        zoom, center);
-    draw->AddCircle(brushCenter, app.brush.radius * zoom * 0.7071f, IM_COL32(235, 213, 160, 220), 40, 1.5f);
+        app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, viewport);
+    const float pixelRadius = std::clamp(app.brush.radius * viewport->Size.y / app.terrainCameraDistance, 4.0f, 70.0f);
+    draw->AddCircle(brushCenter, pixelRadius, IM_COL32(235, 213, 160, 220), 40, 1.5f);
   }
 
   if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -355,6 +411,8 @@ void drawToolPanel(AppContext& app) {
   ImGui::SliderFloat("Docker opacity", &app.panelOpacity, 0.20f, 0.99f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
   ImGui::SetItemTooltip("Changes the panel background only; labels and controls stay fully opaque.");
   ImGui::SliderFloat("Viewport zoom", &app.terrainZoom, 0.55f, 1.7f, "%.2fx");
+  app.terrainCameraDistance = std::clamp(170.0f / app.terrainZoom, 85.0f, 320.0f);
+  ImGui::TextDisabled("Orbit: right-drag  ·  Zoom: mouse wheel");
   ImGui::TextWrapped("Drag on the terrain to sculpt or paint. Layer cards and advanced settings stay collapsed until opened.");
   ImGui::End();
 }
@@ -518,6 +576,44 @@ void drawMainMenu(AppContext& app) {
   }
 }
 
+void buildTerrainMesh(
+    const TerrainDocument& doc,
+    std::vector<landscaper::render::d3d11::TerrainRenderVertex>& vertices,
+    std::vector<uint32_t>& indices) {
+  using landscaper::render::d3d11::TerrainRenderVertex;
+  const int gridSize = landscaper::core::kGridSize;
+  vertices.resize(static_cast<size_t>(gridSize) * gridSize);
+  for (int gz = 0; gz < gridSize; ++gz) {
+    for (int gx = 0; gx < gridSize; ++gx) {
+      const size_t index = static_cast<size_t>(gz) * gridSize + gx;
+      TerrainRenderVertex vertex{};
+      vertex.position[0] = doc.gridToWorldX(gx);
+      vertex.position[1] = doc.getHeight(gx, gz);
+      vertex.position[2] = doc.gridToWorldZ(gz);
+      const auto normal = doc.sampleNormal(gx, gz);
+      for (size_t component = 0; component < 3; ++component)
+        vertex.normal[component] = normal[component];
+      const auto color = getCellColor(doc, gx, gz);
+      for (size_t component = 0; component < 3; ++component)
+        vertex.color[component] = color[component];
+      vertices[index] = vertex;
+    }
+  }
+
+  if (indices.empty()) {
+    indices.reserve(static_cast<size_t>(gridSize - 1) * (gridSize - 1) * 6);
+    for (int gz = 0; gz < gridSize - 1; ++gz) {
+      for (int gx = 0; gx < gridSize - 1; ++gx) {
+        const uint32_t p00 = static_cast<uint32_t>(gz * gridSize + gx);
+        const uint32_t p10 = p00 + 1;
+        const uint32_t p01 = p00 + static_cast<uint32_t>(gridSize);
+        const uint32_t p11 = p01 + 1;
+        indices.insert(indices.end(), {p00, p01, p10, p10, p01, p11});
+      }
+    }
+  }
+}
+
 void drawWorkspace(AppContext& app) {
   drawMainMenu(app);
   drawToolShelf(app);
@@ -651,6 +747,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     ImGui::Render();
 
     if (app->d3d11.beginFrame(0.045f, 0.060f, 0.075f)) {
+      static std::vector<landscaper::render::d3d11::TerrainRenderVertex> terrainVertices;
+      static std::vector<uint32_t> terrainIndices;
+      buildTerrainMesh(app->doc, terrainVertices, terrainIndices);
+      app->d3d11.drawTerrain(
+          terrainVertices, terrainIndices,
+          app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
       ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
       if (!app->d3d11.endFrame() && app->d3d11.diagnostics().deviceLost) {
         GetClientRect(hwnd, &rc);
