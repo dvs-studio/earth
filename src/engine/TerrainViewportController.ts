@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { sharedBrushMaskSampler } from './BrushMaskSampler';
 import {
@@ -234,6 +237,7 @@ export class TerrainViewportController {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private controls: OrbitControls;
+  private fpvDofComposer: EffectComposer | null = null;
   private isSoftwareGl: boolean;
   private rendererName: string;
   private floatTextures: boolean;
@@ -257,6 +261,11 @@ export class TerrainViewportController {
     uChannelTex2: { value: THREE.Texture };
     uChannelTex3: { value: THREE.Texture };
     uChannelTexEnabled: { value: THREE.Vector4 };
+    uChannelColor0: { value: THREE.Color };
+    uChannelColor1: { value: THREE.Color };
+    uChannelColor2: { value: THREE.Color };
+    uChannelColor3: { value: THREE.Color };
+    uChannelColorEnabled: { value: THREE.Vector4 };
     uChannelScale: { value: THREE.Vector4 };
     uChannelSharpness: { value: THREE.Vector4 };
     uChannelOpacity: { value: THREE.Vector4 };
@@ -419,6 +428,22 @@ export class TerrainViewportController {
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
+    // Depth-of-field is deliberately FPV-only. Orbit/normal editing stays sharp,
+    // and software renderers skip the extra full-screen passes entirely.
+    if (!this.isSoftwareGl) {
+      this.fpvDofComposer = new EffectComposer(this.renderer);
+      this.fpvDofComposer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      this.fpvDofComposer.setSize(width, height);
+      this.fpvDofComposer.addPass(new RenderPass(this.scene, this.camera));
+      this.fpvDofComposer.addPass(
+        new BokehPass(this.scene, this.camera, {
+          focus: 18.0,
+          aperture: 0.000018,
+          maxblur: 0.008,
+        })
+      );
+    }
+
     // Studio RoomEnvironment reflection map
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -516,6 +541,11 @@ export class TerrainViewportController {
       uChannelTex2: { value: this.fallbackWhiteTex },
       uChannelTex3: { value: this.fallbackWhiteTex },
       uChannelTexEnabled: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uChannelColor0: { value: new THREE.Color('#ffffff') },
+      uChannelColor1: { value: new THREE.Color('#ffffff') },
+      uChannelColor2: { value: new THREE.Color('#ffffff') },
+      uChannelColor3: { value: new THREE.Color('#ffffff') },
+      uChannelColorEnabled: { value: new THREE.Vector4(0, 0, 0, 0) },
       uChannelScale: { value: new THREE.Vector4(0.08, 0.07, 0.09, 0.075) },
       uChannelSharpness: { value: new THREE.Vector4(4, 5, 3.5, 4.5) },
       uChannelOpacity: { value: new THREE.Vector4(1, 1, 1, 1) },
@@ -866,6 +896,13 @@ export class TerrainViewportController {
     const sharp = [4, 5, 3.5, 4.5];
     const op = [1, 1, 1, 1];
     const enabledArr = [0, 0, 0, 0];
+    const colorEnabledArr = [0, 0, 0, 0];
+    const colorUniforms = [
+      this.terrainShaderUniforms.uChannelColor0,
+      this.terrainShaderUniforms.uChannelColor1,
+      this.terrainShaderUniforms.uChannelColor2,
+      this.terrainShaderUniforms.uChannelColor3,
+    ];
     const randArr = [0.25, 0.3, 0.2, 0.22];
     const seedArr = [101, 202, 303, 404];
     const randVecs = [
@@ -900,6 +937,11 @@ export class TerrainViewportController {
         layer.colorVar ?? 0
       );
 
+      if (layer.paintColor && /^#[0-9a-fA-F]{6}$/.test(layer.paintColor)) {
+        colorUniforms[c].value.set(layer.paintColor);
+        colorEnabledArr[c] = 1;
+      }
+
       if (layer.materialId) {
         const url = `/assets/textures/${layer.materialId}/albedo.png`;
         this.getOrLoadTexture(url, true).then((tex) => {
@@ -914,6 +956,7 @@ export class TerrainViewportController {
     }
 
     this.terrainShaderUniforms.uChannelTexEnabled.value.fromArray(enabledArr);
+    this.terrainShaderUniforms.uChannelColorEnabled.value.fromArray(colorEnabledArr);
     this.terrainShaderUniforms.uChannelScale.value.fromArray(scales);
     this.terrainShaderUniforms.uChannelSharpness.value.fromArray(sharp);
     this.terrainShaderUniforms.uChannelOpacity.value.fromArray(op);
@@ -1150,6 +1193,11 @@ export class TerrainViewportController {
           uniform sampler2D uChannelTex2;
           uniform sampler2D uChannelTex3;
           uniform vec4 uChannelTexEnabled;
+          uniform vec4 uChannelColorEnabled;
+          uniform vec3 uChannelColor0;
+          uniform vec3 uChannelColor1;
+          uniform vec3 uChannelColor2;
+          uniform vec3 uChannelColor3;
           uniform vec4 uChannelScale;
           uniform vec4 uChannelSharpness;
           uniform vec4 uChannelOpacity;
@@ -1233,6 +1281,10 @@ export class TerrainViewportController {
           if (uChannelTexEnabled.w > 0.5) {
             snowCol = mix(snowCol, sampleTriplanarRand(uChannelTex3, vWorldPos, vWorldNormal, uChannelScale.w, uChannelSharpness.w, uChannelRand3, uChannelExtra.w, uChannelSeed.w), uChannelOpacity.w);
           }
+          if (uChannelColorEnabled.x > 0.5) grassCol = uChannelColor0;
+          if (uChannelColorEnabled.y > 0.5) rockCol = uChannelColor1;
+          if (uChannelColorEnabled.z > 0.5) sandCol = uChannelColor2;
+          if (uChannelColorEnabled.w > 0.5) snowCol = uChannelColor3;
 
           vec4 w = max(vWeights * uChannelOpacity, vec4(0.0));
           float wSum = max(w.x + w.y + w.z + w.w, 0.0001);
@@ -3227,7 +3279,8 @@ export class TerrainViewportController {
         this.activeWeightTouched,
         origin.x,
         origin.z,
-        paintGuideArg
+        paintGuideArg,
+        ctx.brush.eraseMode === true || shiftKey
       );
       if (dirtyTiles.length > 0) {
         this.rebuildTiles(dirtyTiles);
@@ -3263,7 +3316,7 @@ export class TerrainViewportController {
           v,
           radiusNorm,
           ctx.brush.strength,
-          shiftKey
+          ctx.brush.eraseMode === true || shiftKey
         );
         this.caveStrokeDirty = true;
         this.syncCaveVisuals();
@@ -3988,6 +4041,7 @@ export class TerrainViewportController {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.fpvDofComposer?.setSize(width, height);
     this.requestRender();
   }
 
@@ -4097,7 +4151,11 @@ export class TerrainViewportController {
       }
 
       const t0 = performance.now();
-      this.renderer.render(this.scene, this.camera);
+      if (this.navigationMode === 'fpv' && this.fpvDofComposer) {
+        this.fpvDofComposer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
       this.lastRenderMs = Math.max(0.1, performance.now() - t0);
       this.avgRenderMs =
         this.avgRenderMs === 0 ? this.lastRenderMs : this.avgRenderMs * 0.85 + this.lastRenderMs * 0.15;
@@ -4167,6 +4225,8 @@ export class TerrainViewportController {
     clearTimeout(this.frameId);
     this.cleanupListeners();
     this.controls.dispose();
+    this.fpvDofComposer?.dispose();
+    this.fpvDofComposer = null;
     this.skySystem.dispose();
     this.tileMeshes.forEach((m) => m.geometry.dispose());
     this.terrainMaterial.dispose();
