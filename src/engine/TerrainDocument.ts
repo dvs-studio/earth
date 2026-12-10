@@ -1612,6 +1612,7 @@ export class TerrainDocument {
     const sIdx = new Uint32Array(this.sdf.length);
     for (let i = 0; i < sIdx.length; i++) sIdx[i] = i;
     const beforeFormations = structuredClone(this.tunnelFormations);
+    const beforeCave = structuredClone(this.caveData);
 
     const totalReport: TunnelGenerationReport = {
       modifiedVoxels: 0,
@@ -1663,6 +1664,9 @@ export class TerrainDocument {
       }
     }
     this.tunnelFormations = [...keptFormations, ...generatedFormations];
+    // A spline-generated cave/tunnel gets its own protected pure-clay base.
+    // Keep this inside the same history entry as the tunnel SDF operation.
+    this.caveData = { ...this.caveData, substrateMode: 'clay-only' };
 
     this.pushCommand({
       id: `cmd-${Date.now()}`,
@@ -1673,6 +1677,8 @@ export class TerrainDocument {
       afterSdf: new Float32Array(this.sdf),
       beforeTunnelFormations: beforeFormations,
       afterTunnelFormations: structuredClone(this.tunnelFormations),
+      beforeCave,
+      afterCave: structuredClone(this.caveData),
     });
     this.modifiedAt = new Date().toISOString();
     this.isDirtySave = true;
