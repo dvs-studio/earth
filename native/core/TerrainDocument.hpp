@@ -186,6 +186,13 @@ class TerrainDocument {
       const std::string& layerId,
       const std::string& label,
       const std::unordered_map<uint32_t, float>& touchedMap);
+  std::vector<int> applyCaveLayerPaintSphere(
+      const std::string& layerId,
+      Point3 center,
+      float radius,
+      float strength,
+      bool erase,
+      std::unordered_map<uint32_t, float>* touchedMap = nullptr);
 
   bool addUnifiedLayer(materials::LayerDomain domain);
   bool removeUnifiedLayer(const std::string& layerId);
