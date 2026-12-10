@@ -134,7 +134,7 @@ ImVec2 projectWorldPoint(
   computeTerrainCamera(viewport.size.x, viewport.size.y, yaw, pitch, distance, view, projection);
   const XMVECTOR world = XMVectorSet(x, y, z, 1.0f);
   const XMVECTOR screen = XMVector3Project(
-      world, 0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      world, 0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   XMFLOAT3 out{};
   XMStoreFloat3(&out, screen);
@@ -151,19 +151,19 @@ ImVec2 projectTerrainPoint(
 bool screenToTerrainPoint(
     const TerrainDocument& doc, const ImVec2& screen,
     float yaw, float pitch, float distance,
-    const ImGuiViewport* viewport, float& worldX, float& worldZ) {
+    const CameraViewport& viewport, float& worldX, float& worldZ) {
   using namespace DirectX;
   XMMATRIX view, projection;
-  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
-  const float localX = screen.x - viewport->Pos.x;
-  const float localY = screen.y - viewport->Pos.y;
+  computeTerrainCamera(viewport.size.x, viewport.size.y, yaw, pitch, distance, view, projection);
+  const float localX = screen.x - viewport.pos.x;
+  const float localY = screen.y - viewport.pos.y;
   const XMVECTOR nearPoint = XMVector3Unproject(
       XMVectorSet(localX, localY, 0.0f, 1.0f),
-      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   const XMVECTOR farPoint = XMVector3Unproject(
       XMVectorSet(localX, localY, 1.0f, 1.0f),
-      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   const XMVECTOR ray = XMVector3Normalize(farPoint - nearPoint);
 
@@ -284,19 +284,19 @@ float sampleCaveSdf(const TerrainDocument& doc, float x, float y, float z) {
 bool screenToCavePoint(
     const TerrainDocument& doc, const ImVec2& screen,
     float yaw, float pitch, float distance,
-    const ImGuiViewport* viewport, landscaper::core::Point3& hit) {
+    const CameraViewport& viewport, landscaper::core::Point3& hit) {
   using namespace DirectX;
   XMMATRIX view, projection;
-  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
-  const float localX = screen.x - viewport->Pos.x;
-  const float localY = screen.y - viewport->Pos.y;
+  computeTerrainCamera(viewport.size.x, viewport.size.y, yaw, pitch, distance, view, projection);
+  const float localX = screen.x - viewport.pos.x;
+  const float localY = screen.y - viewport.pos.y;
   const XMVECTOR nearPoint = XMVector3Unproject(
       XMVectorSet(localX, localY, 0.0f, 1.0f),
-      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   const XMVECTOR farPoint = XMVector3Unproject(
       XMVectorSet(localX, localY, 1.0f, 1.0f),
-      0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   const XMVECTOR ray = XMVector3Normalize(farPoint - nearPoint);
   float lastT = 0.0f;
@@ -434,7 +434,7 @@ void drawTerrainViewport(AppContext& app) {
     const ImVec2 brushCenter = projectWorldPoint(
         worldX, worldY, worldZ,
         app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
-    const float pixelRadius = std::clamp(app.brush.radius * viewport->Size.y /
+    const float pixelRadius = std::clamp(app.brush.radius * viewport.size.y /
         app.terrainCameraDistance, 4.0f, 70.0f);
     draw->AddCircle(brushCenter, pixelRadius, IM_COL32(235, 213, 160, 220), 40, 1.5f);
   }
