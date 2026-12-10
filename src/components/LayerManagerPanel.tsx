@@ -135,7 +135,8 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
   const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [expandedLayerId, setExpandedLayerId] = useState<string | null>(null);
-  const [collapsedLayerIds, setCollapsedLayerIds] = useState<Set<string>>(() => new Set(layers.map((layer) => layer.id)));
+  // Only explicitly opened rows are expanded; newly added/imported layers stay compact by default.
+  const [expandedLayerRows, setExpandedLayerRows] = useState<Set<string>>(() => new Set());
   const [blendPanelOpen, setBlendPanelOpen] = useState(false);
   const [basePanelOpen, setBasePanelOpen] = useState(false);
 
@@ -752,7 +753,7 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
             const isTarget = activeLayerId === layer.id;
             const isCheckedForMerge = selectedMergeIds.includes(layer.id);
             const isAdvOpen = expandedLayerId === layer.id;
-            const isLayerOpen = !collapsedLayerIds.has(layer.id);
+            const isLayerOpen = expandedLayerRows.has(layer.id);
             const primaryMat = layer.mixerRecipe.sources[0]?.materialId ?? layer.materialId ?? '';
             return (
               <div
@@ -826,7 +827,7 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
                     aria-label={isLayerOpen ? `Collapse ${layer.name}` : `Expand ${layer.name}`}
                     aria-expanded={isLayerOpen}
                     title={isLayerOpen ? 'Collapse layer controls' : 'Expand layer controls'}
-                    onClick={() => setCollapsedLayerIds((prev) => {
+                    onClick={() => setExpandedLayerRows((prev) => {
                       const next = new Set(prev);
                       if (next.has(layer.id)) next.delete(layer.id);
                       else next.add(layer.id);
