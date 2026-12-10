@@ -563,13 +563,14 @@ SandToClaySample evaluateSandToClaySubstrate(
   constexpr float kSandR = 214.0f, kSandG = 192.0f, kSandB = 148.0f;
   constexpr float kClayR = 158.0f, kClayG = 92.0f, kClayB = 62.0f;
 
-  const float mix = std::clamp(settings.mixAmount, 0.0f, 1.0f);
+  const float mix = settings.clayOnly ? 1.0f : std::clamp(settings.mixAmount, 0.0f, 1.0f);
+  const float randomAmount = settings.clayOnly ? 0.0f : std::clamp(settings.randomAmount, 0.0f, 1.0f);
   float factor = mix;
-  if (mix > 0.0f && mix < 1.0f && settings.randomAmount > 0.0f) {
+  if (mix > 0.0f && mix < 1.0f && randomAmount > 0.0f) {
     const float cloud =
         landscaper::noise::fbm2D(u * settings.scale, v * settings.scale, settings.seed, 3) * 0.5f +
         0.5f;
-    factor = std::clamp(mix + (cloud - 0.5f) * settings.randomAmount * 1.15f, 0.0f, 1.0f);
+    factor = std::clamp(mix + (cloud - 0.5f) * randomAmount * 1.15f, 0.0f, 1.0f);
   }
 
   return {
