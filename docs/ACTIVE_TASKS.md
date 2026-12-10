@@ -1,6 +1,6 @@
 # Landscaper 3D — Current Active Task List
 
-**Last reconciled:** 2026-12-08  
+**Last reconciled:** 2026-12-10  
 **Authority:** This file is the consolidated active queue for AI Studio and other implementation agents. Read it with `AGENTS.md`, `docs/AI_STUDIO_EXECUTION_COMMAND.md`, the relevant subsystem specification and `docs/FEATURE_ROADMAP.md`.
 
 ## Queue rules
@@ -310,3 +310,19 @@ The following subsystem contracts are current and must be read before implementa
   - Item `19` (`DBG-0001`): Nano Banana `2.1` asset generation (**Blocked on external tooling**: `generate_image` exposes no Nano Banana `2.1` selector; existing `Gemini 4 Hydrogen` provenance preserved).
   - Item `20` (`DBG-0008`): Owner-supplied GLB assets (**Blocked on owner files**).
   - Items `22–23` (Native Windows Stage UI & D3D11 Runtime): Windows MSVC x64 `windows-2022` CI compile & live D3D11/Dear ImGui execution queued for Windows runner.
+
+
+## 2026-12-10 — Owner-reported browser repairs (items 2–5)
+
+The following browser-side source changes are now committed on `main`:
+
+- **Manual paint and layer workflow:** New Surface layers are created without an assigned gallery PBR source; colour swatches/custom colour and a texture-gallery source can be selected per active Surface layer. Cave paint also has reusable swatches. A visible Paint/Eraser toggle now controls both Surface material-weight strokes and Cave colour painting. Surface erasing transfers removed channel weight to the other channels so a fully painted single-channel region can actually be erased.
+- **Collapsible layer stack:** Each Surface/Cave layer row has a compact/expanded control and starts reduced. The protected Cave base has its own collapse control. Material Mixer stays separate from Manual Paint.
+- **Cave bases:** New caves default to the procedural Sand-to-Clay base. The protected base selector supports Sand-to-Clay and Clay-only. Generating a spline CaveTunnel changes that cave to Clay-only in the same undo/redo history entry.
+- **Docker transparency:** The N-panel opacity preference now supports 20–99% and is applied to nested surfaces in both left and right dockers without reducing text/control opacity.
+- **Camera and clouds:** FPV navigation uses a viewport-only Bokeh depth pass on capable hardware; orbit/normal rendering remains sharp. Cloud-plane alpha feathers the UV perimeter so the plane edge does not read as a hard rectangle.
+- **Shelf layout:** The horizontal tool shelf has more consistent spacing, padding and touch scrolling while preserving the 60px configurable tool-button minimum.
+
+**Verification state:** Regression assertions for the new Surface eraser, blank source recipe round-trip, Clay-only base output, tunnel base undo/redo and 20% docker opacity were added to `scripts/verify-engine.mjs`. They have intentionally **not been executed** in this pass. No Vite build, TypeScript check, Actions workflow, native Windows build or visual browser sweep was run after these changes.
+
+**Next stage:** Finish the remaining browser-source review, then continue the native Windows implementation/parity work. Only after the Windows implementation is complete should the deferred build/test/Actions checks run. Owner-supplied vegetation GLB assets remain pending; do not generate placeholder replacements.
