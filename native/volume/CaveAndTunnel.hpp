@@ -68,6 +68,9 @@ struct TunnelControlPoint {
   float width = -1.0f;   // < 0 uses path default
   float height = -1.0f;  // < 0 uses path default
   float chamberScale = 1.0f;
+  Vec3 inTangentOffset{};
+  Vec3 outTangentOffset{};
+  bool hasBezierHandles = false;
 };
 
 struct TunnelPathSpec {
