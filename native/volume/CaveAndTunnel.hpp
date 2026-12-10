@@ -80,6 +80,8 @@ struct TunnelPathSpec {
   TunnelProfileShape profileShape = TunnelProfileShape::Arched;
   float roofCurvature = 0.75f;
   float floorFlatness = 0.65f;
+  float smoothnessRoughness = 0.18f;
+  bool openBoundaryAllowed = true;
   std::vector<TunnelControlPoint> points;
 };
 
@@ -100,6 +102,7 @@ struct TunnelGenerationReport {
   std::vector<std::string> touchedChunkKeys;
   int selfIntersectionCount = 0;
   int resampledPoints = 0;
+  std::vector<std::string> intentionalBoundaryOpenings;
 };
 
 std::vector<TunnelFrameSample> buildResampledTunnelFrames(

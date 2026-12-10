@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import {
+  DEFAULT_CLOUD_LAYERS_CONFIG,
+  normalizeCloudLayers,
+} from './environmentValidation';
+import {
   CubeCrossAssignment,
   CubeCrossGridSettings,
   CubeMapFace,
@@ -25,17 +29,13 @@ export const DEFAULT_CUBE_CROSS_ASSIGNMENTS: CubeCrossAssignment[] = [
   { cellIndex: 9, face: 'ny', rotationDeg: 0 },
 ];
 
-export const DEFAULT_CLOUD_LAYERS: EnvironmentCloudLayer[] = [
-  { id: 'cloud-low', name: 'Low Cumulus', type: 'cumulus', enabled: true, coverage: 0.48, opacity: 0.62, scale: 5.2, softness: 0.26, altitude: 138, speed: 0.012, windDirectionDeg: 28 },
-  { id: 'cloud-mid', name: 'Mid Stratus', type: 'stratus', enabled: true, coverage: 0.42, opacity: 0.30, scale: 3.8, softness: 0.42, altitude: 176, speed: 0.007, windDirectionDeg: 42 },
-  { id: 'cloud-high', name: 'High Cirrus', type: 'cirrus', enabled: false, coverage: 0.34, opacity: 0.38, scale: 10.5, softness: 0.58, altitude: 224, speed: 0.019, windDirectionDeg: 12 },
-];
+export const DEFAULT_CLOUD_LAYERS: EnvironmentCloudLayer[] = DEFAULT_CLOUD_LAYERS_CONFIG;
 
 const FACE_ORDER: CubeMapFace[] = ['px', 'nx', 'py', 'ny', 'pz', 'nz'];
 const FACE_INDEX: Record<CubeMapFace, number> = { px: 0, nx: 1, py: 2, ny: 3, pz: 4, nz: 5 };
 
 function safeCloudLayers(layers?: EnvironmentCloudLayer[]): EnvironmentCloudLayer[] {
-  return (layers?.length ? layers : DEFAULT_CLOUD_LAYERS).slice(0, 3);
+  return normalizeCloudLayers(layers);
 }
 
 function hashText(value: string): string {

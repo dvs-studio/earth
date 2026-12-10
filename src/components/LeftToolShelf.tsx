@@ -8,17 +8,22 @@ import {
   Crosshair,
   Droplet,
   Eraser,
+  Flame,
   Footprints,
   Info,
   Layers,
   Minus,
+  Mountain,
   PaintBucket,
   Paintbrush,
   Palette,
   Pipette,
   Plus,
   Route,
+  ShieldBan,
+  SlidersHorizontal,
   Sparkles,
+  SprayCan,
   SquareStack,
   Trees,
   Waves,
@@ -30,6 +35,7 @@ import {
   PathTool,
   ScatterTool,
   TerrainTool,
+  VolcanicTool,
   VolumetricTool,
   WorkspaceMode,
 } from '../engine/types';
@@ -45,6 +51,8 @@ interface LeftToolShelfProps {
   onSelectVolumetricTool: (t: VolumetricTool) => void;
   pathTool: PathTool;
   onSelectPathTool: (t: PathTool) => void;
+  volcanicTool: VolcanicTool;
+  onSelectVolcanicTool: (t: VolcanicTool) => void;
   scatterTool: ScatterTool;
   onSelectScatterTool: (t: ScatterTool) => void;
   onApplyAutoBiome: () => void;
@@ -81,6 +89,8 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   onSelectVolumetricTool,
   pathTool,
   onSelectPathTool,
+  volcanicTool,
+  onSelectVolcanicTool,
   scatterTool,
   onSelectScatterTool,
   onApplyAutoBiome,
@@ -340,6 +350,14 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               'bg-[#291e33] text-[#c084fc]',
               () => onSelectVolumetricTool('paint-cave-displacement')
             )}
+            {renderToolButton(
+              'mixer-cave',
+              'Material Mixer',
+              SlidersHorizontal,
+              volumetricTool === 'mixer-cave',
+              'bg-[#222b36] text-[#38bdf8]',
+              () => onSelectVolumetricTool('mixer-cave')
+            )}
           </>
         )}
 
@@ -396,6 +414,27 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           </>
         )}
 
+        {workspace === 'volcanic' && (
+          <>
+            {renderToolButton(
+              'pin-vent-hornito',
+              'Vent & Hornito Pin',
+              Flame,
+              volcanicTool === 'pin-vent-hornito',
+              'bg-[#2b1f16] text-[#f97316]',
+              () => onSelectVolcanicTool('pin-vent-hornito')
+            )}
+            {renderToolButton(
+              'pin-crater',
+              'Crater Pin',
+              Mountain,
+              volcanicTool === 'pin-crater',
+              'bg-[#2d1a22] text-[#f43f5e]',
+              () => onSelectVolcanicTool('pin-crater')
+            )}
+          </>
+        )}
+
         {workspace === 'scatter' && (
           <>
             {renderToolButton(
@@ -413,6 +452,22 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
               scatterTool === 'erase-scatter',
               'bg-[#2d1c22] text-[#f43f5e]',
               () => onSelectScatterTool('erase-scatter')
+            )}
+            {renderToolButton(
+              'spray-vegetation',
+              'Spray Vegetation',
+              SprayCan,
+              scatterTool === 'spray-vegetation',
+              'bg-[#182e24] text-[#34d399]',
+              () => onSelectScatterTool('spray-vegetation')
+            )}
+            {renderToolButton(
+              'erase-vegetation-zone',
+              'Exclusion Zone',
+              ShieldBan,
+              scatterTool === 'erase-vegetation-zone',
+              'bg-[#2b2419] text-[#f59e0b]',
+              () => onSelectScatterTool('erase-vegetation-zone')
             )}
           </>
         )}

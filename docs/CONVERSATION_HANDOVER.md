@@ -460,3 +460,27 @@ Material Mixer is the automatic gallery-texture operation: it tiles and blends s
 - Follow docs/VOLCANIC_FEATURE_PINS.md, docs/ACTIVE_TASKS.md and the authoritative coding injection in docs/AI_STUDIO_EXECUTION_COMMAND.md.
 
 Source audit at 627e45305cc8f7587ba648de75a08e17491e8eb7 found useful but partial CPU mixer and Cave foundations; shared layer workflow and full Mixer interaction remain implementation work. This documentation update is not a source implementation or test pass.
+
+---
+
+## 17. Handover update — 2026-12-09 (Water Shader Fix, Slices 1–5 Complete & Verified, Asset/CI Gate Status)
+
+### Completed & Verified
+- **Water Shader & Viewport/Export Separation (`src/engine/TerrainViewportController.ts`, `src/engine/WaterAndExport.ts`):** Audited and confirmed custom `MeshPhysicalMaterial` fragment shader hooks (`uWaterSurfaceMode` uniform, Fresnel + directional ripples + micro-normal + specular inside `#include <normal_fragment_maps>`, `DoubleSide`, `renderOrder = 2`, `customProgramCacheKey = 'landscaper-water-shader-v2'`), plus flat alpha-blended `WaterSurface` GLB export separated from `TerrainHeightSurface` and four-sided `PerimeterClayFill`.
+- **Slices 1–4 (`EnvironmentSystem.ts`, `CubeCrossAssignmentModal.tsx`, `RightInspector.tsx`, `TerrainDocument.ts`, `TextureMixer.ts`, `CaveSystem.ts`, `native/core/VolcanicPins.*`, `native/volume/CaveAndTunnel.*`):**
+  - Completed non-volumetric sky/clouds + `skySystemEnabled`, Photoshop-style unified Surface/Cave layer manager with lossless migration & domain/owner-safe flattening, contextual active-layer Material Mixer (live preview + `Apply`/`Cancel`, Surface masks & Cave SDF/7-class/viewport-pick masks), independent `Opacity`/`Layer Blend Mode`/per-layer grayscale `Layer Fill`, and non-destructive `CaveOpeningBlend`.
+  - Separated standalone Road & elevated Bridge/Overhang meshes from terrain baking, added scoped River Apply with curve profile & 1-step atomic Undo, shared Paint Path Guide, open-ended `CaveTunnel` SDF subtraction with `PerimeterClayFill` portal aperture subtraction, opt-in roughness-thresholded cave formations, and both Volcanic virtual pin types (`vent-hornito` & `crater`).
+- **Slice 5 Procedural Vegetation Cards & Particle Layers (`VegetationSystem.ts`, `VegetationCardAuthoringModal.tsx`, `VegetationParticlePanel.tsx`, `TerrainViewportController.ts`, `RightInspector.tsx`, `App.tsx`, `native/core/VegetationSystem.*`, `CMakeLists.txt`):**
+  - Completed transparent PNG grass/flower card authoring, reusable 1-unit cluster compilation (`DataTexture` `flipY = false` orientation, seam-safe grass `[0.004..0.496]` / flower `[0.504..0.996]` UVs), whole-field positive/inverse clumping, exclusion brush w/ `exact-count` redistribution, manual `spray-vegetation` 10s idle grouping (`Group Now`/`Discard`/auto-flush), collapsible per-layer Particle System panels, GLB jitter isolation, and source-type grouped export.
+  - Registered `native/core/VegetationSystem.cpp` and `native/core/VolcanicPins.cpp` in `CMakeLists.txt`.
+- **Automated Checks Passed (`exit 0`):**
+  - `npx tsc --noEmit` (0 errors)
+  - `npm run test:engine` (`All JS engine & parity verification checks passed.`, including Section 16 vegetation parity)
+  - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` (`All landscaper_tests checks passed.`, including `testSlice5VegetationParity`, zero compiler warnings)
+  - `compile_applet` (`vite build`), `lint_applet` (`tsc --noEmit`), and `restart_dev_server` (running on port 3000)
+
+### Remaining External Gates & Blockers
+1. **`DBG-0001` (Nano Banana 2.1 Assets):** `public/assets/provenance/generation-log.json` retains existing `Gemini 4 Hydrogen` provenance; AI Studio `generate_image` exposes no Nano Banana `2.1` model selector, and repository rules forbid model substitution.
+2. **`DBG-0008` (Owner GLB Library):** Blocked on owner-supplied GLB files (no placeholder GLBs created).
+3. **`DBG-0002` (Responsive Screenshot Audit & Touch Playtest):** Headless Chromium/Playwright is absent in the Linux container; verify `320..ultrawide` DOM bounds and live WebGL/touch rendering externally.
+4. **Windows MSVC x64 D3D11 / Dear ImGui Build:** Run `.github/workflows/windows-build.yml` on `windows-2022` to verify MSVC/Win32/D3D11 compilation and live rendering.

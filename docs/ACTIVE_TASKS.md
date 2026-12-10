@@ -293,3 +293,20 @@ The following subsystem contracts are current and must be read before implementa
 
 
 **Current terminology note:** references above to the old Material Fill bucket describe legacy implementation only. They are not instructions to repurpose it as Layer Fill. Use the current active-layer Material Mixer and per-layer Layer Fill contract.
+
+---
+
+## Progress Snapshot — 2026-12-09 (Slices 1–5 Verified; External Gates Open)
+
+- **Implemented (verified in TypeScript / Vite build / Node `verify-engine.mjs` / Linux `g++` C++20 `landscaper_tests`):**
+  - **Water Shader & Flat Export (`DBG-0006`, Ocean Export Spec):** Audited and verified custom `MeshPhysicalMaterial` fragment `<common>` / `#include <normal_fragment_maps>` shader injection (`DoubleSide`, `renderOrder = 2`, `customProgramCacheKey = 'landscaper-water-shader-v2'`), plus flat alpha-blended `WaterSurface` GLB export separated from `TerrainHeightSurface` and four-sided `PerimeterClayFill`.
+  - **Items `22–24` & `A–C` (Sky/Clouds, Unified Surface/Cave Layers, Contextual Active-Layer Material Mixer, Layer Fill & Cave Opening Blend):** Implemented `EnvironmentSystem.ts` + `CubeCrossAssignmentModal.tsx` + `skySystemEnabled`, Photoshop-style unified Surface/Cave layer manager with domain/owner-safe flatten and migration, contextual active-layer Material Mixer (live preview + `Apply`/`Cancel`, Surface masks & Cave SDF/7-class/viewport-pick masks), independent `Opacity`/`Layer Blend Mode`/per-layer grayscale `Layer Fill`, and non-destructive `CaveOpeningBlend`.
+  - **Items `10–17` (Shared Spline Paths, Road/Bridge Meshes, Scoped River Apply & Open-Ended Cave Tunnels):** Separated standalone Road & elevated Bridge/Overhang export meshes from terrain baking, implemented River corridor Apply with editable bank profile curves & 1-step atomic Undo, shared Paint Path Guide, open-ended `CaveTunnel` SDF subtraction cutting matching `PerimeterClayFill` portal apertures (no cap when depth base is disabled), and opt-in roughness-thresholded cave formations.
+  - **Item `D` (Volcanic Virtual Pins):** Implemented `vent-hornito` (1–3 seeded structures with internal depth, no manual depth/paint/material controls) and `crater` (1 parametric crater per pin) in TS & `native/core/VolcanicPins.cpp`.
+  - **Item `21` (Procedural Vegetation Cards, Distribution & Particle Layers):** Implemented PNG blade/tuft & blossom/petal card authoring (`VegetationCardAuthoringModal.tsx`), 1-unit cluster compilation, `TerrainViewportController` instanced rendering, whole-field positive/inverse clumping, exclusion brush (`exact-count` redistribution), manual `spray-vegetation` 10s idle grouping (`Group Now`/`Discard`/auto-flush), collapsible per-layer `VegetationParticlePanel` windows, GLB seeded jitter isolation, and source-type grouped export across TS (`VegetationSystem.ts`) and `native/core/VegetationSystem.cpp`.
+  - **Verified Commands:** `npx tsc --noEmit` (exit 0), `npm run test:engine` (exit 0, includes Section 16 vegetation parity), `g++ -std=c++20 -O2` `landscaper_tests --assets public/assets` (exit 0, includes `testSlice5VegetationParity`, zero warnings), `compile_applet`, `lint_applet`, and `restart_dev_server` on port 3000.
+- **Remaining Active / Blocked on External Input:**
+  - Items `6` & `24`: Headless Chromium/Playwright screenshot sweep across `320..ultrawide` (`DBG-0002`, unavailable in container) and live touch-device latency measurement.
+  - Item `19` (`DBG-0001`): Nano Banana `2.1` asset generation (**Blocked on external tooling**: `generate_image` exposes no Nano Banana `2.1` selector; existing `Gemini 4 Hydrogen` provenance preserved).
+  - Item `20` (`DBG-0008`): Owner-supplied GLB assets (**Blocked on owner files**).
+  - Items `22–23` (Native Windows Stage UI & D3D11 Runtime): Windows MSVC x64 `windows-2022` CI compile & live D3D11/Dear ImGui execution queued for Windows runner.

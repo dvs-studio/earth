@@ -3,6 +3,7 @@ export type WorkspaceMode =
   | 'materials'
   | 'volumetric'
   | 'paths'
+  | 'volcanic'
   | 'scatter'
   | 'environment'
   | 'export';
@@ -30,7 +31,8 @@ export type VolumetricTool =
   | 'smooth-sdf'
   | 'pick-cave-surface'
   | 'paint-cave-colour'
-  | 'paint-cave-displacement';
+  | 'paint-cave-displacement'
+  | 'mixer-cave';
 
 export type PathKind =
   | 'road'
@@ -48,7 +50,49 @@ export type PathTool =
   | 'draw-bridge'
   | 'draw-cave-tunnel';
 
-export type ScatterTool = 'paint-scatter' | 'erase-scatter';
+export type ScatterTool =
+  | 'paint-scatter'
+  | 'erase-scatter'
+  | 'spray-vegetation'
+  | 'erase-vegetation-zone';
+
+export type VolcanicPinType = 'vent-hornito' | 'crater';
+export type VolcanicTool = 'pin-vent-hornito' | 'pin-crater';
+
+export interface CraterPinParams {
+  rimRadius: number; // 3.5 .. 18m
+  rimHeight: number; // 0.6 .. 6.5m
+  bowlDepth: number; // 0.8 .. 8.5m
+  wallSteepness: number; // 0.4 .. 2.5
+  rimIrregularity: number; // 0 .. 1
+  centralConeHeight: number; // 0 .. 2.2m
+}
+
+export interface VolcanicPinBase {
+  id: string;
+  name: string;
+  enabled: boolean;
+  domain: LayerDomain;
+  ownerId: string;
+  position: Point3;
+  surfaceNormal: Point3;
+  rotationDeg: number;
+  seed: number;
+  seedLocked: boolean;
+  hostBlend: number; // 0.05 .. 1.0 transition blend into host Surface/Cave
+}
+
+export interface VentHornitoPin extends VolcanicPinBase {
+  pinType: 'vent-hornito';
+  // Strictly no manual depth, radius, or paint/material controls (derived internally from seed).
+}
+
+export interface CraterPin extends VolcanicPinBase {
+  pinType: 'crater';
+  craterParams: CraterPinParams;
+}
+
+export type VolcanicPin = VentHornitoPin | CraterPin;
 
 export type InteractionMode = 'tool' | 'orbit';
 export type NavigationCameraMode = 'orbit' | 'fpv';
@@ -163,7 +207,201 @@ export interface HeightDisplacementSettings {
   bumpStrength: number;
 }
 
+export type LayerDomain = 'surface' | 'cave';
+export type LayerPayloadKind = 'surface-pbr' | 'cave-colour' | 'cave-displacement';
+
+export interface MaterialRecipeSource {
+  id: string;
+  materialId: string;
+  weight: number;
+  worldScale: number;
+  seed: number;
+}
+
+export interface SurfaceMixerMaskConfig {
+  maskSource: MixerMaskSource;
+  weightChannel: MaterialChannel;
+  slopeMinDeg: number;
+  slopeMaxDeg: number;
+  slopeSoftness: number;
+  altMinM: number;
+  altMaxM: number;
+  altSoftness: number;
+  noiseScale: number;
+  noiseContrast: number;
+}
+
+export interface CaveMixerMaskConfig {
+  targetClasses: CaveSurfaceClass[];
+  slopeMinDeg: number;
+  slopeMaxDeg: number;
+  curvatureBias: number;
+  entranceFalloffDist: number;
+  useSdfNormals: boolean;
+}
+
+export interface UnifiedMixerAutoTile {
+  offsetX: number;
+  offsetY: number;
+  rotationDeg: number;
+  scaleVar: number;
+  colorVar: number;
+  seamSuppression: number;
+  seed: number;
+  seedLocked: boolean;
+  triplanarSharpness: number;
+  randomAmount: number;
+}
+
+export interface UnifiedMixerRecipe {
+  sources: MaterialRecipeSource[];
+  autoTile: UnifiedMixerAutoTile;
+  surfaceMask: SurfaceMixerMaskConfig;
+  caveMask: CaveMixerMaskConfig;
+  heightInfluence: number;
+  blendMode: MixerBlendMode;
+}
+
+export interface GrayscaleDisplacementPayload {
+  enabled: boolean;
+  sourceAssetId: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  width: number;
+  height: number;
+  strength: number;
+  dataBase64: string;
+  sdfHeightContribution?: number;
+  detailContribution?: number;
+}
+
+export interface UnifiedMaterialLayer {
+  id: string;
+  name: string;
+  domain: LayerDomain;
+  ownerId: string;
+  payloadKind: LayerPayloadKind;
+  visible: boolean;
+  solo: boolean;
+  locked: boolean;
+  opacity: number; // 0..1 visual compositing only
+  layerFill: number | null; // 0..100 grayscale displacement only; null = no displacement source
+  blendMode: MixerBlendMode;
+  weightChannel?: MaterialChannel;
+  materialId?: string;
+  rgbaBase64?: string;
+  textureSize?: number;
+  grayscaleDisplacement: GrayscaleDisplacementPayload | null;
+  mixerRecipe: UnifiedMixerRecipe;
+}
+
+export interface CaveOpeningBlendSettings {
+  enabled: boolean;
+  blendDistance: number;
+  smoothness: number;
+  materialContinuity: number;
+  previewEnabled: boolean;
+}
+
 export type TunnelProfileShape = 'circular' | 'elliptical' | 'arched' | 'rounded-box';
+export type BridgeSupportMode = 'none' | 'piers' | 'arch' | 'cantilever';
+export type RiverCurveInterpolation = 'smooth' | 'linear' | 'terraced';
+export type RiverElevationMode = 'follow-terrain' | 'absolute-spline';
+export type CaveFormationType = 'stalactites' | 'dike-intrusion' | 'mixed';
+
+export interface RoadPathProfile {
+  shoulderLeftWidth: number;
+  shoulderRightWidth: number;
+  crownHeight: number;
+  deckThickness: number;
+  edgeDrop: number;
+  kerbWidth: number;
+  kerbHeight: number;
+  uvScale: number;
+  materialId: string;
+}
+
+export interface BridgePathProfile {
+  deckThickness: number;
+  camber: number;
+  supportMode: BridgeSupportMode;
+  pierSpacing: number;
+  overhangStart: number;
+  overhangEnd: number;
+  clearanceHeight: number;
+  pierWidth: number;
+  materialId: string;
+}
+
+export interface RiverBankCurvePoint {
+  t: number; // 0 (channel edge) .. 1 (outer bank edge)
+  y: number; // 0 (bed level) .. 1 (outer terrain rim)
+}
+
+export interface RiverPathProfile {
+  bedWidth: number;
+  bedDepth: number;
+  bankLeftWidth: number;
+  bankRightWidth: number;
+  bedFlatness: number; // 0..1
+  bankSteepness: number; // 0.2..3.0
+  asymmetry: number; // -1..1
+  edgeSoftness: number; // 0..1
+  longitudinalGrade: number; // m per 10m downstream
+  elevationMode: RiverElevationMode;
+  bermHeight: number;
+  bankNoiseAmount: number;
+  bankSeed: number;
+  bedMaterialChannel: MaterialChannel;
+  bankMaterialChannel: MaterialChannel;
+  blendWidth: number;
+  curveInterpolation: RiverCurveInterpolation;
+  bankCurvePoints: RiverBankCurvePoint[];
+}
+
+export interface TunnelFormationConfig {
+  enabled: boolean; // opt-in only; never generated automatically
+  visible: boolean;
+  type: CaveFormationType;
+  density: number;
+  clustering: number;
+  minLength: number;
+  maxLength: number;
+  minRadius: number;
+  maxRadius: number;
+  taper: number;
+  tunnelClearance: number;
+  seed: number;
+  seedLocked: boolean;
+}
+
+export interface CaveTunnelConfig {
+  smoothnessRoughness: number; // 0 = smooth surface, 1 = rough geological rock
+  roughnessFormationThreshold: number; // e.g. 0.45
+  openBoundaryAllowed: boolean;
+  formations: TunnelFormationConfig;
+}
+
+export interface CaveFormationInstance {
+  id: string;
+  pathId: string;
+  kind: 'stalactite' | 'dike-intrusion';
+  x: number;
+  y: number;
+  z: number;
+  length: number;
+  radius: number;
+  taper: number;
+  dirY: number; // -1 downward for stalactite, 0/lateral for dike
+  yawDeg: number;
+}
+
+export interface PaintPathGuideState {
+  pathId: string | null;
+  snapEnabled: boolean;
+  falloffWidth: number;
+  flowTiling: number;
+}
 
 export interface Point3 {
   x: number;
@@ -172,6 +410,9 @@ export interface Point3 {
   width?: number;
   height?: number;
   chamberScale?: number;
+  bankLeftScale?: number;
+  bankRightScale?: number;
+  gradeOffset?: number;
 }
 
 export interface SplinePath {
@@ -183,12 +424,17 @@ export interface SplinePath {
   shoulderWidth: number;
   depthOffset: number;
   tension?: number;
+  cornerPreservation?: number;
   profileShape?: TunnelProfileShape;
   roofCurvature?: number;
   floorFlatness?: number;
   rollDeg?: number;
   portalRadius?: number;
   enabled?: boolean;
+  roadProfile?: RoadPathProfile;
+  bridgeProfile?: BridgePathProfile;
+  riverProfile?: RiverPathProfile;
+  tunnelConfig?: CaveTunnelConfig;
   points: Point3[];
 }
 
@@ -214,6 +460,132 @@ export interface ScatterRuleSettings {
   maxHeight: number;
   minSpacing: number;
   seed: number;
+}
+
+export type VegetationCardLayout = 'crossed-2' | 'crossed-3' | 'cluster-4';
+export type VegetationCardFitMode = 'contain' | 'cover';
+
+export interface VegetationCardInputConfig {
+  imageDataUrl: string | null;
+  fileName: string;
+  width: number;
+  height: number;
+  hasAlphaChannel: boolean;
+  alphaCoverageRatio: number;
+  opaqueBackgroundWarning: boolean;
+  cropX: number; // 0 .. 0.8
+  cropY: number; // 0 .. 0.8
+  cropW: number; // 0.2 .. 1.0
+  cropH: number; // 0.2 .. 1.0
+  fitMode: VegetationCardFitMode;
+  rotationDeg: 0 | 90 | 180 | 270;
+}
+
+export interface ProceduralVegetationTemplate {
+  id: string;
+  name: string;
+  version: 1;
+  grassInput: VegetationCardInputConfig;
+  flowerInput: VegetationCardInputConfig;
+  cardLayout: VegetationCardLayout;
+  bladeTuftCount: number; // 2 .. 12 cards per 1-unit group
+  weightDensity: number; // 0.1 .. 1.0
+  rotationVariation: number; // 0 .. 1
+  directionalVariation: number; // 0 .. 1
+  heightMin: number; // 0.2 .. 2.5m
+  heightMax: number; // 0.25 .. 3.0m
+  widthMin: number; // 0.2 .. 2.0m
+  widthMax: number; // 0.25 .. 2.5m
+  leanAmount: number; // 0 .. 1
+  clumpRadius: number; // 0.1 .. 0.9m within 1-unit group
+  flowerProportion: number; // 0 .. 1
+  colorSeasonShift: number; // -1 .. +1
+  alphaThreshold: number; // 0.05 .. 0.85
+  alphaSoftness: number; // 0 .. 0.5
+  edgeDilationPx: number; // 0 .. 4
+  seed: number;
+  seedLocked: boolean;
+}
+
+export interface CompiledVegetationCardQuad {
+  offsetX: number;
+  offsetZ: number;
+  yawDeg: number;
+  tiltDeg: number;
+  width: number;
+  height: number;
+  isFlower: boolean;
+  colorMul: [number, number, number];
+}
+
+export interface CompiledVegetationCardItem {
+  templateId: string;
+  seed: number;
+  boundingRadius: number;
+  cardQuads: CompiledVegetationCardQuad[];
+}
+
+export type VegetationSourceKind = 'procedural-cards' | 'glb-vegetation';
+export type VegetationParticleDistributionMode = 'whole-field' | 'manual-spray';
+
+export interface GlbVegetationJitterSettings {
+  positionJitter: number; // 0 .. 2.0m
+  scaleJitter: number; // 0 .. 0.8
+  rotationJitterDeg: number; // 0 .. 180 deg
+}
+
+export interface VegetationWholeFieldConfig {
+  sizingMode: 'exact-count' | 'target-density';
+  targetCount: number;
+  targetDensityPer100m2: number;
+  clumpingFactor: number; // -1 (inverse/even spacing) .. +1 (clustered)
+  minSlopeDeg: number;
+  maxSlopeDeg: number;
+  minHeight: number;
+  maxHeight: number;
+  minScale: number;
+  maxScale: number;
+  positionJitter: number;
+  yawJitterDeg: number;
+}
+
+export interface VegetationParticleInstance {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  tint: number;
+  variantIdx: number;
+  sourceId: string;
+}
+
+export interface VegetationParticleLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  previewOnly: boolean;
+  collapsed: boolean;
+  distributionMode: VegetationParticleDistributionMode;
+  sourceKind: VegetationSourceKind;
+  templateId: string | null;
+  glbKind: ScatterKind | null;
+  glbJitter: GlbVegetationJitterSettings;
+  wholeField: VegetationWholeFieldConfig;
+  seed: number;
+  seedLocked: boolean;
+  exclusionMaskSize: number; // e.g. 64
+  exclusionMaskBase64?: string;
+  instances: VegetationParticleInstance[];
+}
+
+export interface VegetationSystemState {
+  templates: ProceduralVegetationTemplate[];
+  particleLayers: VegetationParticleLayer[];
+  activeParticleLayerId: string | null;
+  activeTemplateId: string | null;
+  sprayIdleGroupDelaySec: number; // default 10
 }
 
 export type WaterSurfaceMode = 'plane' | 'ocean';
@@ -459,6 +831,18 @@ export interface HistoryDelta {
   afterMixerLayers?: TextureMixerLayer[];
   beforeCave?: CaveDocumentData;
   afterCave?: CaveDocumentData;
+  beforeUnifiedLayers?: UnifiedMaterialLayer[];
+  afterUnifiedLayers?: UnifiedMaterialLayer[];
+  beforeActiveLayerId?: string | null;
+  afterActiveLayerId?: string | null;
+  beforeCaveOpeningBlend?: CaveOpeningBlendSettings;
+  afterCaveOpeningBlend?: CaveOpeningBlendSettings;
+  beforeTunnelFormations?: CaveFormationInstance[];
+  afterTunnelFormations?: CaveFormationInstance[];
+  beforeVolcanicPins?: VolcanicPin[];
+  afterVolcanicPins?: VolcanicPin[];
+  beforeVegetation?: VegetationSystemState;
+  afterVegetation?: VegetationSystemState;
 }
 
 export interface AssetManifestItem {
@@ -511,5 +895,11 @@ export interface ProjectManifestV1 {
   mixerLayers?: TextureMixerLayer[];
   heightDisplacement?: HeightDisplacementSettings;
   caveData?: CaveDocumentData;
+  unifiedLayers?: UnifiedMaterialLayer[];
+  activeLayerId?: string | null;
+  caveOpeningBlend?: CaveOpeningBlendSettings;
+  tunnelFormations?: CaveFormationInstance[];
+  volcanicPins?: VolcanicPin[];
+  vegetationSystem?: VegetationSystemState;
   exportOptions?: SceneExportOptions;
 }

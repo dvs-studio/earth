@@ -294,4 +294,168 @@ CompositeBakeResult bakeCompositeMixerMaps(
   return out;
 }
 
+namespace {
+
+float smoothstepUnit(float e0, float e1, float x) {
+  if (std::abs(e1 - e0) < 1e-6f) return x >= e1 ? 1.0f : 0.0f;
+  const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+  return t * t * (3.0f - 2.0f * t);
+}
+
+}  // namespace
+
+DomainValidationResult validateSameDomainLayerMerge(
+    const std::vector<UnifiedMaterialLayer>& layers,
+    const std::vector<std::string>& targetIds) {
+  if (targetIds.size() < 2) {
+    return {false, "Select at least 2 layers from the same domain to merge or flatten."};
+  }
+  std::vector<const UnifiedMaterialLayer*> selected;
+  selected.reserve(targetIds.size());
+  for (const auto& id : targetIds) {
+    for (const auto& l : layers) {
+      if (l.id == id) {
+        selected.push_back(&l);
+        break;
+      }
+    }
+  }
+  if (selected.size() < 2) {
+    return {false, "Selected layers could not be resolved."};
+  }
+  for (const auto* l : selected) {
+    if (l->locked) {
+      return {false, "Cannot merge or flatten locked layers."};
+    }
+  }
+  const LayerDomain dom = selected[0]->domain;
+  const std::string& owner = selected[0]->ownerId;
+  const LayerPayloadKind kind = selected[0]->payloadKind;
+  for (const auto* l : selected) {
+    if (l->domain != dom) {
+      return {false, "Cross-domain merge blocked: Surface and Cave layers occupy separate coordinate domains."};
+    }
+    if (dom == LayerDomain::Cave && l->ownerId != owner) {
+      return {false, "Cross-object merge blocked: Cave layers belong to different Cave setups."};
+    }
+    if (l->payloadKind != kind) {
+      return {false, "Cannot merge colour layers with scalar displacement detail layers."};
+    }
+  }
+  return {true, ""};
+}
+
+CombinedDisplacementResult evaluateCombinedGrayscaleDisplacement(
+    const std::vector<UnifiedMaterialLayer>& layers,
+    int resolution,
+    LayerDomain domainFilter) {
+  const int res = std::max(8, resolution);
+  const size_t count = static_cast<size_t>(res) * static_cast<size_t>(res);
+  CombinedDisplacementResult out;
+  out.resolution = res;
+  out.combinedScalar.assign(count, 0.0f);
+  out.normalizedHeight.assign(count, 0.5f);
+  out.normalRgba.assign(count * 4, 255);
+
+  bool anySolo = false;
+  for (const auto& l : layers) {
+    if (l.domain == domainFilter && l.visible && l.solo) {
+      anySolo = true;
+      break;
+    }
+  }
+
+  for (const auto& l : layers) {
+    if (l.domain != domainFilter) continue;
+    if (!l.visible || (anySolo && !l.solo)) continue;
+    if (!l.hasDisplacementSource || !l.grayscaleDisplacement.enabled) continue;
+    if (l.layerFill <= 0.0f) continue;
+    const auto& g = l.grayscaleDisplacement;
+    if (g.width <= 0 || g.height <= 0 ||
+        g.samples.size() < static_cast<size_t>(g.width) * static_cast<size_t>(g.height)) {
+      continue;
+    }
+
+    const float fillScale = std::clamp(l.layerFill / 100.0f, 0.0f, 1.0f);
+    for (int py = 0; py < res; ++py) {
+      const int sy = std::min(
+          g.height - 1,
+          static_cast<int>(std::floor((static_cast<float>(py) / std::max(1, res - 1)) * (g.height - 1))));
+      for (int px = 0; px < res; ++px) {
+        const int sx = std::min(
+            g.width - 1,
+            static_cast<int>(std::floor((static_cast<float>(px) / std::max(1, res - 1)) * (g.width - 1))));
+        const float v = g.samples[static_cast<size_t>(sy) * g.width + sx] * g.strength * fillScale;
+        out.combinedScalar[static_cast<size_t>(py) * res + px] += v;
+      }
+    }
+  }
+
+  for (size_t i = 0; i < count; ++i) {
+    out.normalizedHeight[i] = std::clamp(0.5f + out.combinedScalar[i] * 0.45f, 0.0f, 1.0f);
+  }
+
+  for (int py = 0; py < res; ++py) {
+    const int ym = std::max(0, py - 1);
+    const int yp = std::min(res - 1, py + 1);
+    for (int px = 0; px < res; ++px) {
+      const int xm = std::max(0, px - 1);
+      const int xp = std::min(res - 1, px + 1);
+      const float dx = (out.normalizedHeight[static_cast<size_t>(py) * res + xp] -
+                        out.normalizedHeight[static_cast<size_t>(py) * res + xm]) *
+                       4.5f;
+      const float dy = (out.normalizedHeight[static_cast<size_t>(yp) * res + px] -
+                        out.normalizedHeight[static_cast<size_t>(ym) * res + px]) *
+                       4.5f;
+      const float nx = -dx;
+      const float ny = -dy;
+      const float nz = 1.0f;
+      const float len = std::max(1e-5f, std::sqrt(nx * nx + ny * ny + nz * nz));
+      const size_t p4 = (static_cast<size_t>(py) * res + px) * 4;
+      out.normalRgba[p4] = static_cast<uint8_t>(std::round(((nx / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 1] = static_cast<uint8_t>(std::round(((ny / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 2] = static_cast<uint8_t>(std::round(((nz / len) * 0.5f + 0.5f) * 255.0f));
+      out.normalRgba[p4 + 3] = 255;
+    }
+  }
+
+  return out;
+}
+
+CaveOpeningBlendEvalResult evaluateCaveOpeningBlendField(
+    const CaveOpeningBlendSample& sample,
+    const CaveOpeningBlendSettings& settings) {
+  CaveOpeningBlendEvalResult res;
+  if (!settings.enabled || settings.blendDistance <= 0.05f) {
+    return res;
+  }
+
+  const float dx = sample.wx - sample.entranceX;
+  const float dy = sample.wy - sample.entranceY;
+  const float dz = sample.wz - sample.entranceZ;
+  const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (dist >= settings.blendDistance) {
+    return res;
+  }
+
+  const bool isOverhangOrCeiling = (sample.caveNormalY < -0.1f) || (sample.sdfAbove < -0.15f);
+  const float overhangGuard = isOverhangOrCeiling ? 0.12f : 1.0f;
+  const float apertureFactor =
+      (sample.sdfValue > 0.2f) ? 0.0f : smoothstepUnit(0.2f, -0.5f, sample.sdfValue);
+
+  const float rawT = std::clamp(1.0f - dist / settings.blendDistance, 0.0f, 1.0f);
+  const float curveExp = 2.2f - std::clamp(settings.smoothness, 0.0f, 1.0f) * 1.55f;
+  const float curved = std::pow(rawT, curveExp);
+
+  const float normalMatch =
+      std::clamp(0.5f + sample.landscapeNormalY * sample.caveNormalY * 0.5f, 0.0f, 1.0f);
+  res.blendWeight = std::clamp(curved * overhangGuard * normalMatch, 0.0f, 1.0f);
+  const float deltaRaw = sample.entranceY - sample.landscapeHeight;
+  res.targetElevationDelta = deltaRaw * res.blendWeight * apertureFactor * 0.45f;
+  res.materialContinuityWeight =
+      std::clamp(curved * std::clamp(settings.materialContinuity, 0.0f, 1.0f), 0.0f, 1.0f);
+  return res;
+}
+
 }  // namespace landscaper::materials
+

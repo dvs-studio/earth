@@ -38,7 +38,12 @@ execFileSync(
     'src/engine/CaveSystem.ts',
     'src/engine/SurfaceNets.ts',
     'src/engine/toolDescriptors.ts',
+    'src/engine/environmentValidation.ts',
     'src/engine/WaterAndExport.ts',
+    'src/engine/LayerSystem.ts',
+    'src/engine/PathSystem.ts',
+    'src/engine/VolcanicPins.ts',
+    'src/engine/VegetationSystem.ts',
     'src/engine/TerrainDocument.ts',
     'src/engine/persistence.ts',
   ],
@@ -75,14 +80,33 @@ const {
   capOceanSubdivision,
   evaluateOceanWaveHeight,
   buildWaterPlaneExportMesh,
+  buildFlatWaterExportMesh,
+  buildWaterExportMaterialSpec,
   generatePureClayRgba,
   buildFourSidedPerimeterFillMesh,
   resolveOceanAddedDistance,
   validatePerimeterFillMesh,
 } = await import(pathToFileURL(path.join(engineDir, 'WaterAndExport.js')).href);
+const {
+  SKY_MODES,
+  validateCubeCrossAssignments,
+  normalizeCloudLayers,
+  resolveSkyModeVisibility,
+  buildFlatWaterExportEnvironment,
+} = await import(pathToFileURL(path.join(engineDir, 'environmentValidation.js')).href);
 const { sharedBrushMaskSampler } = await import(
   pathToFileURL(path.join(engineDir, 'BrushMaskSampler.js')).href
 );
+const {
+  SURFACE_TERRAIN_OWNER_ID,
+  attachGrayscaleDisplacementToLayer,
+  createDefaultUnifiedRecipe,
+  evaluateCaveOpeningBlendField,
+  evaluateCombinedGrayscaleDisplacement,
+  evaluateVisualLayerComposite,
+  migrateLegacyToUnifiedLayers,
+  validateDomainMerge,
+} = await import(pathToFileURL(path.join(engineDir, 'LayerSystem.js')).href);
 const {
   createDefaultMixerLayers,
   evaluateCpuTextureMixer,
@@ -105,6 +129,27 @@ const {
   deriveCaveExportMaps,
 } = await import(pathToFileURL(path.join(engineDir, 'CaveSystem.js')).href);
 const {
+  DEFAULT_CRATER_PARAMS,
+  buildCraterPinMesh,
+  buildVentHornitoPinMesh,
+  deriveVentHornitoLayout,
+} = await import(pathToFileURL(path.join(engineDir, 'VolcanicPins.js')).href);
+const {
+  buildCompositeVegetationCardTexture,
+  compileProceduralCardCluster,
+  computeNearestNeighborStats,
+  createDefaultGlbJitter,
+  createDefaultProceduralVegetationTemplate,
+  createDefaultWholeFieldConfig,
+  decodeExclusionMask,
+  distributeWholeFieldInstances,
+  generateStarterFlowerBlossomRgba,
+  generateStarterGrassBladeRgba,
+  groupVegetationForExport,
+  paintExclusionMaskAt,
+  validatePngCardBuffer,
+} = await import(pathToFileURL(path.join(engineDir, 'VegetationSystem.js')).href);
+const {
   createEmptySelectionMask,
   applyRectSelection,
   applyLassoSelection,
@@ -117,6 +162,18 @@ const { buildSurfaceNetsMesh } = await import(
 const { TOOL_DESCRIPTORS } = await import(
   pathToFileURL(path.join(engineDir, 'toolDescriptors.js')).href
 );
+const {
+  DEFAULT_BRIDGE_PROFILE,
+  DEFAULT_PAINT_PATH_GUIDE,
+  DEFAULT_RIVER_PROFILE,
+  DEFAULT_ROAD_PROFILE,
+  DEFAULT_TUNNEL_CONFIG,
+  detectTunnelPerimeterApertures,
+  evaluateRiverBankCurve,
+  generateBridgeMesh,
+  generateRoadMesh,
+  generateSeededTunnelFormations,
+} = await import(pathToFileURL(path.join(engineDir, 'PathSystem.js')).href);
 const { encodeHeightmap16BitPng } = await import(
   pathToFileURL(path.join(engineDir, 'persistence.js')).href
 );
@@ -672,6 +729,724 @@ assert.equal(
   mixerBefore,
   'Perimeter fill never mutates terrain surface Texture Mixer layers'
 );
+
+// 12. Sky Mode Exclusivity, Cloud Layers, Cube-Cross Validation & Flat Transparent Water Export
+assert.equal(SKY_MODES.length, 6);
+for (const mode of SKY_MODES) {
+  const skyVis = resolveSkyModeVisibility({ skyMode: mode, cloudsEnabled: true }, true);
+  assert.equal(skyVis.activeMode, mode);
+  assert.equal(skyVis.volumetricCloudsSupported, false);
+  const activeBackgroundSystems = [
+    skyVis.proceduralVisible,
+    skyVis.gradientVisible,
+    skyVis.spaceVisible,
+    skyVis.textureSkyboxMode !== null,
+  ].filter(Boolean).length;
+  assert.equal(activeBackgroundSystems, 1, `Sky mode ${mode} enables strictly one background mode`);
+}
+const disabledSky = resolveSkyModeVisibility({ skyMode: 'procedural', cloudsEnabled: true }, false);
+assert.equal(disabledSky.proceduralVisible, false);
+assert.equal(disabledSky.cloudsGroupVisible, false);
+
+const normalizedClouds = normalizeCloudLayers([
+  { id: 'c1', name: 'A', type: 'cumulus', enabled: true, coverage: 2, opacity: -1, scale: 50, softness: 0, altitude: 5000, speed: 5, windDirectionDeg: 400 },
+  { id: 'c2', name: 'B', type: 'stratus', enabled: true, coverage: 0.4, opacity: 0.5, scale: 3, softness: 0.2, altitude: 100, speed: 0.01, windDirectionDeg: 10 },
+  { id: 'c3', name: 'C', type: 'cirrus', enabled: false, coverage: 0.4, opacity: 0.5, scale: 3, softness: 0.2, altitude: 200, speed: 0.01, windDirectionDeg: 10 },
+  { id: 'c4', name: 'Extra', type: 'cirrus', enabled: true, coverage: 0.4, opacity: 0.5, scale: 3, softness: 0.2, altitude: 300, speed: 0.01, windDirectionDeg: 10 },
+]);
+assert.equal(normalizedClouds.length, 3, 'Flat cloud stack is strictly capped at 3 layers');
+assert.equal(normalizedClouds[0].altitude, 900);
+assert.equal(normalizedClouds[0].coverage, 0.95);
+assert.equal(normalizedClouds[0].opacity, 0);
+
+const validCross = validateCubeCrossAssignments(
+  [
+    { cellIndex: 4, face: 'nx', rotationDeg: 0 },
+    { cellIndex: 5, face: 'pz', rotationDeg: 90 },
+    { cellIndex: 6, face: 'px', rotationDeg: 0 },
+    { cellIndex: 7, face: 'nz', rotationDeg: 180 },
+    { cellIndex: 1, face: 'py', rotationDeg: 0 },
+    { cellIndex: 9, face: 'ny', rotationDeg: 270 },
+  ],
+  { offsetX: 0, offsetY: 0, cellWidth: 0.25, cellHeight: 1 / 3 }
+);
+assert.equal(validCross.valid, true);
+const invalidCross = validateCubeCrossAssignments(
+  [
+    { cellIndex: 4, face: 'nx', rotationDeg: 0 },
+    { cellIndex: 5, face: 'nx', rotationDeg: 0 },
+  ],
+  { offsetX: 0, offsetY: 0, cellWidth: 0.25, cellHeight: 1 / 3 }
+);
+assert.equal(invalidCross.valid, false);
+assert.ok(invalidCross.duplicateFaces.includes('nx'));
+assert.ok(invalidCross.missingFaces.includes('px'));
+
+// Even when Ocean mode + wave animation are active in viewport, GLB export water MUST be flat 1x1 transparent plane
+const exportFlatEnv = buildFlatWaterExportEnvironment(oceanEnv);
+assert.equal(exportFlatEnv.waterSurfaceMode, 'plane');
+assert.equal(exportFlatEnv.waterWaveAnimation, false);
+const exportedWater = buildFlatWaterExportMesh(oceanEnv);
+assert.equal(exportedWater.isFlat, true);
+assert.equal(exportedWater.subdivisions, 1);
+assert.equal(exportedWater.triangleCount, 2);
+for (let i = 1; i < exportedWater.positions.length; i += 3) {
+  assert.ok(Math.abs(exportedWater.positions[i] - oceanEnv.waterLevel) < 1e-5, 'Exported water mesh is strictly flat at waterLevel');
+}
+const waterMatSpec = buildWaterExportMaterialSpec(oceanEnv);
+assert.equal(waterMatSpec.transparent, true);
+assert.equal(waterMatSpec.alphaMode, 'BLEND');
+assert.equal(waterMatSpec.depthWrite, false);
+assert.equal(waterMatSpec.doubleSided, true);
+assert.ok(Math.abs(waterMatSpec.opacity - 0.8) < 1e-4);
+
+// 13. Unified Surface/Cave Layer Workspace, Contextual Mixer, Domain-Safe Flatten & Opening Blend
+{
+  const doc = new TerrainDocument('alpine');
+  assert.ok(doc.unifiedLayers.length >= 6, 'Unified workspace starts populated with surface & cave layers');
+  assert.ok(doc.unifiedLayers.some((l) => l.domain === 'surface'));
+  assert.ok(doc.unifiedLayers.some((l) => l.domain === 'cave'));
+
+  // Legacy manifest backward compatibility (manifest saved without unifiedLayers)
+  const legacyManifest = doc.toManifest();
+  delete legacyManifest.unifiedLayers;
+  delete legacyManifest.activeLayerId;
+  delete legacyManifest.caveOpeningBlend;
+  const legacyLoaded = new TerrainDocument('flat');
+  legacyLoaded.loadManifest(legacyManifest);
+  assert.equal(legacyLoaded.unifiedLayers.length, migrateLegacyToUnifiedLayers(
+    legacyLoaded.textureMixerLayers,
+    legacyLoaded.heightDisplacement,
+    legacyLoaded.caveData
+  ).length);
+  assert.equal(legacyLoaded.caveOpeningBlend.enabled, true);
+
+  // Domain-safe merge/flatten guard (blocks Surface<->Cave and cross-owner Cave)
+  const surfLayer = doc.unifiedLayers.find((l) => l.domain === 'surface');
+  const caveColA = doc.unifiedLayers.find((l) => l.domain === 'cave' && l.payloadKind === 'cave-colour');
+  const caveDisp = doc.unifiedLayers.find((l) => l.domain === 'cave' && l.payloadKind === 'cave-displacement');
+  assert.ok(surfLayer && caveColA && caveDisp);
+
+  const crossDomainCheck = validateDomainMerge(doc.unifiedLayers, [surfLayer.id, caveColA.id]);
+  assert.equal(crossDomainCheck.ok, false, 'Surface<->Cave flatten must be blocked before mutation');
+  const beforeLen = doc.unifiedLayers.length;
+  const blockedRes = doc.flattenUnifiedLayers([surfLayer.id, caveColA.id]);
+  assert.equal(blockedRes.ok, false);
+  assert.equal(doc.unifiedLayers.length, beforeLen, 'Blocked merge never mutates document layers');
+
+  const mixedPayloadRes = doc.flattenUnifiedLayers([caveColA.id, caveDisp.id]);
+  assert.equal(mixedPayloadRes.ok, false, 'Colour <-> displacement merge is blocked');
+
+  const otherCaveLayer = {
+    ...structuredClone(caveColA),
+    id: 'cave-other-owner-layer',
+    ownerId: 'cave-other-owner',
+  };
+  const crossOwnerCheck = validateDomainMerge([...doc.unifiedLayers, otherCaveLayer], [
+    caveColA.id,
+    otherCaveLayer.id,
+  ]);
+  assert.equal(crossOwnerCheck.ok, false, 'Different cave ownerId flatten is blocked');
+
+  // Same-domain Cave flatten succeeds and is undoable
+  const secondCaveCol = {
+    ...structuredClone(caveColA),
+    id: 'cave-col-2-test',
+    name: 'Secondary Cave Moss',
+  };
+  doc.commitUnifiedLayersChange('Add Cave Moss Layer', [...doc.unifiedLayers, secondCaveCol], secondCaveCol.id);
+  const sameDomainFlat = doc.flattenUnifiedLayers([caveColA.id, secondCaveCol.id]);
+  assert.equal(sameDomainFlat.ok, true, 'Same-domain compatible cave layers flatten cleanly');
+  doc.undo();
+  assert.ok(doc.unifiedLayers.some((l) => l.id === secondCaveCol.id), 'Undo restores pre-flatten layers');
+
+  // Contextual Material Mixer targets EXACT selected Cave layer without topmost-Surface fallback
+  const surfaceSnapshotBefore = JSON.stringify(doc.unifiedLayers.filter((l) => l.domain === 'surface'));
+  const caveRecipe = createDefaultUnifiedRecipe('cave', 'moss-lichen', 777);
+  caveRecipe.sources.push({
+    id: 'src-moss-2',
+    materialId: 'granite',
+    weight: 0.6,
+    worldScale: 0.14,
+    seed: 778,
+  });
+  caveRecipe.caveMask.targetClasses = ['ceiling', 'side-wall'];
+  const appliedCave = doc.commitUnifiedMixerRecipe(caveColA.id, caveRecipe);
+  assert.equal(appliedCave, true);
+  assert.equal(
+    JSON.stringify(doc.unifiedLayers.filter((l) => l.domain === 'surface')),
+    surfaceSnapshotBefore,
+    'Contextual Cave Material Mixer never falls back to or mutates Surface layers'
+  );
+  const updatedCave = doc.unifiedLayers.find((l) => l.id === caveColA.id);
+  assert.equal(updatedCave?.mixerRecipe.sources.length, 2);
+
+  // Strict Opacity (visual RGB) vs Layer Fill (grayscale displacement) independence
+  const dispSamples = new Float32Array(16 * 16).fill(0.4);
+  const lWithDisp = attachGrayscaleDisplacementToLayer(
+    {
+      ...structuredClone(surfLayer),
+      id: 'disp-test-layer',
+      ownerId: SURFACE_TERRAIN_OWNER_ID,
+      opacity: 1.0,
+      layerFill: 100,
+    },
+    dispSamples,
+    16,
+    16,
+    'Ridge Disp'
+  );
+  const disp100 = evaluateCombinedGrayscaleDisplacement([lWithDisp], 16, 'surface');
+  const dispOpacity20 = evaluateCombinedGrayscaleDisplacement(
+    [{ ...lWithDisp, opacity: 0.2 }],
+    16,
+    'surface'
+  );
+  assert.deepEqual(
+    Array.from(disp100.combinedScalar),
+    Array.from(dispOpacity20.combinedScalar),
+    'Visual Opacity NEVER alters combined grayscale displacement'
+  );
+  const dispFill25 = evaluateCombinedGrayscaleDisplacement(
+    [{ ...lWithDisp, layerFill: 25 }],
+    16,
+    'surface'
+  );
+  assert.ok(
+    Math.abs(dispFill25.combinedScalar[0] - disp100.combinedScalar[0] * 0.25) < 1e-4,
+    'Layer Fill 25% linearly scales grayscale displacement contribution'
+  );
+  const dispFillNull = evaluateCombinedGrayscaleDisplacement(
+    [{ ...lWithDisp, layerFill: null }],
+    16,
+    'surface'
+  );
+  assert.equal(dispFillNull.contributingLayerIds.length, 0, 'layerFill null contributes zero displacement');
+
+  const visFill100 = evaluateVisualLayerComposite([lWithDisp], {
+    wx: 4,
+    wy: 5,
+    wz: 4,
+    slopeDeg: 10,
+    weights: [1, 0, 0, 0],
+  });
+  const visFill0 = evaluateVisualLayerComposite([{ ...lWithDisp, layerFill: 0 }], {
+    wx: 4,
+    wy: 5,
+    wz: 4,
+    slopeDeg: 10,
+    weights: [1, 0, 0, 0],
+  });
+  assert.deepEqual(visFill100, visFill0, 'Layer Fill NEVER alters visual RGB layer opacity compositing');
+
+  // Cave-Landscape Opening Blend preserves open void apertures & overhangs + undo/redo
+  const openVoidSample = evaluateCaveOpeningBlendField(
+    {
+      wx: 0,
+      wy: 2,
+      wz: 0.5,
+      landscapeHeight: 1.0,
+      landscapeNormalY: 0.95,
+      caveNormalY: 0.9,
+      sdfValue: 1.5, // in open air void
+      sdfAbove: -0.4, // solid overhang ceiling above
+      entrancePos: { x: 0, y: 2, z: 0 },
+    },
+    doc.caveOpeningBlend
+  );
+  assert.equal(openVoidSample.preservesAperture, true);
+  assert.equal(openVoidSample.preservesOverhang, true);
+  assert.equal(openVoidSample.targetElevationDelta, 0, 'Void interior sdfValue > 0.2 gets zero elevation closure');
+
+  const rimSample = evaluateCaveOpeningBlendField(
+    {
+      wx: 0,
+      wy: 2,
+      wz: 1.0,
+      landscapeHeight: 0.5,
+      landscapeNormalY: 0.95,
+      caveNormalY: 0.9,
+      sdfValue: -0.6, // solid terrain rim
+      sdfAbove: 1.0,
+      entrancePos: { x: 0, y: 2, z: 0 },
+    },
+    doc.caveOpeningBlend
+  );
+  assert.ok(rimSample.blendWeight > 0 && Math.abs(rimSample.targetElevationDelta) > 0);
+
+  doc.commitCaveOpeningBlendChange('Adjust Opening Blend', {
+    ...doc.caveOpeningBlend,
+    blendDistance: 5.5,
+    materialContinuity: 0.9,
+  });
+  assert.equal(doc.caveOpeningBlend.blendDistance, 5.5);
+  doc.undo();
+  assert.equal(doc.caveOpeningBlend.blendDistance, 3.5);
+}
+
+// 14. Slice 3: Road/Bridge Standalone Lifecycles, River Atomic Undo, Paint Guide & Open Tunnels
+{
+  const pDoc = new TerrainDocument('flat');
+  const hSnapInit = new Float32Array(pDoc.heights);
+  const wSnapInit = new Float32Array(pDoc.weights);
+
+  pDoc.paths.push(
+    {
+      id: 'road-standalone',
+      name: 'Main Highway',
+      kind: 'road',
+      width: 5,
+      shoulderWidth: 2,
+      depthOffset: 0,
+      roadProfile: { ...DEFAULT_ROAD_PROFILE },
+      points: [
+        { x: -16, y: 2, z: -4 },
+        { x: 0, y: 2, z: 0 },
+        { x: 16, y: 2, z: 4 },
+      ],
+    },
+    {
+      id: 'bridge-standalone',
+      name: 'Stone Overpass',
+      kind: 'bridge',
+      width: 4.5,
+      shoulderWidth: 1.5,
+      depthOffset: 3.5,
+      bridgeProfile: { ...DEFAULT_BRIDGE_PROFILE, supportMode: 'cantilever', overhangStart: 3, overhangEnd: 3 },
+      points: [
+        { x: -12, y: 6, z: -12 },
+        { x: 0, y: 7, z: -12 },
+        { x: 12, y: 6, z: -12 },
+      ],
+    }
+  );
+
+  // Generic bakePathsToTerrain must NEVER bake road, bridge, river, or cave-tunnel
+  const bakedTiles = pDoc.bakePathsToTerrain();
+  assert.equal(bakedTiles.length, 0, 'bakePathsToTerrain never mutates heights for road or bridge');
+  assert.deepEqual(Array.from(pDoc.heights), Array.from(hSnapInit));
+  assert.deepEqual(Array.from(pDoc.weights), Array.from(wSnapInit));
+
+  // Road and Bridge standalone mesh generation leaves terrain heights untouched
+  const roadMesh = generateRoadMesh(pDoc.paths[0], (wx, wz) => pDoc.sampleHeightBilinear(wx, wz));
+  const bridgeMesh = generateBridgeMesh(pDoc.paths[1], (wx, wz) => pDoc.sampleHeightBilinear(wx, wz));
+  assert.ok(roadMesh && roadMesh.triangleCount > 20 && roadMesh.name.startsWith('Road_'));
+  assert.ok(bridgeMesh && bridgeMesh.triangleCount > 20 && bridgeMesh.name.startsWith('Bridge_'));
+  for (let i = 0; i < roadMesh.positions.length; i++) {
+    assert.ok(Number.isFinite(roadMesh.positions[i]), 'Road vertex positions are finite');
+  }
+  for (let i = 0; i < bridgeMesh.positions.length; i++) {
+    assert.ok(Number.isFinite(bridgeMesh.positions[i]), 'Bridge vertex positions are finite');
+  }
+  assert.deepEqual(Array.from(pDoc.heights), Array.from(hSnapInit));
+
+  // Separate explicit Road Levelling corridor utility works and is undoable
+  const levelPathBefore = pDoc.paths[0].points[0].y;
+  pDoc.heights[Math.floor(GRID_SIZE / 2) * GRID_SIZE + Math.floor(GRID_SIZE / 2)] = 8.0;
+  const leveledTiles = pDoc.applyRoadLevelingCorridor('road-standalone');
+  assert.ok(leveledTiles.length > 0);
+  assert.ok(Math.abs(pDoc.sampleHeightBilinear(0, 0) - levelPathBefore) < 0.25, 'Road levelling grades under road corridor');
+  assert.ok(pDoc.undo());
+  assert.ok(pDoc.sampleHeightBilinear(0, 0) > 7.0, 'Road levelling undo restores previous elevation');
+
+  // Shared Paint Path Guide modulates weights along existing road spline without duplicating path
+  const pathCountBeforePaint = pDoc.paths.length;
+  const wTouched = new Map();
+  const guidedTiles = pDoc.applyMaterialBrushSegment(
+    0,
+    0,
+    0,
+    0,
+    2,
+    { ...brush, radius: 4, strength: 0.85 },
+    wTouched,
+    {
+      path: pDoc.paths[0],
+      state: { ...DEFAULT_PAINT_PATH_GUIDE, pathId: 'road-standalone', snapEnabled: true, falloffWidth: 2.0 },
+    }
+  );
+  assert.ok(guidedTiles.length > 0 && wTouched.size > 0);
+  assert.equal(pDoc.paths.length, pathCountBeforePaint, 'Guided material paint reuses existing SplinePath without duplication');
+
+  // River configurator: curve continuity, asymmetric bank carving, atomic removal + 1-step Undo
+  assert.equal(evaluateRiverBankCurve(DEFAULT_RIVER_PROFILE.bankCurvePoints, 0, 'smooth', 1.4), 0);
+  assert.equal(evaluateRiverBankCurve(DEFAULT_RIVER_PROFILE.bankCurvePoints, 1, 'terraced', 1.4), 1);
+
+  pDoc.paths.push({
+    id: 'river-guide-1',
+    name: 'Test River',
+    kind: 'river',
+    width: 4,
+    shoulderWidth: 2,
+    depthOffset: 0,
+    riverProfile: {
+      ...structuredClone(DEFAULT_RIVER_PROFILE),
+      bedWidth: 3.0,
+      bedDepth: 2.4,
+      bankLeftWidth: 2.0,
+      bankRightWidth: 6.0,
+      asymmetry: 0.5,
+      elevationMode: 'follow-terrain',
+    },
+    points: [
+      { x: 0, y: 0, z: -20 },
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: 0, z: 20 },
+    ],
+  });
+  const preRiverCenterH = pDoc.sampleHeightBilinear(0, 0);
+  const preRiverPathCount = pDoc.paths.length;
+  const riverTiles = pDoc.applyRiverPath('river-guide-1');
+  assert.ok(riverTiles.length > 0);
+  assert.ok(pDoc.sampleHeightBilinear(0, 0) < preRiverCenterH - 1.5, 'River carves deep channel bed');
+  assert.equal(
+    pDoc.paths.some((p) => p.id === 'river-guide-1'),
+    false,
+    'Apply River removes temporary river guide spline cleanly'
+  );
+  assert.ok(pDoc.undo(), 'River apply supports atomic 1-step undo');
+  assert.equal(pDoc.paths.length, preRiverPathCount, 'Atomic river Undo restores removed river guide spline');
+  assert.ok(Math.abs(pDoc.sampleHeightBilinear(0, 0) - preRiverCenterH) < 1e-4, 'Atomic river Undo restores heightfield');
+
+  // Open-Ended Cave Tunnel across volume boundary + PerimeterClayFill aperture subtraction + Formations gate
+  const tunDoc = new TerrainDocument('flat');
+  // Fill SDF volume around North/South corridor with solid ground up to y=8
+  const [nx, ny, nz] = SDF_DIMS;
+  const [ox, oy, oz] = SDF_ORIGIN;
+  for (let z = 0; z < nz; z++) {
+    for (let y = 0; y < ny; y++) {
+      const wy = oy + y * SDF_VOXEL_SIZE;
+      for (let x = 0; x < nx; x++) {
+        tunDoc.sdf[(z * ny + y) * nx + x] = wy <= 8.0 ? -2.0 : 2.0;
+      }
+    }
+  }
+
+  tunDoc.paths.push({
+    id: 'open-tun-1',
+    name: 'Through Tunnel',
+    kind: 'cave-tunnel',
+    width: 5.0,
+    height: 4.0,
+    shoulderWidth: 2.0,
+    depthOffset: 0,
+    profileShape: 'arched',
+    roofCurvature: 0.75,
+    floorFlatness: 0.65,
+    tunnelConfig: {
+      ...structuredClone(DEFAULT_TUNNEL_CONFIG),
+      smoothnessRoughness: 0.2,
+      roughnessFormationThreshold: 0.5,
+      openBoundaryAllowed: true,
+      formations: {
+        ...structuredClone(DEFAULT_TUNNEL_CONFIG.formations),
+        enabled: true,
+        visible: true,
+        seed: 7071,
+      },
+    },
+    points: [
+      { x: 0, y: 3.0, z: -HALF_WORLD },
+      { x: 0, y: 3.0, z: 0 },
+      { x: 0, y: 3.0, z: HALF_WORLD },
+    ],
+  });
+
+  const openRep = tunDoc.generateCaveTunnelSdf('open-tun-1');
+  assert.ok(openRep.modifiedVoxels > 40, 'Open tunnel carves SDF volume');
+  assert.ok(
+    openRep.intentionalBoundaryOpenings.some((s) => s.includes('north')) &&
+      openRep.intentionalBoundaryOpenings.some((s) => s.includes('south')),
+    'Detects open portal exits at SDF volume boundaries'
+  );
+  // Check exact boundary voxels z=0 and z=nz-1 are carved (>0 open void) without boundary cap!
+  const centerVx = Math.round((0 - ox) / SDF_VOXEL_SIZE);
+  const centerVy = Math.round((3.0 - oy) / SDF_VOXEL_SIZE);
+  assert.ok(tunDoc.sdf[(0 * ny + centerVy) * nx + centerVx] > 0, 'North boundary z=0 stays open without cap');
+  assert.ok(tunDoc.sdf[((nz - 1) * ny + centerVy) * nx + centerVx] > 0, 'South boundary z=nz-1 stays open without cap');
+  // Below roughness threshold (0.2 < 0.5) => NO formations generated even with enabled=true
+  assert.equal(tunDoc.tunnelFormations.length, 0, 'Formations remain empty below roughnessFormationThreshold');
+
+  // Bump smoothnessRoughness above threshold => deterministic roughness SDF shift + formations spawn
+  tunDoc.paths[0].tunnelConfig.smoothnessRoughness = 0.78;
+  const roughRep = tunDoc.generateCaveTunnelSdf('open-tun-1');
+  assert.ok(roughRep.modifiedVoxels >= 0);
+  const formsA = generateSeededTunnelFormations(tunDoc.paths[0], tunDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE);
+  const formsB = generateSeededTunnelFormations(tunDoc.paths[0], tunDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE);
+  assert.ok(formsA.length > 0, 'Opt-in formations generate once roughness >= threshold');
+  assert.deepEqual(formsA, formsB, 'Seeded tunnel formations are deterministic');
+
+  // PerimeterClayFill subtracts matching open tunnel portal apertures
+  const apertures = detectTunnelPerimeterApertures(tunDoc.paths, WORLD_SIZE, -6.0);
+  assert.ok(apertures.some((a) => a.side === 'north') && apertures.some((a) => a.side === 'south'));
+  const fillWithoutTun = buildFourSidedPerimeterFillMesh(
+    tunDoc.heights,
+    GRID_SIZE,
+    WORLD_SIZE,
+    { enabled: true, previewInViewport: true, bottomLevel: -2, downwardDepth: 4, outwardExtension: 2 },
+    []
+  );
+  const fillWithTun = buildFourSidedPerimeterFillMesh(
+    tunDoc.heights,
+    GRID_SIZE,
+    WORLD_SIZE,
+    { enabled: true, previewInViewport: true, bottomLevel: -2, downwardDepth: 4, outwardExtension: 2 },
+    apertures
+  );
+  assert.equal(fillWithoutTun.subtractedApertureCount, 0);
+  assert.ok(fillWithTun.subtractedApertureCount > 0, 'PerimeterClayFill subtracts open tunnel portals');
+  assert.ok(
+    fillWithTun.intentionalOpenings.some((s) => s.startsWith('north:')) &&
+      fillWithTun.intentionalOpenings.some((s) => s.startsWith('south:')),
+    'PerimeterClayFill records north and south subtracted tunnel portals'
+  );
+  const fillWithTunReport = validatePerimeterFillMesh(fillWithTun);
+  assert.equal(fillWithTunReport.valid, true, 'PerimeterClayFill with tunnel apertures remains winding-valid');
+}
+
+// 15. Slice 4: Volcanic Virtual Feature Pins (Vent & Hornito vs Crater)
+console.log('15. Testing Volcanic Virtual Feature Pins (1..3 hornitos, seed depth, crater 1:1, manifest round-trip)...');
+{
+  const layoutCounts = new Set();
+  const seedDepths = new Set();
+  for (const seed of [101, 202, 303, 404, 505, 606, 707, 4109, 9876]) {
+    const lay = deriveVentHornitoLayout(seed);
+    assert.ok(lay.structureCount >= 1 && lay.structureCount <= 3, `Hornito count strictly 1..3 (got ${lay.structureCount})`);
+    assert.equal(lay.structures.length, lay.structureCount);
+    assert.ok(lay.internalSeedDepth > 0.5 && lay.internalSeedDepth < 2.2);
+    layoutCounts.add(lay.structureCount);
+    seedDepths.add(Number(lay.internalSeedDepth.toFixed(4)));
+  }
+  assert.ok(layoutCounts.size >= 2, 'Distinct seeds vary hornito cluster structure counts across 1..3');
+  assert.ok(seedDepths.size >= 4, 'Distinct seeds derive varied internal depths without manual parameter');
+
+  const vDoc = new TerrainDocument('alpine');
+  const vhPin = vDoc.addVolcanicPin({
+    id: 'pin-vh-1',
+    name: 'Vent & Hornito Cluster',
+    pinType: 'vent-hornito',
+    enabled: true,
+    domain: 'surface',
+    ownerId: SURFACE_TERRAIN_OWNER_ID,
+    position: { x: 4, y: 2.5, z: -3 },
+    surfaceNormal: { x: 0, y: 1, z: 0 },
+    rotationDeg: 0,
+    seed: 4109,
+    seedLocked: false,
+    hostBlend: 0.65,
+  });
+  assert.equal(vhPin.pinType, 'vent-hornito');
+  assert.equal('craterParams' in vhPin, false, 'vent-hornito pin carries no crater parameters');
+  assert.equal('depth' in vhPin || 'manualDepth' in vhPin, false, 'vent-hornito carries zero manual depth overrides');
+
+  const vhMesh = buildVentHornitoPinMesh(vhPin);
+  assert.ok(vhMesh.triangleCount > 40 && vhMesh.structureCount >= 1 && vhMesh.structureCount <= 3);
+  for (let i = 0; i < vhMesh.positions.length; i++) {
+    assert.ok(Number.isFinite(vhMesh.positions[i]), 'Hornito positions finite');
+  }
+  // Verify PureClay-compatible linear vertex colors [0..1]
+  for (let i = 0; i < vhMesh.colors.length; i++) {
+    assert.ok(vhMesh.colors[i] >= 0 && vhMesh.colors[i] <= 1, 'Hornito PureClay vertex colors normalized');
+  }
+
+  const craterPin = vDoc.addVolcanicPin({
+    id: 'pin-crater-1',
+    name: 'Procedural Crater',
+    pinType: 'crater',
+    enabled: true,
+    domain: 'cave',
+    ownerId: 'cave-1',
+    position: { x: -12, y: 3.0, z: 6 },
+    surfaceNormal: { x: 0.1, y: 0.99, z: 0 },
+    rotationDeg: 0,
+    seed: 2048,
+    seedLocked: false,
+    hostBlend: 0.65,
+    craterParams: { ...DEFAULT_CRATER_PARAMS },
+  });
+  assert.equal(craterPin.pinType, 'crater');
+  assert.equal(craterPin.domain, 'cave');
+  const craterMeshShallow = buildCraterPinMesh(craterPin);
+  const craterMeshDeep = buildCraterPinMesh({
+    ...craterPin,
+    craterParams: { ...DEFAULT_CRATER_PARAMS, rimRadius: 11.0, bowlDepth: 6.5 },
+  });
+  assert.equal(craterMeshShallow.structureCount, 1, 'Crater pin strictly generates 1 crater');
+  assert.ok(craterMeshDeep.triangleCount === craterMeshShallow.triangleCount);
+  assert.ok(
+    Math.min(...Array.from(craterMeshDeep.positions).filter((_, idx) => idx % 3 === 1)) <
+      Math.min(...Array.from(craterMeshShallow.positions).filter((_, idx) => idx % 3 === 1)),
+    'Deeper crater bowlDepth produces deeper procedural depression'
+  );
+
+  assert.equal(vDoc.volcanicPins.length, 2);
+  vDoc.updateVolcanicPin(vhPin.id, { hostBlend: 0.92 }, 'Adjust Host Blend');
+  assert.ok(Math.abs(vDoc.volcanicPins[0].hostBlend - 0.92) < 1e-5);
+  assert.ok(vDoc.undo(), 'Undo restores volcanic pin hostBlend');
+  assert.ok(Math.abs(vDoc.volcanicPins[0].hostBlend - 0.65) < 1e-5);
+  assert.ok(vDoc.redo(), 'Redo reapplies volcanic pin hostBlend');
+  assert.ok(Math.abs(vDoc.volcanicPins[0].hostBlend - 0.92) < 1e-5);
+
+  // Manifest roundtrip preserves pin domain, ownerId, and normalized values
+  const manifest = vDoc.toManifest();
+  const rehydrated = new TerrainDocument('flat');
+  rehydrated.loadManifest(manifest);
+  assert.equal(rehydrated.volcanicPins.length, 2);
+  assert.equal(rehydrated.volcanicPins[0].pinType, 'vent-hornito');
+  assert.equal(rehydrated.volcanicPins[1].pinType, 'crater');
+  assert.equal(rehydrated.volcanicPins[1].domain, 'cave');
+}
+
+// 16. Slice 5: Procedural Vegetation Cards, Positive vs Inverse Clumping, Exclusion Redistribution & Export Grouping
+console.log('16. Testing Procedural Vegetation Cards, Distribution Clumping, Exclusion Mask & Source Export Grouping...');
+{
+  const grassRgba = generateStarterGrassBladeRgba(64);
+  const flowerRgba = generateStarterFlowerBlossomRgba(64);
+  const grassReport = validatePngCardBuffer(64, 64, grassRgba, grassRgba.byteLength);
+  assert.equal(grassReport.valid, true);
+  assert.equal(grassReport.hasAlphaChannel, true);
+  assert.equal(grassReport.opaqueBackgroundWarning, false);
+
+  // Fully opaque solid plate flagged as opaqueBackgroundWarning >= 0.992
+  const opaqueRgba = new Uint8Array(32 * 32 * 4).fill(255);
+  const opaqueReport = validatePngCardBuffer(32, 32, opaqueRgba, opaqueRgba.byteLength);
+  assert.equal(opaqueReport.opaqueBackgroundWarning, true);
+
+  // Bad dims rejected
+  const badDimReport = validatePngCardBuffer(8, 8, new Uint8Array(8 * 8 * 4), 256);
+  assert.equal(badDimReport.valid, false);
+
+  const tpl = createDefaultProceduralVegetationTemplate('veg-tpl-verify', 'Meadow Verify', 5150);
+  const compiledA = compileProceduralCardCluster(tpl);
+  const compiledB = compileProceduralCardCluster(tpl);
+  assert.deepEqual(compiledA, compiledB, 'compileProceduralCardCluster is deterministic per seed');
+  assert.ok(compiledA.cardQuads.length >= 2);
+  assert.ok(compiledA.boundingRadius >= 0.45 && compiledA.boundingRadius <= 2.0);
+
+  // Composite atlas preserves transparent background pixels (alpha === 0) without baked bg color
+  const atlas = buildCompositeVegetationCardTexture(grassRgba, 64, 64, flowerRgba, 64, 64, tpl, 64);
+  assert.equal(atlas.width, 128);
+  assert.equal(atlas.height, 64);
+  assert.equal(atlas.rgba[3], 0, 'Atlas top-left corner remains pure transparent alpha without baked color');
+
+  // Whole-field distribution: Positive (+0.85) clumping vs Inverse/Negative (-0.85) even repulsion
+  const vDoc = new TerrainDocument('flat');
+  const posCfg = { ...createDefaultWholeFieldConfig(), targetCount: 160, clumpingFactor: 0.85, maxSlopeDeg: 45 };
+  const negCfg = { ...createDefaultWholeFieldConfig(), targetCount: 160, clumpingFactor: -0.85, maxSlopeDeg: 45 };
+
+  const posInst = distributeWholeFieldInstances({
+    layerId: 'layer-pos',
+    sourceId: tpl.id,
+    config: posCfg,
+    seed: 901,
+    heights: vDoc.heights,
+    gridSize: GRID_SIZE,
+    worldSize: WORLD_SIZE,
+  });
+  const negInst = distributeWholeFieldInstances({
+    layerId: 'layer-neg',
+    sourceId: tpl.id,
+    config: negCfg,
+    seed: 901,
+    heights: vDoc.heights,
+    gridSize: GRID_SIZE,
+    worldSize: WORLD_SIZE,
+  });
+  assert.equal(posInst.length, 160);
+  assert.equal(negInst.length, 160);
+
+  const posStats = computeNearestNeighborStats(posInst);
+  const negStats = computeNearestNeighborStats(negInst);
+  assert.ok(
+    negStats.meanNearestDist > posStats.meanNearestDist * 1.25,
+    `Negative/inverse clumping (${negStats.meanNearestDist.toFixed(2)}m) spreads particles further apart than positive clumping (${posStats.meanNearestDist.toFixed(2)}m)`
+  );
+
+  // Exact-count exclusion zone painting + redistribution keeps particle count steady in unmasked region
+  const exclLayer = {
+    id: 'veg-excl-test',
+    name: 'Meadow Exclusion Field',
+    visible: true,
+    previewOnly: false,
+    distributionMode: 'whole-field',
+    sourceKind: 'procedural-cards',
+    templateId: tpl.id,
+    glbKind: null,
+    seed: 710,
+    seedLocked: false,
+    wholeField: { ...createDefaultWholeFieldConfig(), sizingMode: 'exact-count', targetCount: 120 },
+    glbJitter: null,
+    exclusionMaskBase64: null,
+    exclusionMaskSize: 64,
+    instances: posInst.slice(0, 120),
+  };
+  const exclPaint = paintExclusionMaskAt(exclLayer, 0, 0, 18, WORLD_SIZE, true);
+  exclLayer.exclusionMaskBase64 = exclPaint.maskBase64;
+  const maskBytes = decodeExclusionMask(exclLayer);
+  const redistributed = distributeWholeFieldInstances({
+    layerId: exclLayer.id,
+    sourceId: tpl.id,
+    config: exclLayer.wholeField,
+    seed: exclLayer.seed,
+    heights: vDoc.heights,
+    gridSize: GRID_SIZE,
+    worldSize: WORLD_SIZE,
+    exclusionMask: maskBytes,
+    exclusionMaskSize: 64,
+  });
+  assert.equal(redistributed.length, 120, 'exact-count redistributes target count outside painted exclusion mask');
+  assert.ok(
+    redistributed.every((p) => Math.hypot(p.x, p.z) >= 16.0),
+    'Redistributed instances strictly avoid painted circular exclusion zone'
+  );
+
+  // GLB layer exposes ONLY jitter controls & export groups strictly separate by source type
+  const glbJitter = createDefaultGlbJitter();
+  assert.deepEqual(Object.keys(glbJitter).sort(), ['positionJitter', 'rotationJitterDeg', 'scaleJitter']);
+
+  const exportGroups = groupVegetationForExport([
+    { ...exclLayer, id: 'cards-a', instances: redistributed.slice(0, 20) },
+    { ...exclLayer, id: 'cards-b', distributionMode: 'manual-spray', instances: redistributed.slice(20, 35) },
+    { ...exclLayer, id: 'cards-hidden', visible: false, instances: redistributed.slice(0, 10) },
+    { ...exclLayer, id: 'cards-preview', previewOnly: true, instances: redistributed.slice(0, 10) },
+    {
+      ...exclLayer,
+      id: 'glb-pine-1',
+      sourceKind: 'glb-vegetation',
+      templateId: null,
+      glbKind: 'pine',
+      glbJitter,
+      instances: redistributed.slice(35, 45),
+    },
+  ]);
+  assert.equal(exportGroups.length, 2, 'Export groups strictly by source vegetation type (1 cards group + 1 GLB pine group)');
+  const cardGrp = exportGroups.find((g) => g.groupName === `VegGroup_Cards_${tpl.id}`);
+  const glbGrp = exportGroups.find((g) => g.groupName === 'VegGroup_GLB_pine');
+  assert.ok(cardGrp && glbGrp);
+  assert.equal(cardGrp.instances.length, 35, 'Hidden & previewOnly layers excluded; compatible card layers grouped together');
+  assert.equal(glbGrp.instances.length, 10);
+
+  // TerrainDocument undo/redo + toManifest/loadManifest round-trip
+  const vegNext = structuredClone(vDoc.vegetationSystem);
+  vegNext.templates.push(tpl);
+  vegNext.particleLayers.push({ ...exclLayer, instances: redistributed });
+  vegNext.activeTemplateId = tpl.id;
+  vegNext.activeParticleLayerId = exclLayer.id;
+  vDoc.commitVegetationChange('Add Meadow Card Layer', vegNext);
+  assert.equal(vDoc.vegetationSystem.particleLayers.length, 1);
+
+  assert.ok(vDoc.undo(), 'Undo removes committed vegetation layer');
+  assert.equal(vDoc.vegetationSystem.particleLayers.length, 0);
+  assert.ok(vDoc.redo(), 'Redo restores committed vegetation layer');
+  assert.equal(vDoc.vegetationSystem.particleLayers.length, 1);
+
+  const vegManifest = vDoc.toManifest();
+  const vegReloaded = new TerrainDocument('flat');
+  vegReloaded.loadManifest(vegManifest);
+  assert.equal(vegReloaded.vegetationSystem.particleLayers.length, 1);
+  assert.equal(vegReloaded.vegetationSystem.particleLayers[0].instances.length, 120);
+  assert.equal(vegReloaded.vegetationSystem.templates.some((t) => t.id === tpl.id), true);
+}
 
 console.log('All JS engine & parity verification checks passed.');
 } finally {

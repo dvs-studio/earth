@@ -1,23 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowLeftRight,
-  ArrowUp,
   Box,
   Check,
   ChevronDown,
   ChevronRight,
-  Copy,
   Download,
   Droplets,
   Eye,
-  EyeOff,
   FileJson,
   ImageDown,
   ImageUp,
   Layers,
-  Lock,
   Mountain,
   PaintBucket,
   Pin,
@@ -27,19 +22,19 @@ import {
   Route,
   Scissors,
   Shuffle,
-  Sliders,
   Sparkles,
   Stamp,
   Trash2,
-  Unlock,
   Wand2,
   X,
 } from 'lucide-react';
 import {
   BrushSettings,
   CaveDocumentData,
-  CaveSurfaceAssignment,
-  CaveSurfaceClass,
+  CaveFormationInstance,
+  CaveOpeningBlendSettings,
+  CaveFormationType,
+  CaveTunnelConfig,
   EnvironmentSettings,
   EnvironmentCloudLayer,
   EnvironmentSkyMode,
@@ -47,22 +42,46 @@ import {
   ErosionSettings,
   FalloffCurve,
   HeightDisplacementSettings,
+  LayerDomain,
+  MaterialChannel,
   MaterialTool,
-  MixerBlendMode,
-  MixerMaskSource,
   OceanModifierSettings,
+  PaintPathGuideState,
   PathKind,
   QualityTier,
+  RiverBankCurvePoint,
+  RiverCurveInterpolation,
+  RiverPathProfile,
+  RoadPathProfile,
+  BridgePathProfile,
+  BridgeSupportMode,
+  ScatterKind,
   ScatterRuleSettings,
   SceneExportOptions,
   SplinePath,
   TerrainTool,
   TextureFillOptions,
-  TextureMixerLayer,
   TunnelProfileShape,
+  UnifiedMaterialLayer,
+  UnifiedMixerRecipe,
+  VegetationParticleLayer,
+  VegetationSourceKind,
+  VegetationSystemState,
+  VolcanicPin,
+  VolcanicTool,
+  VolumetricTool,
   WaterSurfaceMode,
   WorkspaceMode,
 } from '../engine/types';
+import {
+  DEFAULT_RIVER_BANK_CURVE,
+  detectTunnelPerimeterApertures,
+  evaluateRiverBankCurve,
+  normalizeBridgeProfile,
+  normalizeRiverProfile,
+  normalizeRoadProfile,
+  normalizeTunnelConfig,
+} from '../engine/PathSystem';
 import {
   buildFourSidedPerimeterFillMesh,
   capOceanSubdivision,
@@ -77,37 +96,40 @@ import {
 } from '../engine/WaterAndExport';
 import { AssetCategory } from './AssetGalleryModal';
 import { CubeCrossAssignmentModal } from './CubeCrossAssignmentModal';
+import { LayerManagerPanel } from './LayerManagerPanel';
+import { VegetationParticlePanel } from './VegetationParticlePanel';
+import { VolcanicPinPanel } from './VolcanicPinPanel';
 import { DEFAULT_CLOUD_LAYERS, DEFAULT_CUBE_CROSS_ASSIGNMENTS, DEFAULT_CUBE_CROSS_GRID } from '../engine/EnvironmentSystem';
-
-const CAVE_MATERIALS = [
-  'cobble',
-  'mud-soil',
-  'alpine-rock',
-  'basalt',
-  'sandstone',
-  'moss-lichen',
-  'granite',
-] as const;
 
 interface RightInspectorProps {
   workspace: WorkspaceMode;
   terrainTool: TerrainTool;
   materialTool: MaterialTool;
+  volumetricTool: VolumetricTool;
   brush: BrushSettings;
   onChangeBrush: (patch: Partial<BrushSettings>) => void;
   onOpenGallery: (
     category: AssetCategory,
-    target: 'mask' | 'tile' | 'height' | { mixerLayerId: string }
+    target: 'mask' | 'tile' | 'height' | { mixerLayerId: string } | { recipeSourceIndex: number }
   ) => void;
-  mixerLayers: TextureMixerLayer[];
-  onChangeMixerLayer: (id: string, patch: Partial<TextureMixerLayer>) => void;
-  onMoveMixerLayer: (id: string, dir: -1 | 1) => void;
-  onRandomizeMixerSeed: (id: string) => void;
-  onAddMixerLayer: () => void;
-  onDuplicateMixerLayer: (id: string) => void;
-  onDeleteMixerLayer: (id: string) => void;
+  unifiedLayers: UnifiedMaterialLayer[];
+  activeLayerId: string | null;
+  draftMixerRecipe: UnifiedMixerRecipe | null;
+  mixerDirty: boolean;
+  caveOpeningBlend: CaveOpeningBlendSettings;
+  onSelectActiveLayer: (id: string) => void;
+  onChangeUnifiedLayer: (id: string, patch: Partial<UnifiedMaterialLayer>, label?: string) => void;
+  onAddUnifiedLayer: (domain: LayerDomain) => void;
+  onDuplicateUnifiedLayer: (id: string) => void;
+  onDeleteUnifiedLayer: (id: string) => void;
+  onMoveUnifiedLayer: (id: string, dir: -1 | 1) => void;
+  onFlattenUnifiedLayers: (ids: string[]) => { ok: boolean; error?: string };
+  onAttachDisplacementToLayer: (layerId: string) => void;
+  onPreviewMixerRecipe: (recipe: UnifiedMixerRecipe) => void;
+  onApplyMixerRecipe: () => void;
+  onCancelMixerPreview: () => void;
+  onChangeCaveOpeningBlend: (label: string, next: CaveOpeningBlendSettings) => void;
   onBakeCompositeMixer: () => void;
-  onFlattenMixerStack: () => void;
   textureFillOptions: TextureFillOptions;
   onChangeTextureFillOptions: (patch: Partial<TextureFillOptions>) => void;
   heightDisplacement: HeightDisplacementSettings;
@@ -133,10 +155,44 @@ interface RightInspectorProps {
   onSmoothPath: (id: string) => void;
   onFinishPath: () => void;
   onBakePaths: () => void;
+  onApplyRiverPath: (id: string) => void;
+  onRoadLevelCorridor: (id: string) => void;
   onGeneratePathMesh: (id: string) => void;
   onGenerateTunnelSdf: (id?: string) => void;
+  onGenerateTunnelFormations: (id: string) => void;
+  onClearTunnelFormations: (id?: string) => void;
+  tunnelFormations: CaveFormationInstance[];
   tunnelWarning: string | null;
   onDeletePath: (id: string) => void;
+  paintPathGuide: PaintPathGuideState;
+  onChangePaintPathGuide: (patch: Partial<PaintPathGuideState>) => void;
+  volcanicTool: VolcanicTool;
+  volcanicPins: VolcanicPin[];
+  selectedVolcanicPinId: string | null;
+  hasVolcanicHoverHit: boolean;
+  onSelectVolcanicPin: (id: string) => void;
+  onUpdateVolcanicPin: (id: string, patch: Partial<VolcanicPin>, label?: string) => void;
+  onDeleteVolcanicPin: (id: string) => void;
+  onSnapVolcanicPinToHover: (id: string) => void;
+  scatterKind: ScatterKind;
+  onSelectScatterKind: (k: ScatterKind) => void;
+  vegetationSystem: VegetationSystemState;
+  pendingSprayCount: number;
+  pendingSpraySecondsLeft: number | null;
+  activeSpraySourceKind: VegetationSourceKind;
+  onChangeActiveSpraySourceKind: (k: VegetationSourceKind) => void;
+  onForceGroupPendingSpray: () => void;
+  onDiscardPendingSpray: () => void;
+  onOpenCardAuthoring: (tplId: string | null) => void;
+  onCreateWholeFieldLayer: (sourceKind: VegetationSourceKind) => void;
+  onSelectActiveVegetationLayer: (id: string) => void;
+  onSelectActiveVegetationTemplate: (id: string) => void;
+  onUpdateVegetationLayer: (id: string, patch: Partial<VegetationParticleLayer>, label?: string) => void;
+  onRegenerateVegetationLayer: (id: string) => void;
+  onClearVegetationLayerExclusion: (id: string) => void;
+  onDuplicateVegetationLayer: (id: string) => void;
+  onDeleteVegetationLayer: (id: string) => void;
+  onChangeSprayIdleDelay: (sec: number) => void;
   scatterRules: ScatterRuleSettings;
   onChangeScatterRules: (patch: Partial<ScatterRuleSettings>) => void;
   onRunAutoScatter: () => void;
@@ -206,18 +262,28 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   workspace,
   terrainTool,
   materialTool,
+  volumetricTool,
   brush,
   onChangeBrush,
   onOpenGallery,
-  mixerLayers,
-  onChangeMixerLayer,
-  onMoveMixerLayer,
-  onRandomizeMixerSeed,
-  onAddMixerLayer,
-  onDuplicateMixerLayer,
-  onDeleteMixerLayer,
+  unifiedLayers,
+  activeLayerId,
+  draftMixerRecipe,
+  mixerDirty,
+  caveOpeningBlend,
+  onSelectActiveLayer,
+  onChangeUnifiedLayer,
+  onAddUnifiedLayer,
+  onDuplicateUnifiedLayer,
+  onDeleteUnifiedLayer,
+  onMoveUnifiedLayer,
+  onFlattenUnifiedLayers,
+  onAttachDisplacementToLayer,
+  onPreviewMixerRecipe,
+  onApplyMixerRecipe,
+  onCancelMixerPreview,
+  onChangeCaveOpeningBlend,
   onBakeCompositeMixer,
-  onFlattenMixerStack,
   textureFillOptions,
   onChangeTextureFillOptions,
   heightDisplacement,
@@ -243,10 +309,44 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onSmoothPath,
   onFinishPath,
   onBakePaths,
+  onApplyRiverPath,
+  onRoadLevelCorridor,
   onGeneratePathMesh,
   onGenerateTunnelSdf,
+  onGenerateTunnelFormations,
+  onClearTunnelFormations,
+  tunnelFormations,
   tunnelWarning,
   onDeletePath,
+  paintPathGuide,
+  onChangePaintPathGuide,
+  volcanicTool,
+  volcanicPins,
+  selectedVolcanicPinId,
+  hasVolcanicHoverHit,
+  onSelectVolcanicPin,
+  onUpdateVolcanicPin,
+  onDeleteVolcanicPin,
+  onSnapVolcanicPinToHover,
+  scatterKind,
+  onSelectScatterKind,
+  vegetationSystem,
+  pendingSprayCount,
+  pendingSpraySecondsLeft,
+  activeSpraySourceKind,
+  onChangeActiveSpraySourceKind,
+  onForceGroupPendingSpray,
+  onDiscardPendingSpray,
+  onOpenCardAuthoring,
+  onCreateWholeFieldLayer,
+  onSelectActiveVegetationLayer,
+  onSelectActiveVegetationTemplate,
+  onUpdateVegetationLayer,
+  onRegenerateVegetationLayer,
+  onClearVegetationLayerExclusion,
+  onDuplicateVegetationLayer,
+  onDeleteVegetationLayer,
+  onChangeSprayIdleDelay,
   scatterRules,
   onChangeScatterRules,
   onRunAutoScatter,
@@ -272,27 +372,34 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 }) => {
   const asideRef = useRef<HTMLElement | null>(null);
   const [constraintsOpen, setConstraintsOpen] = useState(false);
-  const [advancedLayerId, setAdvancedLayerId] = useState<string | null>(null);
-  const [confirmFlatten, setConfirmFlatten] = useState(false);
   const [pointsExpanded, setPointsExpanded] = useState(false);
   const [cubeCrossOpen, setCubeCrossOpen] = useState(false);
   const [skyImportError, setSkyImportError] = useState<string | null>(null);
-  const [activeSurfaceMaterialLayerId, setActiveSurfaceMaterialLayerId] = useState<string | null>(
-    mixerLayers[0]?.id ?? null
-  );
+  const cubeCrossSnapshotRef = useRef<Partial<EnvironmentSettings> | null>(null);
 
-  useEffect(() => {
-    if (!mixerLayers.some((layer) => layer.id === activeSurfaceMaterialLayerId)) {
-      setActiveSurfaceMaterialLayerId(mixerLayers[0]?.id ?? null);
-    }
-  }, [mixerLayers, activeSurfaceMaterialLayerId]);
-
-  const activeSurfaceMaterialLayer =
-    mixerLayers.find((layer) => layer.id === activeSurfaceMaterialLayerId) ?? null;
+  const openCubeCrossWithSnapshot = (overrideSnapshot?: Partial<EnvironmentSettings>) => {
+    cubeCrossSnapshotRef.current = overrideSnapshot ?? {
+      skyMode: environment.skyMode,
+      skyCrossImageDataUrl: environment.skyCrossImageDataUrl,
+      skyCrossGrid: environment.skyCrossGrid ? structuredClone(environment.skyCrossGrid) : undefined,
+      skyCrossAssignments: environment.skyCrossAssignments
+        ? structuredClone(environment.skyCrossAssignments)
+        : undefined,
+    };
+    setCubeCrossOpen(true);
+  };
 
   const importCrossImage = async (file?: File) => {
     if (!file) return;
     try {
+      const priorSnapshot: Partial<EnvironmentSettings> = {
+        skyMode: environment.skyMode,
+        skyCrossImageDataUrl: environment.skyCrossImageDataUrl,
+        skyCrossGrid: environment.skyCrossGrid ? structuredClone(environment.skyCrossGrid) : undefined,
+        skyCrossAssignments: environment.skyCrossAssignments
+          ? structuredClone(environment.skyCrossAssignments)
+          : undefined,
+      };
       const dataUrl = await readEnvironmentFile(file);
       onChangeEnvironment({
         skyMode: 'cross',
@@ -301,7 +408,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         skyCrossAssignments: DEFAULT_CUBE_CROSS_ASSIGNMENTS,
       });
       setSkyImportError(null);
-      setCubeCrossOpen(true);
+      openCubeCrossWithSnapshot(priorSnapshot);
     } catch (error) {
       setSkyImportError(error instanceof Error ? error.message : 'Cube-cross import failed.');
     }
@@ -346,47 +453,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   const showBrush =
     workspace === 'terrain' ||
-    workspace === 'materials' ||
-    workspace === 'volumetric' ||
+    (workspace === 'materials' && materialTool !== 'mixer' && materialTool !== 'texture-fill') ||
+    (workspace === 'volumetric' &&
+      volumetricTool !== 'mixer-cave' &&
+      volumetricTool !== 'pick-cave-surface') ||
     workspace === 'scatter';
 
   const selectedPath = paths.find((p) => p.id === selectedPathId) ?? paths[paths.length - 1] ?? null;
-
-  const updateSurfaceAssignment = (
-    surfaceClass: CaveSurfaceClass,
-    patch: Partial<CaveSurfaceAssignment>
-  ) => {
-    const nextAssignments = caveData.surfaceAssignments.map((a) =>
-      a.surfaceClass === surfaceClass ? { ...a, ...patch } : a
-    );
-    onChangeCaveData(`Edit Cave Material (${surfaceClass})`, {
-      ...caveData,
-      surfaceAssignments: nextAssignments,
-    });
-  };
-
-  const addCaveColourLayer = () => {
-    const size = caveData.textureSize;
-    const blank = new Uint8Array(size * size * 4);
-    let b64 = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < blank.length; i += chunk) {
-      b64 += String.fromCharCode(...blank.subarray(i, i + chunk));
-    }
-    const newLayer = {
-      id: `cave-col-${Date.now()}`,
-      name: `Tint Layer ${caveData.colourLayers.length + 1}`,
-      visible: true,
-      opacity: 1,
-      blendMode: 'normal' as const,
-      rgbaBase64: btoa(b64),
-    };
-    onChangeCaveData('Add Cave Colour Layer', {
-      ...caveData,
-      colourLayers: [...caveData.colourLayers, newLayer],
-      activeColourLayerId: newLayer.id,
-    });
-  };
 
   const perimeterReport = useMemo(() => {
     if (
@@ -395,14 +468,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     ) {
       return null;
     }
+    const bottomY =
+      exportOptions.perimeterFill.bottomLevel - exportOptions.perimeterFill.downwardDepth;
+    const apertures = detectTunnelPerimeterApertures(paths, 128, bottomY);
     const built = buildFourSidedPerimeterFillMesh(
       terrainHeights,
       129,
       128,
-      exportOptions.perimeterFill
+      exportOptions.perimeterFill,
+      apertures
     );
     return validatePerimeterFillMesh(built);
-  }, [workspace, exportOptions.perimeterFill, terrainHeights]);
+  }, [workspace, exportOptions.perimeterFill, terrainHeights, paths]);
 
   return (
     <aside
@@ -774,491 +851,209 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Material Tools Group: Material Fill & Material Mixer (Materials Workspace) */}
+      {/* Material Tools Group & Shared Layer Workspace (Materials Workspace) */}
       {workspace === 'materials' && (
         <div
           id="inspector-section-material-tools"
           className="space-y-4 pt-3 border-t border-[#282e36]"
         >
-          <div className="bg-[#12161c] border border-[#2a333d] rounded-[var(--radius-panel)] p-3 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#242c35] pb-2">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#c7cdd6]">
-                Material Tools · Fill &amp; Mixer
-              </div>
-              <span className="text-[10px] text-[#7e8794]">Separate ops</span>
-            </div>
-
-            {materialTool === "texture-fill" && (
-            <section id="inspector-section-texture-fill" className="space-y-2.5">
+          {materialTool === 'texture-fill' && (
+            <section
+              id="inspector-section-texture-fill"
+              className="bg-[#12161c] border border-[#2a333d] rounded-[var(--radius-panel)] p-3 space-y-2.5"
+            >
               <div className="flex items-center justify-between">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
                   <PaintBucket className="w-3 h-3 text-[#34d399]" />
                   <span>Material Fill (Bucket)</span>
                 </div>
-                {materialTool === 'texture-fill' && (
-                  <span className="text-[10px] text-[#34d399] font-medium">
-                    Active Tool
-                  </span>
-                )}
+                <span className="text-[10px] text-[#34d399] font-medium">Bucket Active</span>
               </div>
 
-            <div className="grid grid-cols-2 gap-1 text-xs">
-              {(['contiguous', 'global'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => onChangeTextureFillOptions({ mode: m })}
-                  className={`min-h-[32px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
-                    textureFillOptions.mode === m
-                      ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
-                      : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-
-            <SliderField
-              label="Tolerance"
-              value={textureFillOptions.tolerance}
-              min={0.05}
-              max={0.95}
-              step={0.05}
-              onChange={(tolerance) => onChangeTextureFillOptions({ tolerance })}
-            />
-
-            <SliderField
-              label="Fill Opacity"
-              value={textureFillOptions.opacity}
-              min={0.1}
-              max={1}
-              step={0.05}
-              onChange={(opacity) => onChangeTextureFillOptions({ opacity })}
-            />
-
-            <div className="grid grid-cols-2 gap-1 text-xs">
-              {(['replace', 'merge'] as const).map((bm) => (
-                <button
-                  key={bm}
-                  type="button"
-                  onClick={() => onChangeTextureFillOptions({ blendMode: bm })}
-                  className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
-                    textureFillOptions.blendMode === bm
-                      ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
-                      : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
-                  }`}
-                >
-                  {bm}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-[#c7cdd6]">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={textureFillOptions.respectConstraints}
-                  onChange={(e) =>
-                    onChangeTextureFillOptions({ respectConstraints: e.target.checked })
-                  }
-                  className="accent-[#38bdf8]"
-                />
-                <span>Use Filters</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={textureFillOptions.respectMask}
-                  onChange={(e) =>
-                    onChangeTextureFillOptions({ respectMask: e.target.checked })
-                  }
-                  className="accent-[#38bdf8]"
-                />
-                <span>Use Mask</span>
-              </label>
-            </div>
-          </section>
-            )}
-
-          {materialTool === 'mixer' && activeSurfaceMaterialLayer && (
-            <section id="inspector-section-mixer" className="space-y-3 pt-4 border-t border-[#282e36]">
-              <div className="flex items-center justify-between">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
-                  <Layers className="w-3 h-3 text-[#38bdf8]" />
-                  <span>Material Mixer · Active Layer Operation</span>
-                </div>
-                <span className="text-[10px] text-[#34d399]">Tool Active</span>
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                {(['contiguous', 'global'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => onChangeTextureFillOptions({ mode: m })}
+                    className={`min-h-[32px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                      textureFillOptions.mode === m
+                        ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
+                        : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
               </div>
-              <p className="text-[11px] text-[#8d96a3] leading-relaxed">
-                Mix settings are applied directly to the selected Surface Material Layer. This tool creates no layer of its own. Locked targets are read-only.
-              </p>
-              <div className="rounded border border-[#2b3947] bg-[#151d26] p-2 text-[11px]">
-                <span className="text-[#8d96a3]">Target layer: </span>
-                <strong className="text-[#e6e8eb]">{activeSurfaceMaterialLayer.name}</strong>
+
+              <SliderField
+                label="Tolerance"
+                value={textureFillOptions.tolerance}
+                min={0.05}
+                max={0.95}
+                step={0.05}
+                onChange={(tolerance) => onChangeTextureFillOptions({ tolerance })}
+              />
+
+              <SliderField
+                label="Fill Opacity"
+                value={textureFillOptions.opacity}
+                min={0.1}
+                max={1}
+                step={0.05}
+                onChange={(opacity) => onChangeTextureFillOptions({ opacity })}
+              />
+
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                {(['replace', 'merge'] as const).map((bm) => (
+                  <button
+                    key={bm}
+                    type="button"
+                    onClick={() => onChangeTextureFillOptions({ blendMode: bm })}
+                    className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                      textureFillOptions.blendMode === bm
+                        ? 'bg-[#222b36] text-[#38bdf8] border-[#33485e]'
+                        : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                    }`}
+                  >
+                    {bm}
+                  </button>
+                ))}
               </div>
-              <label className="block space-y-1 text-[11px]">
-                <span className="text-[#9aa3af]">Blend mode</span>
-                <select
-                  value={activeSurfaceMaterialLayer.blendMode}
-                  disabled={Boolean(activeSurfaceMaterialLayer.locked)}
-                  onChange={(event) => onChangeMixerLayer(activeSurfaceMaterialLayer.id, { blendMode: event.target.value as MixerBlendMode })}
-                  className="w-full min-h-8 px-2 rounded bg-[#161a20] border border-[#2a313b] text-[#e6e8eb]"
-                >
-                  <option value="normal">Normal</option>
-                  <option value="height-biased">Height-biased</option>
-                  <option value="multiply">Multiply</option>
-                  <option value="add-clamped">Add-clamped</option>
-                </select>
-              </label>
-              <label className="block space-y-1 text-[11px]">
-                <span className="text-[#9aa3af]">Mask source</span>
-                <select
-                  value={activeSurfaceMaterialLayer.maskSource}
-                  disabled={Boolean(activeSurfaceMaterialLayer.locked)}
-                  onChange={(event) => onChangeMixerLayer(activeSurfaceMaterialLayer.id, { maskSource: event.target.value as MixerMaskSource })}
-                  className="w-full min-h-8 px-2 rounded bg-[#161a20] border border-[#2a313b] text-[#e6e8eb]"
-                >
-                  <option value="weight-channel">Paint channel</option>
-                  <option value="slope">Slope</option>
-                  <option value="height">Elevation</option>
-                  <option value="noise">World noise</option>
-                </select>
-              </label>
-              <SliderField label="Mix strength" value={activeSurfaceMaterialLayer.opacity} min={0} max={1} step={0.05} onChange={(opacity) => !activeSurfaceMaterialLayer.locked && onChangeMixerLayer(activeSurfaceMaterialLayer.id, { opacity })} />
-              <SliderField label="Height influence" value={activeSurfaceMaterialLayer.heightInfluence} min={0} max={1} step={0.05} onChange={(heightInfluence) => !activeSurfaceMaterialLayer.locked && onChangeMixerLayer(activeSurfaceMaterialLayer.id, { heightInfluence })} />
+
+              <div className="flex items-center justify-between text-[11px] text-[#c7cdd6]">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={textureFillOptions.respectConstraints}
+                    onChange={(e) =>
+                      onChangeTextureFillOptions({ respectConstraints: e.target.checked })
+                    }
+                    className="accent-[#38bdf8]"
+                  />
+                  <span>Use Filters</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={textureFillOptions.respectMask}
+                    onChange={(e) =>
+                      onChangeTextureFillOptions({ respectMask: e.target.checked })
+                    }
+                    className="accent-[#38bdf8]"
+                  />
+                  <span>Use Mask</span>
+                </label>
+              </div>
             </section>
           )}
 
-          <details id="inspector-section-surface-layers" open className="space-y-3 pt-4 border-t border-[#282e36]">
-            <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">Surface Material Layers ({mixerLayers.length})</summary>
-            <div className="flex items-center justify-between">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
-                <Layers className="w-3 h-3 text-[#34d399]" />
-                <span>Surface Material Layers ({mixerLayers.length})</span>
+          {materialTool === 'paint' && (
+            <section
+              id="inspector-section-paint-guide"
+              className="bg-[#12161c] border border-[#2a333d] rounded-[var(--radius-panel)] p-3 space-y-2.5"
+            >
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
+                  <Route className="w-3 h-3 text-[#34d399]" />
+                  <span>Shared Path Paint Guide</span>
+                </div>
+                <span className="text-[10px] text-[#8d96a3]">Zero Duplication</span>
               </div>
-              <button
-                type="button"
-                onClick={onAddMixerLayer}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#243934] border border-[#2b4c42] text-[11px] text-[#34d399] cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Add Material Layer</span>
-              </button>
-            </div>
 
-            <div className="space-y-2">
-              {mixerLayers.map((layer, index) => {
-                const isAdvOpen = advancedLayerId === layer.id;
-                const thumbUrl = `/assets/textures/${layer.materialId}/albedo.png`;
-                const isLocked = Boolean(layer.locked);
-                return (
-                  <div
-                    key={layer.id}
-                    className={`npanel-subsurface border rounded-[var(--radius-btn)] p-2.5 space-y-2 ${activeSurfaceMaterialLayerId === layer.id ? "border-[#38bdf8] bg-[#14202a]" : "border-[#242931]"}`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={thumbUrl}
-                        alt={layer.name}
-                        className="w-8 h-8 rounded-[var(--radius-btn)] border border-[#2c343e] object-cover shrink-0 bg-[#0d1116]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setActiveSurfaceMaterialLayerId(layer.id)}
-                        aria-pressed={activeSurfaceMaterialLayerId === layer.id}
-                        className={`shrink-0 px-2 py-1 rounded border text-[10px] ${activeSurfaceMaterialLayerId === layer.id ? "border-[#38bdf8] text-[#38bdf8]" : "border-[#303a46] text-[#9aa3af]"}`}
-                      >
-                        {activeSurfaceMaterialLayerId === layer.id ? 'Target' : 'Select'}
-                      </button>
-                      <div className="flex-1 min-w-0">
-                        <input
-                          type="text"
-                          value={layer.name}
-                          disabled={isLocked}
-                          onChange={(e) => onChangeMixerLayer(layer.id, { name: e.target.value })}
-                          className="w-full bg-transparent border-b border-transparent focus:border-[#38bdf8] outline-none text-xs font-medium text-[#e6e8eb] truncate disabled:opacity-75"
-                        />
-                        <div className="text-[10px] text-[#7e8794]">
-                          Ch {layer.weightChannel + 1} · {layer.materialId}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isLocked}
-                        onClick={() =>
-                          onOpenGallery('textures', { mixerLayerId: layer.id })
-                        }
-                        className="px-2 py-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c36] disabled:opacity-40 border border-[#303a46] text-[10px] text-[#79d6f0] cursor-pointer"
-                      >
-                        Pick PBR
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-1 text-[11px]">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onChangeMixerLayer(layer.id, { enabled: !layer.enabled })}
-                          className={`px-2 py-0.5 rounded-[var(--radius-btn)] border cursor-pointer ${
-                            layer.enabled
-                              ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
-                              : 'bg-[#181b20] text-[#7e8794] border-[#282e36]'
-                          }`}
-                        >
-                          {layer.enabled ? 'On' : 'Off'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeMixerLayer(layer.id, { solo: !layer.solo })}
-                          className={`px-2 py-0.5 rounded-[var(--radius-btn)] border cursor-pointer ${
-                            layer.solo
-                              ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
-                              : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
-                          }`}
-                        >
-                          Solo
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeMixerLayer(layer.id, { locked: !isLocked })}
-                          title={isLocked ? 'Unlock layer' : 'Lock layer'}
-                          className={`p-1 rounded-[var(--radius-btn)] border cursor-pointer ${
-                            isLocked
-                              ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
-                              : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
-                          }`}
-                        >
-                          {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          disabled={index === 0}
-                          onClick={() => onMoveMixerLayer(layer.id, -1)}
-                          aria-label="Move layer up"
-                          className="p-1 text-[#9aa3af] hover:text-white disabled:opacity-30 cursor-pointer"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={index === mixerLayers.length - 1}
-                          onClick={() => onMoveMixerLayer(layer.id, 1)}
-                          aria-label="Move layer down"
-                          className="p-1 text-[#9aa3af] hover:text-white disabled:opacity-30 cursor-pointer"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateMixerLayer(layer.id)}
-                          title="Duplicate layer"
-                          className="p-1 text-[#9aa3af] hover:text-[#38bdf8] cursor-pointer"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLocked || mixerLayers.length <= 1}
-                          onClick={() => onDeleteMixerLayer(layer.id)}
-                          title="Delete layer"
-                          className="p-1 text-[#9aa3af] hover:text-[#f43f5e] disabled:opacity-30 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <SliderField
-                      label="World Scale"
-                      value={layer.worldScale}
-                      min={0.02}
-                      max={0.25}
-                      step={0.01}
-                      onChange={(worldScale) => !isLocked && onChangeMixerLayer(layer.id, { worldScale })}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => setAdvancedLayerId(isAdvOpen ? null : layer.id)}
-                      className="w-full flex items-center justify-between text-[11px] text-[#8d96a3] hover:text-white pt-1 cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1">
-                        <Sliders className="w-3 h-3" />
-                        <span>Randomise, Offset &amp; Seed</span>
-                      </span>
-                      {isAdvOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                    </button>
-
-                    {isAdvOpen && (
-                      <div className="space-y-2 pt-2 border-t border-[#222830]">
-                        <SliderField
-                          label="Triplanar Sharpness"
-                          value={layer.triplanarSharpness}
-                          min={1}
-                          max={8}
-                          step={0.5}
-                          onChange={(triplanarSharpness) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { triplanarSharpness })
-                          }
-                        />
-                        <SliderField
-                          label="Anti-Tiling Jitter"
-                          value={layer.randomAmount}
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          onChange={(randomAmount) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { randomAmount })
-                          }
-                        />
-                        <SliderField
-                          label="Offset X"
-                          value={layer.offsetX ?? 0}
-                          min={-8}
-                          max={8}
-                          step={0.1}
-                          onChange={(offsetX) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { offsetX })
-                          }
-                        />
-                        <SliderField
-                          label="Offset Y"
-                          value={layer.offsetY ?? 0}
-                          min={-8}
-                          max={8}
-                          step={0.1}
-                          onChange={(offsetY) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { offsetY })
-                          }
-                        />
-                        <SliderField
-                          label="Rotation"
-                          value={layer.rotationDeg ?? 0}
-                          min={-180}
-                          max={180}
-                          step={5}
-                          unit="°"
-                          onChange={(rotationDeg) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { rotationDeg })
-                          }
-                        />
-                        <SliderField
-                          label="Scale Variation"
-                          value={layer.scaleVar ?? 0}
-                          min={0}
-                          max={0.6}
-                          step={0.05}
-                          onChange={(scaleVar) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { scaleVar })
-                          }
-                        />
-                        <SliderField
-                          label="Color Variation"
-                          value={layer.colorVar ?? 0}
-                          min={0}
-                          max={0.5}
-                          step={0.05}
-                          onChange={(colorVar) =>
-                            !isLocked && onChangeMixerLayer(layer.id, { colorVar })
-                          }
-                        />
-                        <div className="flex items-center justify-between gap-1.5 text-xs">
-                          <span className="text-[#8d96a3]">Seed</span>
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              value={layer.seed}
-                              disabled={layer.seedLocked || isLocked}
-                              onChange={(e) =>
-                                onChangeMixerLayer(layer.id, {
-                                  seed: parseInt(e.target.value, 10) || 1,
-                                })
-                              }
-                              className="w-16 bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-right text-white tabular-nums disabled:opacity-50"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChangeMixerLayer(layer.id, { seedLocked: !layer.seedLocked })
-                              }
-                              title={layer.seedLocked ? 'Unlock seed' : 'Lock seed'}
-                              className="p-1.5 rounded-[var(--radius-btn)] bg-[#1a2027] border border-[#2c343e] text-[#c7cdd6] cursor-pointer"
-                            >
-                              {layer.seedLocked ? (
-                                <Lock className="w-3 h-3 text-[#f59e0b]" />
-                              ) : (
-                                <Unlock className="w-3 h-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={layer.seedLocked || isLocked}
-                              onClick={() => onRandomizeMixerSeed(layer.id)}
-                              className="flex items-center gap-1 px-2 py-1 rounded-[var(--radius-btn)] bg-[#1a2027] border border-[#2c343e] text-[11px] text-[#c7cdd6] hover:text-white disabled:opacity-40 cursor-pointer"
-                            >
-                              <Shuffle className="w-3 h-3" />
-                              <span>Reroll</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-1.5 pt-1">
-              <button
-                type="button"
-                onClick={onBakeCompositeMixer}
-                className="w-full min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#233833] text-[#34d399] border border-[#2b4c42] text-xs font-medium cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Bake Composite Material Stack (PNG + Meta)</span>
-              </button>
-
-              {!confirmFlatten ? (
-                <button
-                  type="button"
-                  disabled={mixerLayers.length <= 1}
-                  onClick={() => setConfirmFlatten(true)}
-                  className="w-full min-h-[32px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#181b20] hover:bg-[#232830] disabled:opacity-40 text-[#9aa3af] border border-[#2c343e] text-[11px] cursor-pointer"
+              <label className="block space-y-1 text-xs">
+                <span className="text-[11px] text-[#9aa3af]">Follow Existing Spline</span>
+                <select
+                  aria-label="Paint guide spline"
+                  value={paintPathGuide.pathId ?? ''}
+                  onChange={(e) =>
+                    onChangePaintPathGuide({ pathId: e.target.value ? e.target.value : null })
+                  }
+                  className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-2 py-1 text-xs text-white"
                 >
-                  <span>Flatten Mixer Stack (Undoable)...</span>
-                </button>
-              ) : (
-                <div className="p-2 rounded-[var(--radius-btn)] bg-[#251c1d] border border-[#523036] space-y-1.5 text-[11px]">
-                  <div className="text-[#fca5a5]">
-                    Flatten stack into base composite layer? (Undoable with Ctrl+Z)
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onFlattenMixerStack();
-                        setConfirmFlatten(false);
-                      }}
-                      className="flex-1 py-1 rounded-[var(--radius-btn)] bg-[#52282d] text-white cursor-pointer"
-                    >
-                      Confirm Flatten
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmFlatten(false)}
-                      className="flex-1 py-1 rounded-[var(--radius-btn)] bg-[#1f242c] text-[#c7cdd6] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  <option value="">Freehand (No Path Guide)</option>
+                  {paths.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.kind})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {paintPathGuide.pathId && (
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center justify-between text-xs text-[#c7cdd6] cursor-pointer">
+                    <span>Snap Strokes to Path</span>
+                    <input
+                      type="checkbox"
+                      checked={paintPathGuide.snapEnabled}
+                      onChange={(e) =>
+                        onChangePaintPathGuide({ snapEnabled: e.target.checked })
+                      }
+                      className="accent-[#34d399] w-4 h-4"
+                    />
+                  </label>
+                  <SliderField
+                    label="Guide Falloff Width"
+                    value={paintPathGuide.falloffWidth}
+                    min={0.5}
+                    max={10}
+                    step={0.25}
+                    unit=" m"
+                    onChange={(falloffWidth) => onChangePaintPathGuide({ falloffWidth })}
+                  />
+                  <SliderField
+                    label="Flow Direction Tiling"
+                    value={paintPathGuide.flowTiling}
+                    min={0.05}
+                    max={1.5}
+                    step={0.05}
+                    onChange={(flowTiling) => onChangePaintPathGuide({ flowTiling })}
+                  />
                 </div>
               )}
-            </div>
-          </details>
-          </div>
+              {paths.length === 0 && (
+                <p className="text-[10px] text-[#7e8794]">
+                  Splines drawn in Paths appear here directly as paint snap/mask guides without copying records.
+                </p>
+              )}
+            </section>
+          )}
+
+          <LayerManagerPanel
+            layers={unifiedLayers}
+            activeLayerId={activeLayerId}
+            isMixerActive={materialTool === 'mixer'}
+            draftRecipe={draftMixerRecipe}
+            mixerDirty={mixerDirty}
+            caveData={caveData}
+            caveOpeningBlend={caveOpeningBlend}
+            defaultFilter="all"
+            onSelectActiveLayer={onSelectActiveLayer}
+            onChangeLayer={onChangeUnifiedLayer}
+            onAddLayer={onAddUnifiedLayer}
+            onDuplicateLayer={onDuplicateUnifiedLayer}
+            onDeleteLayer={onDeleteUnifiedLayer}
+            onMoveLayer={onMoveUnifiedLayer}
+            onFlattenSelected={onFlattenUnifiedLayers}
+            onAttachDisplacementFromGallery={onAttachDisplacementToLayer}
+            onOpenGalleryForSource={onOpenGallery}
+            onPreviewMixerRecipe={onPreviewMixerRecipe}
+            onApplyMixerRecipe={onApplyMixerRecipe}
+            onCancelMixerPreview={onCancelMixerPreview}
+            onChangeCaveData={onChangeCaveData}
+            onChangeCaveOpeningBlend={onChangeCaveOpeningBlend}
+          />
+
+          <button
+            type="button"
+            onClick={onBakeCompositeMixer}
+            className="w-full min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#1c2b28] hover:bg-[#233833] text-[#34d399] border border-[#2b4c42] text-xs font-medium cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Bake Composite Material Stack (PNG + Meta)</span>
+          </button>
 
           <section className="space-y-3 pt-4 border-t border-[#282e36]">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center gap-1.5">
@@ -1467,126 +1262,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
           </section>
 
-          {/* Cave Surface Material Mixer (7 Semantic Classes) */}
-          <section id="inspector-section-cave-mixer" className="space-y-2.5 pt-4 border-t border-[#282e36]">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-                Cave Surface Material Mixer
-              </span>
-              <label className="flex items-center gap-1.5 text-xs text-[#c7cdd6] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={caveData.mixerEnabled}
-                  onChange={(e) =>
-                    onChangeCaveData('Toggle Cave Material Mixer', {
-                      ...caveData,
-                      mixerEnabled: e.target.checked,
-                    })
-                  }
-                  className="accent-[#f59e0b]"
-                />
-                <span>Enabled</span>
-              </label>
-            </div>
-
-            {caveData.pickedSurfaceOverride && (
-              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-btn)] bg-[#192836] border border-[#2d4c68] text-[11px] text-[#79d6f0]">
-                <span className="capitalize">Picked: {caveData.pickedSurfaceOverride.replace('-', ' ')}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangeCaveData('Clear Picked Cave Surface', {
-                      ...caveData,
-                      pickedSurfaceOverride: null,
-                    })
-                  }
-                  className="text-[10px] underline hover:text-white cursor-pointer"
-                >
-                  Clear Pick
-                </button>
+          {/* Volumetric Manual Paint Hue + Shared Surface/Cave Layer Stack & Cave Mixer */}
+          {volumetricTool === 'paint-cave-colour' && (
+            <section id="inspector-section-cave-layers" className="space-y-2.5 pt-4 border-t border-[#282e36]">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
+                Manual Cave Paint Controls
               </div>
-            )}
-
-            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
-              {caveData.surfaceAssignments.map((a) => {
-                const isPicked = caveData.pickedSurfaceOverride === a.surfaceClass;
-                return (
-                  <div
-                    key={a.surfaceClass}
-                    className={`p-2 rounded-[var(--radius-btn)] border text-xs space-y-1.5 ${
-                      isPicked
-                        ? 'bg-[#1a2733] border-[#38bdf8]'
-                        : 'npanel-subsurface border-[#242a32]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-1.5 cursor-pointer min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={a.enabled}
-                          onChange={(e) =>
-                            updateSurfaceAssignment(a.surfaceClass, { enabled: e.target.checked })
-                          }
-                          className="accent-[#f59e0b]"
-                        />
-                        <span className="font-medium text-[#e6e8eb] truncate">{a.label}</span>
-                      </label>
-                      <select
-                        value={a.materialId}
-                        onChange={(e) =>
-                          updateSurfaceAssignment(a.surfaceClass, { materialId: e.target.value })
-                        }
-                        className="bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-0.5 text-[11px] text-[#e6e8eb]"
-                      >
-                        {CAVE_MATERIALS.map((mat) => (
-                          <option key={mat} value={mat}>
-                            {mat}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Cave Colour Layers + Sand-to-Clay Substrate */}
-          <section id="inspector-section-cave-layers" className="space-y-3 pt-4 border-t border-[#282e36]">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-                Cave Colour &amp; Sand-to-Clay
-              </span>
-              <button
-                type="button"
-                onClick={addCaveColourLayer}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-btn)] bg-[#1f2c38] text-[#38bdf8] border border-[#33485e] text-[10px] cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Add Layer</span>
-              </button>
-            </div>
-
-            <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 space-y-2">
-              <SliderField
-                label="Sand → Clay Mix"
-                value={caveData.sandToClay.mixAmount}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(mixAmount) =>
-                  onChangeCaveData('Adjust Sand-to-Clay Substrate', {
-                    ...caveData,
-                    sandToClay: { ...caveData.sandToClay, mixAmount },
-                  })
-                }
-              />
-              <div className="flex justify-between text-[10px] text-[#7e8794]">
-                <span>0.0 = Pure Sand</span>
-                <span>1.0 = Pure Clay</span>
-              </div>
-
-              <div className="flex items-center justify-between pt-1 border-t border-[#20262e] text-xs">
+              <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2.5 flex items-center justify-between text-xs">
                 <span className="text-[#9aa3af]">Active Paint Color</span>
                 <input
                   type="color"
@@ -1600,89 +1282,55 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   className="w-9 h-6 rounded border border-[#2c343e] bg-transparent cursor-pointer"
                 />
               </div>
-            </div>
+            </section>
+          )}
 
-            <div className="space-y-1.5">
-              {caveData.colourLayers.map((cl) => {
-                const isActive = cl.id === caveData.activeColourLayerId;
-                return (
-                  <div
-                    key={cl.id}
-                    onClick={() =>
-                      onChangeCaveData('Select Cave Colour Layer', {
-                        ...caveData,
-                        activeColourLayerId: cl.id,
-                      })
-                    }
-                    className={`p-2 rounded-[var(--radius-btn)] border text-xs cursor-pointer space-y-1.5 ${
-                      isActive
-                        ? 'bg-[#1a222b] border-[#38bdf8]/70'
-                        : 'npanel-subsurface border-[#242a32]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[#e6e8eb] truncate">{cl.name}</span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onChangeCaveData('Toggle Cave Colour Layer', {
-                              ...caveData,
-                              colourLayers: caveData.colourLayers.map((x) =>
-                                x.id === cl.id ? { ...x, visible: !x.visible } : x
-                              ),
-                            });
-                          }}
-                          className="p-1 text-[#9aa3af] hover:text-white cursor-pointer"
-                        >
-                          {cl.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Scalar Displacement Detail (Hidden by Default) + Live Cave Export */}
-          <section id="inspector-section-cave-displacement" className="space-y-2.5 pt-4 border-t border-[#282e36]">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794]">
-                Displacement Detail Layer
+          {caveData.pickedSurfaceOverride && (
+            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-btn)] bg-[#192836] border border-[#2d4c68] text-[11px] text-[#79d6f0]">
+              <span className="capitalize">
+                Picked Surface: {caveData.pickedSurfaceOverride.replace('-', ' ')}
               </span>
               <button
                 type="button"
                 onClick={() =>
-                  onChangeCaveData('Toggle Cave Displacement Visibility', {
+                  onChangeCaveData('Clear Picked Cave Surface', {
                     ...caveData,
-                    displacementDetail: {
-                      ...caveData.displacementDetail,
-                      visible: !caveData.displacementDetail.visible,
-                    },
+                    pickedSurfaceOverride: null,
                   })
                 }
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-btn)] border text-[10px] cursor-pointer ${
-                  caveData.displacementDetail.visible
-                    ? 'bg-[#1c2b28] text-[#34d399] border-[#2b4c42]'
-                    : 'bg-[#181b20] text-[#8d96a3] border-[#282e36]'
-                }`}
+                className="text-[10px] underline hover:text-white cursor-pointer"
               >
-                {caveData.displacementDetail.visible ? (
-                  <>
-                    <Eye className="w-3 h-3" />
-                    <span>Visible</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="w-3 h-3" />
-                    <span>Hidden</span>
-                  </>
-                )}
+                Clear Pick
               </button>
             </div>
+          )}
 
+          <LayerManagerPanel
+            layers={unifiedLayers}
+            activeLayerId={activeLayerId}
+            isMixerActive={volumetricTool === 'mixer-cave'}
+            draftRecipe={draftMixerRecipe}
+            mixerDirty={mixerDirty}
+            caveData={caveData}
+            caveOpeningBlend={caveOpeningBlend}
+            defaultFilter="cave"
+            onSelectActiveLayer={onSelectActiveLayer}
+            onChangeLayer={onChangeUnifiedLayer}
+            onAddLayer={onAddUnifiedLayer}
+            onDuplicateLayer={onDuplicateUnifiedLayer}
+            onDeleteLayer={onDeleteUnifiedLayer}
+            onMoveLayer={onMoveUnifiedLayer}
+            onFlattenSelected={onFlattenUnifiedLayers}
+            onAttachDisplacementFromGallery={onAttachDisplacementToLayer}
+            onOpenGalleryForSource={onOpenGallery}
+            onPreviewMixerRecipe={onPreviewMixerRecipe}
+            onApplyMixerRecipe={onApplyMixerRecipe}
+            onCancelMixerPreview={onCancelMixerPreview}
+            onChangeCaveData={onChangeCaveData}
+            onChangeCaveOpeningBlend={onChangeCaveOpeningBlend}
+          />
+
+          <section id="inspector-section-cave-displacement" className="space-y-2.5 pt-3 border-t border-[#282e36]">
             {caveData.displacementDetail.visible && (
               <SliderField
                 label="Detail Paint Strength"
@@ -1719,6 +1367,26 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <span>Spline Paths &amp; Tunnels ({paths.length})</span>
           </div>
 
+          {/* Accessible Path Type Legend (Icon + Text, non-color-only) */}
+          <div className="grid grid-cols-2 gap-1 text-[10px] bg-[#101419] border border-[#242a32] rounded-[var(--radius-btn)] p-2">
+            <div className="flex items-center gap-1.5 text-[#fbbf24]">
+              <Box className="w-3 h-3 shrink-0" />
+              <span>Road: Mesh only</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[#a78bfa]">
+              <ArrowLeftRight className="w-3 h-3 shrink-0" />
+              <span>Bridge: Deck &amp; piers</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[#38bdf8]">
+              <Droplets className="w-3 h-3 shrink-0" />
+              <span>River: Carve &amp; remove</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[#34d399]">
+              <Mountain className="w-3 h-3 shrink-0" />
+              <span>Path/Shore: Terrain bake</span>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -1731,34 +1399,96 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <button
               type="button"
               onClick={onBakePaths}
-              disabled={!paths.some((p) => p.kind !== 'cave-tunnel' && p.kind !== 'bridge' && p.points.length >= 2)}
+              disabled={
+                !paths.some(
+                  (p) =>
+                    p.enabled !== false &&
+                    (p.kind === 'footpath' || p.kind === 'shoreline') &&
+                    p.points.length >= 2
+                )
+              }
+              title="Bakes Footpath & Shoreline splines into terrain (never alters Road, Bridge, or River)"
               className="min-h-[36px] flex items-center justify-center gap-1.5 py-1.5 rounded-[var(--radius-btn)] bg-[#222b36] hover:bg-[#2b3746] disabled:opacity-40 text-[#38bdf8] border border-[#33485e] text-xs font-medium cursor-pointer"
             >
               <Mountain className="w-3.5 h-3.5" />
-              <span>Bake to Terrain</span>
+              <span>Bake Paths</span>
             </button>
           </div>
 
           {selectedPath && (
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                disabled={selectedPath.points.length < 2}
-                onClick={() => onGeneratePathMesh(selectedPath.id)}
-                className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c37] disabled:opacity-40 text-[#79d6f0] border border-[#2f4558] text-[11px] cursor-pointer"
-              >
-                <Box className="w-3.5 h-3.5" />
-                <span>Generate Path Mesh</span>
-              </button>
-              <button
-                type="button"
-                disabled={selectedPath.kind !== 'cave-tunnel' || selectedPath.points.length < 2}
-                onClick={() => onGenerateTunnelSdf(selectedPath.id)}
-                className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] disabled:opacity-40 text-[#f59e0b] border border-[#524023] text-[11px] font-medium cursor-pointer"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>Generate SDF Tunnel</span>
-              </button>
+            <div className="space-y-1.5">
+              {selectedPath.kind === 'road' && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={selectedPath.points.length < 2}
+                    onClick={() => onGeneratePathMesh(selectedPath.id)}
+                    className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#282114] hover:bg-[#352b19] disabled:opacity-40 text-[#fbbf24] border border-[#564322] text-[11px] font-medium cursor-pointer"
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    <span>Build Road Mesh</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedPath.points.length < 2}
+                    onClick={() => onRoadLevelCorridor(selectedPath.id)}
+                    title="Optional separate undoable terrain grading under road corridor"
+                    className="min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c37] disabled:opacity-40 text-[#9dddf5] border border-[#2f4558] text-[11px] cursor-pointer"
+                  >
+                    <Mountain className="w-3.5 h-3.5" />
+                    <span>Level Corridor</span>
+                  </button>
+                </div>
+              )}
+
+              {selectedPath.kind === 'bridge' && (
+                <button
+                  type="button"
+                  disabled={selectedPath.points.length < 2}
+                  onClick={() => onGeneratePathMesh(selectedPath.id)}
+                  className="w-full min-h-[34px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#221d33] hover:bg-[#2d2645] disabled:opacity-40 text-[#c4b5fd] border border-[#443869] text-[11px] font-medium cursor-pointer"
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  <span>Build Bridge &amp; Overhang Mesh</span>
+                </button>
+              )}
+
+              {selectedPath.kind === 'river' && (
+                <button
+                  type="button"
+                  disabled={selectedPath.points.length < 2}
+                  onClick={() => onApplyRiverPath(selectedPath.id)}
+                  title="Carves banks & bed, paints material channels, and removes guide spline in 1 atomic Undo"
+                  className="w-full min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#152c38] hover:bg-[#1b3a4a] disabled:opacity-40 text-[#38bdf8] border border-[#2c5e78] text-xs font-medium cursor-pointer"
+                >
+                  <Droplets className="w-3.5 h-3.5" />
+                  <span>Apply River &amp; Remove Guide</span>
+                </button>
+              )}
+
+              {(selectedPath.kind === 'footpath' || selectedPath.kind === 'shoreline') && (
+                <button
+                  type="button"
+                  disabled={selectedPath.points.length < 2}
+                  onClick={() => onGeneratePathMesh(selectedPath.id)}
+                  className="w-full min-h-[34px] flex items-center justify-center gap-1 rounded-[var(--radius-btn)] bg-[#1b222a] hover:bg-[#232c37] disabled:opacity-40 text-[#79d6f0] border border-[#2f4558] text-[11px] cursor-pointer"
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  <span>Preview Strip Mesh</span>
+                </button>
+              )}
+
+              {selectedPath.kind === 'cave-tunnel' && (
+                <button
+                  type="button"
+                  disabled={selectedPath.points.length < 2}
+                  onClick={() => onGenerateTunnelSdf(selectedPath.id)}
+                  className="w-full min-h-[36px] flex items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] disabled:opacity-40 text-[#f59e0b] border border-[#524023] text-xs font-medium cursor-pointer"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Carve Open SDF Tunnel</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -1777,6 +1507,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             ) : (
               paths.map((p) => {
                 const isSelected = selectedPath?.id === p.id;
+                const badgeColor =
+                  p.kind === 'river'
+                    ? 'text-[#38bdf8] border-[#29536a] bg-[#13222c]'
+                    : p.kind === 'road'
+                      ? 'text-[#fbbf24] border-[#54401e] bg-[#241d11]'
+                      : p.kind === 'bridge'
+                        ? 'text-[#c4b5fd] border-[#433666] bg-[#1e192d]'
+                        : p.kind === 'cave-tunnel'
+                          ? 'text-[#fb7185] border-[#5e2934] bg-[#291419]'
+                          : 'text-[#34d399] border-[#265242] bg-[#13241d]';
                 return (
                   <div
                     key={p.id}
@@ -1788,9 +1528,25 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-[#e6e8eb] truncate">{p.name}</div>
-                      <div className="text-[11px] text-[#7e8794] tabular-nums capitalize">
-                        {p.kind.replace('-', ' ')} · {p.points.length} pts · {p.width.toFixed(1)}m
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-btn)] border text-[9.5px] font-medium uppercase shrink-0 ${badgeColor}`}
+                        >
+                          {p.kind === 'river' ? (
+                            <Droplets className="w-2.5 h-2.5" />
+                          ) : p.kind === 'bridge' ? (
+                            <ArrowLeftRight className="w-2.5 h-2.5" />
+                          ) : p.kind === 'cave-tunnel' ? (
+                            <Box className="w-2.5 h-2.5" />
+                          ) : (
+                            <Route className="w-2.5 h-2.5" />
+                          )}
+                          <span>{p.kind.replace('-', ' ')}</span>
+                        </span>
+                        <span className="font-medium text-[#e6e8eb] truncate">{p.name}</span>
+                      </div>
+                      <div className="text-[11px] text-[#7e8794] tabular-nums mt-0.5">
+                        {p.points.length} pts · {p.width.toFixed(1)}m wide
                       </div>
                     </div>
                     <button
@@ -1844,12 +1600,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   onChange={(e) => onUpdatePath(selectedPath.id, { kind: e.target.value as PathKind })}
                   className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-2 py-1 text-xs text-white"
                 >
-                  <option value="road">Road</option>
-                  <option value="river">River</option>
-                  <option value="footpath">Footpath</option>
-                  <option value="shoreline">Shoreline</option>
-                  <option value="bridge">Elevated Bridge (Mesh)</option>
-                  <option value="cave-tunnel">Cave Tunnel (Swept SDF)</option>
+                  <option value="road">Road (Standalone Mesh)</option>
+                  <option value="river">River (Bank Curve &amp; Carve)</option>
+                  <option value="footpath">Footpath (Terrain Bake)</option>
+                  <option value="shoreline">Shoreline (Terrain Bake)</option>
+                  <option value="bridge">Bridge &amp; Overhang (Standalone Mesh)</option>
+                  <option value="cave-tunnel">Cave Tunnel (Open Swept SDF)</option>
                 </select>
               </label>
 
@@ -1889,63 +1645,745 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 onChange={(tension) => onUpdatePath(selectedPath.id, { tension })}
               />
 
-              {selectedPath.kind === 'cave-tunnel' && (
-                <div className="space-y-2.5 pt-2 border-t border-[#242931]">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#f59e0b]">
-                    Cave Tunnel Cross-Section
-                  </div>
-                  <div className="grid grid-cols-2 gap-1 text-[11px]">
-                    {(['arched', 'circular', 'elliptical', 'rounded-box'] as TunnelProfileShape[]).map((sh) => (
-                      <button
-                        key={sh}
-                        type="button"
-                        onClick={() => onUpdatePath(selectedPath.id, { profileShape: sh })}
-                        className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
-                          (selectedPath.profileShape ?? 'arched') === sh
-                            ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
-                            : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
-                        }`}
+              {/* Road Standalone Mesh Profile */}
+              {selectedPath.kind === 'road' && (() => {
+                const road = normalizeRoadProfile(selectedPath.roadProfile);
+                const updateRoad = (patch: Partial<RoadPathProfile>) =>
+                  onUpdatePath(selectedPath.id, { roadProfile: { ...road, ...patch } });
+                return (
+                  <div className="space-y-2.5 pt-2.5 border-t border-[#242931]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#fbbf24]">
+                        Road Standalone Profile
+                      </span>
+                      <span className="text-[10px] text-[#8d96a3]">Never Baked</span>
+                    </div>
+                    <SliderField
+                      label="Left Shoulder Width"
+                      value={road.shoulderLeftWidth}
+                      min={0}
+                      max={5}
+                      step={0.1}
+                      unit=" m"
+                      onChange={(shoulderLeftWidth) => updateRoad({ shoulderLeftWidth })}
+                    />
+                    <SliderField
+                      label="Right Shoulder Width"
+                      value={road.shoulderRightWidth}
+                      min={0}
+                      max={5}
+                      step={0.1}
+                      unit=" m"
+                      onChange={(shoulderRightWidth) => updateRoad({ shoulderRightWidth })}
+                    />
+                    <SliderField
+                      label="Crown Height"
+                      value={road.crownHeight}
+                      min={0}
+                      max={0.6}
+                      step={0.02}
+                      unit=" m"
+                      onChange={(crownHeight) => updateRoad({ crownHeight })}
+                    />
+                    <SliderField
+                      label="Deck Thickness"
+                      value={road.deckThickness}
+                      min={0.1}
+                      max={1.5}
+                      step={0.04}
+                      unit=" m"
+                      onChange={(deckThickness) => updateRoad({ deckThickness })}
+                    />
+                    <SliderField
+                      label="Kerb Width"
+                      value={road.kerbWidth}
+                      min={0}
+                      max={0.8}
+                      step={0.04}
+                      unit=" m"
+                      onChange={(kerbWidth) => updateRoad({ kerbWidth })}
+                    />
+                    <SliderField
+                      label="Kerb Height"
+                      value={road.kerbHeight}
+                      min={0}
+                      max={0.45}
+                      step={0.02}
+                      unit=" m"
+                      onChange={(kerbHeight) => updateRoad({ kerbHeight })}
+                    />
+                    <SliderField
+                      label="Outer Skirt Drop"
+                      value={road.edgeDrop}
+                      min={0.05}
+                      max={2.5}
+                      step={0.05}
+                      unit=" m"
+                      onChange={(edgeDrop) => updateRoad({ edgeDrop })}
+                    />
+                    <SliderField
+                      label="Longitudinal UV Scale"
+                      value={road.uvScale}
+                      min={0.05}
+                      max={1.5}
+                      step={0.05}
+                      onChange={(uvScale) => updateRoad({ uvScale })}
+                    />
+                    <label className="block space-y-1 text-xs">
+                      <span className="text-[11px] text-[#9aa3af]">Road Surface Material</span>
+                      <select
+                        value={road.materialId}
+                        onChange={(e) => updateRoad({ materialId: e.target.value })}
+                        className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-2 py-1 text-xs text-white"
                       >
-                        {sh.replace('-', ' ')}
-                      </button>
-                    ))}
+                        <option value="cobble">Cobble</option>
+                        <option value="granite">Granite</option>
+                        <option value="alpine-rock">Alpine Rock</option>
+                        <option value="basalt">Basalt</option>
+                        <option value="packed-dirt">Packed Dirt</option>
+                      </select>
+                    </label>
                   </div>
-                  <SliderField
-                    label="Tunnel Height"
-                    value={selectedPath.height ?? 3.8}
-                    min={1.8}
-                    max={10}
-                    step={0.2}
-                    unit=" m"
-                    onChange={(height) => onUpdatePath(selectedPath.id, { height })}
-                  />
-                  <SliderField
-                    label="Roof Curvature"
-                    value={selectedPath.roofCurvature ?? 0.65}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(roofCurvature) => onUpdatePath(selectedPath.id, { roofCurvature })}
-                  />
-                  <SliderField
-                    label="Floor Flatness"
-                    value={selectedPath.floorFlatness ?? 0.75}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(floorFlatness) => onUpdatePath(selectedPath.id, { floorFlatness })}
-                  />
-                  <SliderField
-                    label="Portal Rim Flare"
-                    value={selectedPath.portalRadius ?? 1.2}
-                    min={0}
-                    max={4}
-                    step={0.2}
-                    unit=" m"
-                    onChange={(portalRadius) => onUpdatePath(selectedPath.id, { portalRadius })}
-                  />
-                </div>
-              )}
+                );
+              })()}
+
+              {/* Bridge & Overhang Standalone Mesh Profile */}
+              {selectedPath.kind === 'bridge' && (() => {
+                const br = normalizeBridgeProfile(selectedPath.bridgeProfile);
+                const updateBr = (patch: Partial<BridgePathProfile>) =>
+                  onUpdatePath(selectedPath.id, { bridgeProfile: { ...br, ...patch } });
+                return (
+                  <div className="space-y-2.5 pt-2.5 border-t border-[#242931]">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#c4b5fd]">
+                      Bridge &amp; Overhang Geometry
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                      {(['piers', 'arch', 'cantilever', 'none'] as BridgeSupportMode[]).map((sm) => (
+                        <button
+                          key={sm}
+                          type="button"
+                          onClick={() => updateBr({ supportMode: sm })}
+                          className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                            br.supportMode === sm
+                              ? 'bg-[#221d33] text-[#c4b5fd] border-[#443869]'
+                              : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                          }`}
+                        >
+                          {sm}
+                        </button>
+                      ))}
+                    </div>
+                    <SliderField
+                      label="Deck Thickness"
+                      value={br.deckThickness}
+                      min={0.2}
+                      max={2.2}
+                      step={0.05}
+                      unit=" m"
+                      onChange={(deckThickness) => updateBr({ deckThickness })}
+                    />
+                    <SliderField
+                      label="Span Camber Lift"
+                      value={br.camber}
+                      min={0}
+                      max={2.0}
+                      step={0.05}
+                      unit=" m"
+                      onChange={(camber) => updateBr({ camber })}
+                    />
+                    <SliderField
+                      label="Terrain Clearance"
+                      value={br.clearanceHeight}
+                      min={0.4}
+                      max={14}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(clearanceHeight) => updateBr({ clearanceHeight })}
+                    />
+                    <SliderField
+                      label="Start Overhang"
+                      value={br.overhangStart}
+                      min={0}
+                      max={10}
+                      step={0.25}
+                      unit=" m"
+                      onChange={(overhangStart) => updateBr({ overhangStart })}
+                    />
+                    <SliderField
+                      label="End Overhang"
+                      value={br.overhangEnd}
+                      min={0}
+                      max={10}
+                      step={0.25}
+                      unit=" m"
+                      onChange={(overhangEnd) => updateBr({ overhangEnd })}
+                    />
+                    {(br.supportMode === 'piers' || br.supportMode === 'arch') && (
+                      <>
+                        <SliderField
+                          label="Pier Spacing"
+                          value={br.pierSpacing}
+                          min={3}
+                          max={24}
+                          step={0.5}
+                          unit=" m"
+                          onChange={(pierSpacing) => updateBr({ pierSpacing })}
+                        />
+                        <SliderField
+                          label="Pier Width"
+                          value={br.pierWidth}
+                          min={0.3}
+                          max={2.5}
+                          step={0.05}
+                          unit=" m"
+                          onChange={(pierWidth) => updateBr({ pierWidth })}
+                        />
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* River Detailed Channel & Bank Curve Configurator */}
+              {selectedPath.kind === 'river' && (() => {
+                const river = normalizeRiverProfile(selectedPath.riverProfile);
+                const updateRiver = (patch: Partial<RiverPathProfile>) =>
+                  onUpdatePath(selectedPath.id, { riverProfile: { ...river, ...patch } });
+                const pts = river.bankCurvePoints;
+                const p1 = pts[1] ?? { t: 0.28, y: 0.2 };
+                const p2 = pts[Math.max(1, pts.length - 2)] ?? { t: 0.65, y: 0.72 };
+                const updateCurveMid = (idx: number, nextPt: RiverBankCurvePoint) => {
+                  const copy = pts.map((p, i) => (i === idx ? nextPt : { ...p }));
+                  updateRiver({ bankCurvePoints: copy });
+                };
+                const curveSamplePath = Array.from({ length: 25 }, (_, i) => {
+                  const u = i / 24;
+                  const yVal = evaluateRiverBankCurve(
+                    pts,
+                    u,
+                    river.curveInterpolation,
+                    river.bankSteepness
+                  );
+                  const sx = 8 + u * 184;
+                  const sy = 76 - yVal * 64;
+                  return `${i === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+                }).join(' ');
+
+                return (
+                  <div className="space-y-2.5 pt-2.5 border-t border-[#242931]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#38bdf8]">
+                        River Channel &amp; Banks
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRiver({
+                            bankCurvePoints: DEFAULT_RIVER_BANK_CURVE.map((pt) => ({ ...pt })),
+                            curveInterpolation: 'smooth',
+                          })
+                        }
+                        className="text-[10px] text-[#8d96a3] hover:text-white underline cursor-pointer"
+                      >
+                        Reset Curve
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                      {(['follow-terrain', 'absolute-spline'] as const).map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => updateRiver({ elevationMode: em })}
+                          className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                            river.elevationMode === em
+                              ? 'bg-[#152c38] text-[#38bdf8] border-[#2c5e78]'
+                              : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                          }`}
+                        >
+                          {em === 'follow-terrain' ? 'Follow Terrain' : 'Spline Height'}
+                        </button>
+                      ))}
+                    </div>
+
+                    <SliderField
+                      label="Bed Width"
+                      value={river.bedWidth}
+                      min={0.8}
+                      max={16}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(bedWidth) => updateRiver({ bedWidth })}
+                    />
+                    <SliderField
+                      label="Bed Depth"
+                      value={river.bedDepth}
+                      min={0.3}
+                      max={8}
+                      step={0.1}
+                      unit=" m"
+                      onChange={(bedDepth) => updateRiver({ bedDepth })}
+                    />
+                    <SliderField
+                      label="Bed Flatness"
+                      value={river.bedFlatness}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      onChange={(bedFlatness) => updateRiver({ bedFlatness })}
+                    />
+                    <SliderField
+                      label="Left Bank Width"
+                      value={river.bankLeftWidth}
+                      min={0.5}
+                      max={16}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(bankLeftWidth) => updateRiver({ bankLeftWidth })}
+                    />
+                    <SliderField
+                      label="Right Bank Width"
+                      value={river.bankRightWidth}
+                      min={0.5}
+                      max={16}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(bankRightWidth) => updateRiver({ bankRightWidth })}
+                    />
+                    <SliderField
+                      label="Bank Asymmetry (L ↔ R)"
+                      value={river.asymmetry}
+                      min={-0.85}
+                      max={0.85}
+                      step={0.05}
+                      onChange={(asymmetry) => updateRiver({ asymmetry })}
+                    />
+                    <SliderField
+                      label="Bank Steepness"
+                      value={river.bankSteepness}
+                      min={0.3}
+                      max={2.8}
+                      step={0.05}
+                      onChange={(bankSteepness) => updateRiver({ bankSteepness })}
+                    />
+                    <SliderField
+                      label="Edge Blend Softness"
+                      value={river.edgeSoftness}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      onChange={(edgeSoftness) => updateRiver({ edgeSoftness })}
+                    />
+                    <SliderField
+                      label="Longitudinal Grade"
+                      value={river.longitudinalGrade}
+                      min={-2}
+                      max={2}
+                      step={0.05}
+                      unit=" m/10m"
+                      onChange={(longitudinalGrade) => updateRiver({ longitudinalGrade })}
+                    />
+                    <SliderField
+                      label="Bank Rim Berm"
+                      value={river.bermHeight}
+                      min={0}
+                      max={1.8}
+                      step={0.05}
+                      unit=" m"
+                      onChange={(bermHeight) => updateRiver({ bermHeight })}
+                    />
+                    <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
+                      <SliderField
+                        label="Bank Noise"
+                        value={river.bankNoiseAmount}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        onChange={(bankNoiseAmount) => updateRiver({ bankNoiseAmount })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRiver({ bankSeed: Math.floor(Math.random() * 8999) + 100 })
+                        }
+                        title="Reroll Bank Noise Seed"
+                        className="min-h-[30px] px-2 rounded-[var(--radius-btn)] bg-[#1a2027] border border-[#2c343e] text-[10px] text-[#c7cdd6] hover:text-white cursor-pointer"
+                      >
+                        <Shuffle className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    {/* Bed & Bank Material Channel selectors */}
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[#9aa3af]">Bed Channel</span>
+                        <select
+                          value={river.bedMaterialChannel}
+                          onChange={(e) =>
+                            updateRiver({
+                              bedMaterialChannel: Number(e.target.value) as MaterialChannel,
+                            })
+                          }
+                          className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-white"
+                        >
+                          <option value={0}>Ch 1 · Grass</option>
+                          <option value={1}>Ch 2 · Rock</option>
+                          <option value={2}>Ch 3 · Sand/Silt</option>
+                          <option value={3}>Ch 4 · Snow/Gravel</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[#9aa3af]">Bank Channel</span>
+                        <select
+                          value={river.bankMaterialChannel}
+                          onChange={(e) =>
+                            updateRiver({
+                              bankMaterialChannel: Number(e.target.value) as MaterialChannel,
+                            })
+                          }
+                          className="w-full bg-[#161a20] border border-[#2c343e] rounded-[var(--radius-input)] px-1.5 py-1 text-[11px] text-white"
+                        >
+                          <option value={0}>Ch 1 · Grass</option>
+                          <option value={1}>Ch 2 · Rock</option>
+                          <option value={2}>Ch 3 · Sand/Silt</option>
+                          <option value={3}>Ch 4 · Snow/Gravel</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    {/* Inline SVG Bank Cross-Section Curve Editor */}
+                    <div className="npanel-subsurface border border-[#242a32] rounded-[var(--radius-btn)] p-2 space-y-2">
+                      <div className="flex items-center justify-between text-[10px] text-[#9aa3af]">
+                        <span>Bank Profile Curve (Bed → Outer Rim)</span>
+                        <span className="tabular-nums text-[#38bdf8] capitalize">
+                          {river.curveInterpolation}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 text-[10px]">
+                        {(['smooth', 'linear', 'terraced'] as RiverCurveInterpolation[]).map((ci) => (
+                          <button
+                            key={ci}
+                            type="button"
+                            onClick={() => updateRiver({ curveInterpolation: ci })}
+                            className={`min-h-[26px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                              river.curveInterpolation === ci
+                                ? 'bg-[#152c38] text-[#38bdf8] border-[#2c5e78]'
+                                : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                            }`}
+                          >
+                            {ci}
+                          </button>
+                        ))}
+                      </div>
+                      <svg
+                        viewBox="0 0 200 84"
+                        role="img"
+                        aria-label="River bank cross-section profile curve"
+                        className="w-full h-20 bg-[#0d1116] border border-[#232b35] rounded cursor-crosshair"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const nx = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left - 8) / (rect.width - 16)));
+                          const ny = Math.max(0.02, Math.min(0.98, 1 - (e.clientY - rect.top - 12) / (rect.height - 20)));
+                          const idx = nx < 0.5 ? 1 : Math.max(1, pts.length - 2);
+                          updateCurveMid(idx, { t: Number(nx.toFixed(2)), y: Number(ny.toFixed(2)) });
+                        }}
+                      >
+                        <line x1="8" y1="76" x2="192" y2="76" stroke="#24303c" strokeWidth="1" />
+                        <line x1="8" y1="12" x2="8" y2="76" stroke="#24303c" strokeWidth="1" />
+                        <path d={curveSamplePath} fill="none" stroke="#38bdf8" strokeWidth="2" />
+                        {pts.map((pt, i) => (
+                          <circle
+                            key={i}
+                            cx={8 + pt.t * 184}
+                            cy={76 - pt.y * 64}
+                            r={i === 0 || i === pts.length - 1 ? 3 : 4}
+                            fill={i === 0 || i === pts.length - 1 ? '#64748b' : '#fbbf24'}
+                          />
+                        ))}
+                      </svg>
+                      <div className="grid grid-cols-2 gap-2">
+                        <SliderField
+                          label="Inner Knee Y"
+                          value={p1.y}
+                          min={0.02}
+                          max={0.95}
+                          step={0.02}
+                          onChange={(y) => updateCurveMid(1, { ...p1, y })}
+                        />
+                        <SliderField
+                          label="Upper Shoulder Y"
+                          value={p2.y}
+                          min={0.05}
+                          max={0.98}
+                          step={0.02}
+                          onChange={(y) =>
+                            updateCurveMid(Math.max(1, pts.length - 2), { ...p2, y })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {selectedPath.kind === 'cave-tunnel' && (() => {
+                const tCfg = normalizeTunnelConfig(selectedPath.tunnelConfig);
+                const updateTCfg = (patch: Partial<CaveTunnelConfig>) =>
+                  onUpdatePath(selectedPath.id, { tunnelConfig: { ...tCfg, ...patch } });
+                const formationsUnlocked =
+                  tCfg.smoothnessRoughness >= tCfg.roughnessFormationThreshold;
+                const tunnelFormationCount = tunnelFormations.filter(
+                  (f) => f.pathId === selectedPath.id
+                ).length;
+
+                return (
+                  <div className="space-y-2.5 pt-2 border-t border-[#242931]">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#f59e0b]">
+                      Cave Tunnel Cross-Section
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                      {(['arched', 'circular', 'elliptical', 'rounded-box'] as TunnelProfileShape[]).map((sh) => (
+                        <button
+                          key={sh}
+                          type="button"
+                          onClick={() => onUpdatePath(selectedPath.id, { profileShape: sh })}
+                          className={`min-h-[30px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                            (selectedPath.profileShape ?? 'arched') === sh
+                              ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
+                              : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                          }`}
+                        >
+                          {sh.replace('-', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                    <SliderField
+                      label="Tunnel Height"
+                      value={selectedPath.height ?? 3.8}
+                      min={1.8}
+                      max={10}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(height) => onUpdatePath(selectedPath.id, { height })}
+                    />
+                    <SliderField
+                      label="Roof Curvature"
+                      value={selectedPath.roofCurvature ?? 0.65}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      onChange={(roofCurvature) => onUpdatePath(selectedPath.id, { roofCurvature })}
+                    />
+                    <SliderField
+                      label="Floor Flatness"
+                      value={selectedPath.floorFlatness ?? 0.75}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      onChange={(floorFlatness) => onUpdatePath(selectedPath.id, { floorFlatness })}
+                    />
+                    <SliderField
+                      label="Portal Rim Flare"
+                      value={selectedPath.portalRadius ?? 1.2}
+                      min={0}
+                      max={4}
+                      step={0.2}
+                      unit=" m"
+                      onChange={(portalRadius) => onUpdatePath(selectedPath.id, { portalRadius })}
+                    />
+
+                    {/* Open Boundary Exits & Smoothness <-> Geological Roughness */}
+                    <div className="pt-2 border-t border-[#242931] space-y-2">
+                      <label className="flex items-center justify-between text-xs text-[#c7cdd6] cursor-pointer">
+                        <span>Open Boundary Exits (No End Caps)</span>
+                        <input
+                          type="checkbox"
+                          checked={tCfg.openBoundaryAllowed}
+                          onChange={(e) =>
+                            updateTCfg({ openBoundaryAllowed: e.target.checked })
+                          }
+                          className="accent-[#f59e0b] w-4 h-4"
+                        />
+                      </label>
+
+                      <SliderField
+                        label="Smoothness ↔ Bedrock Roughness"
+                        value={tCfg.smoothnessRoughness}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        onChange={(smoothnessRoughness) =>
+                          updateTCfg({ smoothnessRoughness })
+                        }
+                      />
+                      <p className="text-[10px] text-[#7e8794]">
+                        0.00 Smooth carved bore ↔ 1.00 Rugged rock fractures.
+                        {!formationsUnlocked &&
+                          ` Procedural formations unlock above ${tCfg.roughnessFormationThreshold.toFixed(2)} roughness.`}
+                      </p>
+
+                      {formationsUnlocked && (
+                        <div className="npanel-subsurface border border-[#3a2f1d] rounded-[var(--radius-btn)] p-2.5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#fbbf24]">
+                              Procedural Formations ({tunnelFormationCount})
+                            </span>
+                            <label className="flex items-center gap-1 text-[11px] text-[#c7cdd6] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={tCfg.formations.enabled}
+                                onChange={(e) =>
+                                  updateTCfg({
+                                    formations: {
+                                      ...tCfg.formations,
+                                      enabled: e.target.checked,
+                                    },
+                                  })
+                                }
+                                className="accent-[#f59e0b] w-3.5 h-3.5"
+                              />
+                              <span>Enable</span>
+                            </label>
+                          </div>
+
+                          {tCfg.formations.enabled && (
+                            <div className="space-y-2">
+                              <label className="flex items-center justify-between text-[11px] text-[#c7cdd6] cursor-pointer">
+                                <span>Show in Viewport</span>
+                                <input
+                                  type="checkbox"
+                                  checked={tCfg.formations.visible}
+                                  onChange={(e) =>
+                                    updateTCfg({
+                                      formations: {
+                                        ...tCfg.formations,
+                                        visible: e.target.checked,
+                                      },
+                                    })
+                                  }
+                                  className="accent-[#f59e0b] w-3.5 h-3.5"
+                                />
+                              </label>
+
+                              <div className="grid grid-cols-3 gap-1 text-[10px]">
+                                {(['mixed', 'stalactites', 'dike-intrusion'] as CaveFormationType[]).map(
+                                  (ft) => (
+                                    <button
+                                      key={ft}
+                                      type="button"
+                                      onClick={() =>
+                                        updateTCfg({
+                                          formations: { ...tCfg.formations, type: ft },
+                                        })
+                                      }
+                                      className={`min-h-[26px] rounded-[var(--radius-btn)] capitalize border cursor-pointer ${
+                                        tCfg.formations.type === ft
+                                          ? 'bg-[#2b2419] text-[#f59e0b] border-[#524023]'
+                                          : 'bg-[#111315] text-[#9aa3af] border-[#282e36]'
+                                      }`}
+                                    >
+                                      {ft === 'dike-intrusion' ? 'Dikes' : ft}
+                                    </button>
+                                  )
+                                )}
+                              </div>
+
+                              <SliderField
+                                label="Density"
+                                value={tCfg.formations.density}
+                                min={0.1}
+                                max={1}
+                                step={0.05}
+                                onChange={(density) =>
+                                  updateTCfg({
+                                    formations: { ...tCfg.formations, density },
+                                  })
+                                }
+                              />
+                              <SliderField
+                                label="Clustering"
+                                value={tCfg.formations.clustering}
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                onChange={(clustering) =>
+                                  updateTCfg({
+                                    formations: { ...tCfg.formations, clustering },
+                                  })
+                                }
+                              />
+                              <SliderField
+                                label="Max Length"
+                                value={tCfg.formations.maxLength}
+                                min={tCfg.formations.minLength}
+                                max={6}
+                                step={0.1}
+                                unit=" m"
+                                onChange={(maxLength) =>
+                                  updateTCfg({
+                                    formations: { ...tCfg.formations, maxLength },
+                                  })
+                                }
+                              />
+                              <SliderField
+                                label="Tunnel Clearance"
+                                value={tCfg.formations.tunnelClearance}
+                                min={0.5}
+                                max={3.5}
+                                step={0.1}
+                                unit=" m"
+                                onChange={(tunnelClearance) =>
+                                  updateTCfg({
+                                    formations: { ...tCfg.formations, tunnelClearance },
+                                  })
+                                }
+                              />
+
+                              <div className="flex items-center justify-between text-[11px] gap-2">
+                                <span className="text-[#9aa3af] tabular-nums">
+                                  Seed: {tCfg.formations.seed}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={tCfg.formations.seedLocked}
+                                  onClick={() =>
+                                    updateTCfg({
+                                      formations: {
+                                        ...tCfg.formations,
+                                        seed: Math.floor(Math.random() * 8999) + 100,
+                                      },
+                                    })
+                                  }
+                                  className="px-2 py-1 rounded bg-[#1a2027] border border-[#2c343e] disabled:opacity-40 text-[10px] text-[#c7cdd6] hover:text-white cursor-pointer"
+                                >
+                                  Reroll
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onGenerateTunnelFormations(selectedPath.id)}
+                                  className="min-h-[30px] rounded-[var(--radius-btn)] bg-[#2b2419] hover:bg-[#382e1f] text-[#f59e0b] border border-[#524023] text-[11px] font-medium cursor-pointer"
+                                >
+                                  Generate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onClearTunnelFormations(selectedPath.id)}
+                                  className="min-h-[30px] rounded-[var(--radius-btn)] bg-[#1d171a] hover:bg-[#291e23] text-[#f43f5e] border border-[#452631] text-[11px] cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Control Points Editor */}
               <div className="pt-2 border-t border-[#242931]">
@@ -2038,9 +2476,49 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </section>
       )}
 
-      {/* Scatter Rules Inspector */}
+      {/* Volcanic Virtual Feature Pins Inspector */}
+      {workspace === 'volcanic' && (
+        <section id="inspector-section-volcanic">
+          <VolcanicPinPanel
+            volcanicTool={volcanicTool}
+            pins={volcanicPins}
+            selectedPinId={selectedVolcanicPinId}
+            hasHoverHit={hasVolcanicHoverHit}
+            onSelectPin={onSelectVolcanicPin}
+            onUpdatePin={onUpdateVolcanicPin}
+            onDeletePin={onDeleteVolcanicPin}
+            onSnapPinToHover={onSnapVolcanicPinToHover}
+          />
+        </section>
+      )}
+
+      {/* Vegetation Cards, Particle Layers & Scatter Rules Inspector */}
       {workspace === 'scatter' && (
-        <section id="inspector-section-scatter" className="space-y-3 pt-4 border-t border-[#282e36]">
+        <div className="space-y-4">
+          <section id="inspector-section-vegetation">
+            <VegetationParticlePanel
+              vegetationSystem={vegetationSystem}
+              pendingSprayCount={pendingSprayCount}
+              pendingSpraySecondsLeft={pendingSpraySecondsLeft}
+              activeSpraySourceKind={activeSpraySourceKind}
+              onChangeActiveSpraySourceKind={onChangeActiveSpraySourceKind}
+              scatterKind={scatterKind}
+              onSelectScatterKind={onSelectScatterKind}
+              onForceGroupPendingSpray={onForceGroupPendingSpray}
+              onDiscardPendingSpray={onDiscardPendingSpray}
+              onOpenCardAuthoring={onOpenCardAuthoring}
+              onCreateWholeFieldLayer={onCreateWholeFieldLayer}
+              onSelectActiveLayer={onSelectActiveVegetationLayer}
+              onSelectActiveTemplate={onSelectActiveVegetationTemplate}
+              onUpdateLayer={onUpdateVegetationLayer}
+              onRegenerateLayer={onRegenerateVegetationLayer}
+              onClearLayerExclusion={onClearVegetationLayerExclusion}
+              onDuplicateLayer={onDuplicateVegetationLayer}
+              onDeleteLayer={onDeleteVegetationLayer}
+              onChangeSprayIdleDelay={onChangeSprayIdleDelay}
+            />
+          </section>
+          <section id="inspector-section-scatter" className="space-y-3 pt-4 border-t border-[#282e36]">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7e8794] flex items-center justify-between">
             <span>Rule-Based Scatter</span>
             <span className="text-[#a78bfa] tabular-nums">{scatterCount} total</span>
@@ -2100,7 +2578,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
-        </section>
+          </section>
+        </div>
       )}
 
       {/* Environment, Water Level Controls, Ocean Modifier & Atmosphere Inspector */}
@@ -2176,7 +2655,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           Import Left-Cross Image
                           <input type="file" accept="image/*" className="hidden" onChange={(event) => void importCrossImage(event.target.files?.[0])} />
                         </label>
-                        <button type="button" disabled={!environment.skyCrossImageDataUrl} onClick={() => setCubeCrossOpen(true)} className="min-h-8 px-3 rounded bg-[#222b36] border border-[#33485e] text-xs text-[#9dddf5] disabled:opacity-40">Fit / Assign Faces</button>
+                        <button type="button" disabled={!environment.skyCrossImageDataUrl} onClick={() => openCubeCrossWithSnapshot()} className="min-h-8 px-3 rounded bg-[#222b36] border border-[#33485e] text-xs text-[#9dddf5] disabled:opacity-40 cursor-pointer">Fit / Assign Faces</button>
                       </div>
                       {environment.skyCrossImageDataUrl && <div className="text-[10px] text-[#34d399]">Cross image embedded in the project.</div>}
                     </div>
@@ -2824,6 +3303,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         ? `Valid 4-sided closure · ${perimeterReport.triangleCount} tris · corner gap ${perimeterReport.cornerGapMax.toFixed(3)}m`
                         : `Closure warning: ${perimeterReport.invertedWindingCount} inverted faces`}
                     </div>
+                    {perimeterReport.subtractedApertureCount > 0 && (
+                      <div className="text-[#fbbf24]">
+                        Open tunnel apertures subtracted: {perimeterReport.subtractedApertureCount} (
+                        {perimeterReport.intentionalOpenings.join(', ')})
+                      </div>
+                    )}
                     <div className="text-[#9aa3af]">
                       X [{perimeterReport.bounds.minX.toFixed(1)}..{perimeterReport.bounds.maxX.toFixed(1)}] ·
                       Y [{perimeterReport.bounds.minY.toFixed(1)}..{perimeterReport.bounds.maxY.toFixed(1)}] ·
@@ -2927,8 +3412,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         imageDataUrl={environment.skyCrossImageDataUrl ?? null}
         assignments={environment.skyCrossAssignments}
         grid={environment.skyCrossGrid}
-        onClose={() => setCubeCrossOpen(false)}
-        onApply={(skyCrossAssignments, skyCrossGrid) => onChangeEnvironment({ skyCrossAssignments, skyCrossGrid, skyMode: 'cross' })}
+        onPreviewChange={(skyCrossAssignments, skyCrossGrid) =>
+          onChangeEnvironment({ skyCrossAssignments, skyCrossGrid, skyMode: 'cross' })
+        }
+        onClose={() => {
+          if (cubeCrossSnapshotRef.current) {
+            onChangeEnvironment(cubeCrossSnapshotRef.current);
+            cubeCrossSnapshotRef.current = null;
+          }
+          setCubeCrossOpen(false);
+        }}
+        onApply={(skyCrossAssignments, skyCrossGrid) => {
+          cubeCrossSnapshotRef.current = null;
+          onChangeEnvironment({ skyCrossAssignments, skyCrossGrid, skyMode: 'cross' });
+        }}
       />
     </aside>
   );

@@ -398,6 +398,9 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
   if (frames.size() < 2) return report;
   report.resampledPoints = static_cast<int>(frames.size());
 
+  const float roughness = std::clamp(path.smoothnessRoughness, 0.0f, 1.0f);
+  const bool openBoundary = path.openBoundaryAllowed;
+
   for (size_t i = 0; i < frames.size(); ++i) {
     for (size_t j = i + 8; j < frames.size(); ++j) {
       const float d = std::sqrt(
@@ -412,6 +415,12 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
 
   float minX = 1e9f, minY = 1e9f, minZ = 1e9f;
   float maxX = -1e9f, maxY = -1e9f, maxZ = -1e9f;
+  const int nx = dims[0], ny = dims[1], nz = dims[2];
+  const float volMaxX = origin[0] + static_cast<float>(nx - 1) * voxelSize;
+  const float volMaxY = origin[1] + static_cast<float>(ny - 1) * voxelSize;
+  const float volMaxZ = origin[2] + static_cast<float>(nz - 1) * voxelSize;
+  std::unordered_set<std::string> openingSet;
+
   for (const auto& f : frames) {
     const float pad = std::max(f.halfWidth, f.halfHeight) + 2.5f;
     minX = std::min(minX, f.position.x - pad);
@@ -420,15 +429,23 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
     maxX = std::max(maxX, f.position.x + pad);
     maxY = std::max(maxY, f.position.y + pad);
     maxZ = std::max(maxZ, f.position.z + pad);
+    if (openBoundary) {
+      if (f.position.x - f.halfWidth <= origin[0] + voxelSize * 0.5f) openingSet.insert("west");
+      if (f.position.x + f.halfWidth >= volMaxX - voxelSize * 0.5f) openingSet.insert("east");
+      if (f.position.z - f.halfWidth <= origin[2] + voxelSize * 0.5f) openingSet.insert("north");
+      if (f.position.z + f.halfWidth >= volMaxZ - voxelSize * 0.5f) openingSet.insert("south");
+      if (f.position.y - f.halfHeight <= origin[1] + voxelSize * 0.5f) openingSet.insert("bottom");
+      if (f.position.y + f.halfHeight >= volMaxY - voxelSize * 0.5f) openingSet.insert("top");
+    }
   }
 
-  const int nx = dims[0], ny = dims[1], nz = dims[2];
-  const int x0 = std::max(1, static_cast<int>(std::floor((minX - origin[0]) / voxelSize)));
-  const int x1 = std::min(nx - 2, static_cast<int>(std::ceil((maxX - origin[0]) / voxelSize)));
-  const int y0 = std::max(1, static_cast<int>(std::floor((minY - origin[1]) / voxelSize)));
-  const int y1 = std::min(ny - 2, static_cast<int>(std::ceil((maxY - origin[1]) / voxelSize)));
-  const int z0 = std::max(1, static_cast<int>(std::floor((minZ - origin[2]) / voxelSize)));
-  const int z1 = std::min(nz - 2, static_cast<int>(std::ceil((maxZ - origin[2]) / voxelSize)));
+  const int edgeMargin = openBoundary ? 0 : 1;
+  const int x0 = std::max(edgeMargin, static_cast<int>(std::floor((minX - origin[0]) / voxelSize)));
+  const int x1 = std::min(nx - 1 - edgeMargin, static_cast<int>(std::ceil((maxX - origin[0]) / voxelSize)));
+  const int y0 = std::max(edgeMargin, static_cast<int>(std::floor((minY - origin[1]) / voxelSize)));
+  const int y1 = std::min(ny - 1 - edgeMargin, static_cast<int>(std::ceil((maxY - origin[1]) / voxelSize)));
+  const int z0 = std::max(edgeMargin, static_cast<int>(std::floor((minZ - origin[2]) / voxelSize)));
+  const int z1 = std::min(nz - 1 - edgeMargin, static_cast<int>(std::ceil((maxZ - origin[2]) / voxelSize)));
 
   std::unordered_set<std::string> chunkKeys;
   for (int z = z0; z <= z1; ++z) {
@@ -439,7 +456,8 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
         const float wx = origin[0] + x * voxelSize;
         float bestVoid = 1e9f;
 
-        for (const auto& f : frames) {
+        for (size_t i = 0; i < frames.size(); ++i) {
+          const auto& f = frames[i];
           const float dx = wx - f.position.x;
           const float dy = wy - f.position.y;
           const float dz = wz - f.position.z;
@@ -450,9 +468,19 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
           const float axial = dx * f.tangent.x + dy * f.tangent.y + dz * f.tangent.z;
           const float lx = dx * f.right.x + dy * f.right.y + dz * f.right.z;
           const float ly = dx * f.up.x + dy * f.up.y + dz * f.up.z;
-          const float csDist = evalTunnelCrossSectionSdf(
+          float csDist = evalTunnelCrossSectionSdf(
               lx, ly, f.halfWidth, f.halfHeight, path.profileShape, path.roofCurvature, path.floorFlatness);
-          const float segVoid = std::max(csDist, std::abs(axial) - 0.75f);
+          if (roughness > 1e-4f) {
+            const float n = landscaper::noise::fbm2D(
+                wx * 0.22f + wy * 0.13f, wz * 0.22f - wy * 0.11f, 5151u, 3);
+            csDist += n * roughness * std::min(f.halfWidth, f.halfHeight) * 0.42f;
+          }
+          float cap = std::abs(axial) - 0.85f;
+          if (openBoundary) {
+            if (i == 0 && axial < 0.0f) cap = -0.85f;
+            else if (i + 1 == frames.size() && axial > 0.0f) cap = -0.85f;
+          }
+          const float segVoid = std::max(csDist, cap);
           bestVoid = std::min(bestVoid, segVoid);
         }
 
@@ -475,6 +503,7 @@ TunnelGenerationReport applyCaveTunnelToDenseSdf(
   }
 
   report.touchedChunkKeys.assign(chunkKeys.begin(), chunkKeys.end());
+  report.intentionalBoundaryOpenings.assign(openingSet.begin(), openingSet.end());
   return report;
 }
 

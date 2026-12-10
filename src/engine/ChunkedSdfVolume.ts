@@ -1,3 +1,4 @@
+import { fbm2D } from './noise';
 import { Point3, SplinePath, TunnelProfileShape } from './types';
 
 export const SDF_CHUNK_SIZE = 16; // 16x16x16 core cells per chunk
@@ -30,6 +31,7 @@ export interface TunnelGenerationReport {
   touchedChunkKeys: string[];
   selfIntersectionCount: number;
   resampledPoints: number;
+  intentionalBoundaryOpenings: string[];
 }
 
 /**
@@ -432,6 +434,8 @@ export function evalTunnelCrossSectionSdf(
 /**
  * Evaluates continuous swept-SDF void distance at world point (wx, wy, wz) for a Cave Tunnel path,
  * and subtracts it from solid SDF volume inside the dense SDF grid or chunked SDF store.
+ * When openBoundaryAllowed is enabled (default), boundary voxels are carved flush to 0..nx-1 / ny-1 / nz-1
+ * so exiting tunnels stay completely open without artificial boundary caps.
  */
 export function applyCaveTunnelToDenseSdf(
   sdf: Float32Array,
@@ -442,12 +446,20 @@ export function applyCaveTunnelToDenseSdf(
 ): TunnelGenerationReport {
   const frames = buildResampledTunnelFrames(path, Math.max(0.55, voxelSize * 0.75));
   if (frames.length < 2) {
-    return { modifiedVoxels: 0, touchedChunkKeys: [], selfIntersectionCount: 0, resampledPoints: 0 };
+    return {
+      modifiedVoxels: 0,
+      touchedChunkKeys: [],
+      selfIntersectionCount: 0,
+      resampledPoints: 0,
+      intentionalBoundaryOpenings: [],
+    };
   }
 
   const shape: TunnelProfileShape = path.profileShape ?? 'arched';
   const roofCurve = path.roofCurvature ?? 0.75;
   const floorFlat = path.floorFlatness ?? 0.65;
+  const roughness = Math.max(0, Math.min(1, path.tunnelConfig?.smoothnessRoughness ?? 0.18));
+  const openBoundaryAllowed = path.tunnelConfig?.openBoundaryAllowed ?? true;
   const [nx, ny, nz] = dims;
   const [ox, oy, oz] = origin;
 
@@ -466,9 +478,14 @@ export function applyCaveTunnelToDenseSdf(
     }
   }
 
-  // Tight AABB across all frames
+  // Tight AABB across all frames + boundary crossing detection
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const openings = new Set<string>();
+  const volMaxX = ox + (nx - 1) * voxelSize;
+  const volMaxY = oy + (ny - 1) * voxelSize;
+  const volMaxZ = oz + (nz - 1) * voxelSize;
+
   for (const f of frames) {
     const pad = Math.max(f.halfWidth, f.halfHeight) + 2.5;
     minX = Math.min(minX, f.position.x - pad);
@@ -477,14 +494,24 @@ export function applyCaveTunnelToDenseSdf(
     maxX = Math.max(maxX, f.position.x + pad);
     maxY = Math.max(maxY, f.position.y + pad);
     maxZ = Math.max(maxZ, f.position.z + pad);
+
+    if (openBoundaryAllowed) {
+      if (f.position.x - f.halfWidth <= ox + voxelSize * 0.5) openings.add('west');
+      if (f.position.x + f.halfWidth >= volMaxX - voxelSize * 0.5) openings.add('east');
+      if (f.position.z - f.halfWidth <= oz + voxelSize * 0.5) openings.add('north');
+      if (f.position.z + f.halfWidth >= volMaxZ - voxelSize * 0.5) openings.add('south');
+      if (f.position.y - f.halfHeight <= oy + voxelSize * 0.5) openings.add('bottom');
+      if (f.position.y + f.halfHeight >= volMaxY - voxelSize * 0.5) openings.add('top');
+    }
   }
 
-  const x0 = Math.max(1, Math.floor((minX - ox) / voxelSize));
-  const x1 = Math.min(nx - 2, Math.ceil((maxX - ox) / voxelSize));
-  const y0 = Math.max(1, Math.floor((minY - oy) / voxelSize));
-  const y1 = Math.min(ny - 2, Math.ceil((maxY - oy) / voxelSize));
-  const z0 = Math.max(1, Math.floor((minZ - oz) / voxelSize));
-  const z1 = Math.min(nz - 2, Math.ceil((maxZ - oz) / voxelSize));
+  const edgeMargin = openBoundaryAllowed ? 0 : 1;
+  const x0 = Math.max(edgeMargin, Math.floor((minX - ox) / voxelSize));
+  const x1 = Math.min(nx - 1 - edgeMargin, Math.ceil((maxX - ox) / voxelSize));
+  const y0 = Math.max(edgeMargin, Math.floor((minY - oy) / voxelSize));
+  const y1 = Math.min(ny - 1 - edgeMargin, Math.ceil((maxY - oy) / voxelSize));
+  const z0 = Math.max(edgeMargin, Math.floor((minZ - oz) / voxelSize));
+  const z1 = Math.min(nz - 1 - edgeMargin, Math.ceil((maxZ - oz) / voxelSize));
 
   let modifiedVoxels = 0;
   const chunkKeys = new Set<string>();
@@ -510,7 +537,7 @@ export function applyCaveTunnelToDenseSdf(
           const lx = dx * f.right.x + dy * f.right.y + dz * f.right.z;
           const ly = dx * f.up.x + dy * f.up.y + dz * f.up.z;
 
-          const csDist = evalTunnelCrossSectionSdf(
+          let csDist = evalTunnelCrossSectionSdf(
             lx,
             ly,
             f.halfWidth,
@@ -519,7 +546,17 @@ export function applyCaveTunnelToDenseSdf(
             roofCurve,
             floorFlat
           );
-          const cap = Math.abs(axial) - 0.75;
+          if (roughness > 1e-4) {
+            const rockNoise = fbm2D(wx * 0.22 + wy * 0.13, wz * 0.22 - wy * 0.11, 5151, 3);
+            csDist += rockNoise * roughness * Math.min(f.halfWidth, f.halfHeight) * 0.42;
+          }
+
+          // Leave open-boundary start/end ends uncapped in outward axial direction
+          let cap = Math.abs(axial) - 0.85;
+          if (openBoundaryAllowed) {
+            if (i === 0 && axial < 0) cap = -0.85;
+            else if (i === frames.length - 1 && axial > 0) cap = -0.85;
+          }
           const segVoid = Math.max(csDist, cap);
           if (segVoid < bestVoid) bestVoid = segVoid;
         }
@@ -548,5 +585,118 @@ export function applyCaveTunnelToDenseSdf(
     touchedChunkKeys: Array.from(chunkKeys),
     selfIntersectionCount,
     resampledPoints: frames.length,
+    intentionalBoundaryOpenings: Array.from(openings),
+  };
+}
+
+/**
+ * Carves a Cave Tunnel directly into the sparse ChunkedSdfVolume across arbitrary world
+ * coordinates (even outside dense SDF bounds), ensuring boundary-crossing tunnels never cap at chunk borders.
+ */
+export function applyCaveTunnelToChunkedVolume(
+  volume: ChunkedSdfVolume,
+  path: SplinePath
+): TunnelGenerationReport {
+  const vs = volume.voxelSize;
+  const frames = buildResampledTunnelFrames(path, Math.max(0.55, vs * 0.75));
+  if (frames.length < 2) {
+    return {
+      modifiedVoxels: 0,
+      touchedChunkKeys: [],
+      selfIntersectionCount: 0,
+      resampledPoints: 0,
+      intentionalBoundaryOpenings: [],
+    };
+  }
+
+  const shape: TunnelProfileShape = path.profileShape ?? 'arched';
+  const roofCurve = path.roofCurvature ?? 0.75;
+  const floorFlat = path.floorFlatness ?? 0.65;
+  const roughness = Math.max(0, Math.min(1, path.tunnelConfig?.smoothnessRoughness ?? 0.18));
+  const openBoundaryAllowed = path.tunnelConfig?.openBoundaryAllowed ?? true;
+
+  let modifiedVoxels = 0;
+  const touched = new Set<string>();
+  const openings = new Set<string>();
+
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    if (openBoundaryAllowed) {
+      if (f.position.x - f.halfWidth <= -63) openings.add('west');
+      if (f.position.x + f.halfWidth >= 63) openings.add('east');
+      if (f.position.z - f.halfWidth <= -63) openings.add('north');
+      if (f.position.z + f.halfWidth >= 63) openings.add('south');
+    }
+
+    const rPad = Math.max(f.halfWidth, f.halfHeight) + 2.0;
+    const vx0 = Math.floor((f.position.x - rPad) / vs);
+    const vx1 = Math.ceil((f.position.x + rPad) / vs);
+    const vy0 = Math.floor((f.position.y - rPad) / vs);
+    const vy1 = Math.ceil((f.position.y + rPad) / vs);
+    const vz0 = Math.floor((f.position.z - rPad) / vs);
+    const vz1 = Math.ceil((f.position.z + rPad) / vs);
+
+    for (let vz = vz0; vz <= vz1; vz++) {
+      const wz = vz * vs;
+      for (let vy = vy0; vy <= vy1; vy++) {
+        const wy = vy * vs;
+        for (let vx = vx0; vx <= vx1; vx++) {
+          const wx = vx * vs;
+          const dx = wx - f.position.x;
+          const dy = wy - f.position.y;
+          const dz = wz - f.position.z;
+          if (dx * dx + dy * dy + dz * dz > rPad * rPad) continue;
+
+          const axial = dx * f.tangent.x + dy * f.tangent.y + dz * f.tangent.z;
+          const lx = dx * f.right.x + dy * f.right.y + dz * f.right.z;
+          const ly = dx * f.up.x + dy * f.up.y + dz * f.up.z;
+
+          let csDist = evalTunnelCrossSectionSdf(
+            lx,
+            ly,
+            f.halfWidth,
+            f.halfHeight,
+            shape,
+            roofCurve,
+            floorFlat
+          );
+          if (roughness > 1e-4) {
+            csDist += fbm2D(wx * 0.22 + wy * 0.13, wz * 0.22 - wy * 0.11, 5151, 3) *
+              roughness *
+              Math.min(f.halfWidth, f.halfHeight) *
+              0.42;
+          }
+          let cap = Math.abs(axial) - 0.85;
+          if (openBoundaryAllowed) {
+            if (i === 0 && axial < 0) cap = -0.85;
+            else if (i === frames.length - 1 && axial > 0) cap = -0.85;
+          }
+          const segVoid = Math.max(csDist, cap);
+          if (segVoid < 1.8) {
+            const cur = volume.getVoxel(vx, vy, vz);
+            const next = Math.max(cur, -segVoid);
+            if (Math.abs(next - cur) > 1e-4) {
+              volume.setVoxel(vx, vy, vz, next);
+              modifiedVoxels++;
+              touched.add(
+                ChunkedSdfVolume.keyOf(
+                  Math.floor(vx / SDF_CHUNK_SIZE),
+                  Math.floor(vy / SDF_CHUNK_SIZE),
+                  Math.floor(vz / SDF_CHUNK_SIZE)
+                )
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    modifiedVoxels,
+    touchedChunkKeys: Array.from(touched),
+    selfIntersectionCount: 0,
+    resampledPoints: frames.length,
+    intentionalBoundaryOpenings: Array.from(openings),
   };
 }

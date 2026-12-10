@@ -11,6 +11,8 @@
 #include "core/Png16Writer.hpp"
 #include "core/TerrainDocument.hpp"
 #include "core/TextureMixer.hpp"
+#include "core/VegetationSystem.hpp"
+#include "core/VolcanicPins.hpp"
 #include "core/WaterAndExport.hpp"
 #include "ui/ToolDescriptors.hpp"
 #include "volume/CaveAndTunnel.hpp"
@@ -325,6 +327,14 @@ void testWaterOceanAndPerimeterFillParity() {
   check(std::abs(oceanMesh.positions[1] - (oceanEnv.waterLevel + expectedWave)) < 1e-4f,
         "Ocean vertex height matches evaluateOceanWaveHeight");
 
+  const auto exportedWater = core::buildFlatWaterExportMesh(oceanEnv);
+  check(exportedWater.isFlat && exportedWater.subdivisions == 1 && exportedWater.triangleCount == 2,
+        "GLB export water stays strictly flat 1x1 plane even when Ocean mode is active");
+  for (size_t i = 1; i < exportedWater.positions.size(); i += 3) {
+    check(std::abs(exportedWater.positions[i] - oceanEnv.waterLevel) < 1e-5f,
+          "Exported flat water vertex Y equals exact waterLevel");
+  }
+
   const auto clay = core::generatePureClayRgba(32);
   check(clay.size() == 32 * 32 * 4, "Pure clay RGBA texture populates 32x32x4 buffer");
   double sumR = 0.0;
@@ -357,6 +367,251 @@ void testWaterOceanAndPerimeterFillParity() {
         "Perimeter fill bottomY and outward extension match configured bounds");
 }
 
+void testUnifiedLayersDisplacementAndOpeningBlend() {
+  materials::UnifiedMaterialLayer surf;
+  surf.id = "mix-grass";
+  surf.name = "Alpine Grass";
+  surf.domain = materials::LayerDomain::Surface;
+  surf.ownerId = "surface-terrain";
+  surf.payloadKind = materials::LayerPayloadKind::SurfacePbr;
+  surf.opacity = 1.0f;
+  surf.layerFill = 100.0f;
+  surf.hasDisplacementSource = true;
+  surf.grayscaleDisplacement.enabled = true;
+  surf.grayscaleDisplacement.width = 8;
+  surf.grayscaleDisplacement.height = 8;
+  surf.grayscaleDisplacement.strength = 1.0f;
+  surf.grayscaleDisplacement.samples.assign(64, 0.4f);
+
+  materials::UnifiedMaterialLayer caveCol;
+  caveCol.id = "cave-col-1";
+  caveCol.name = "Cave Moss";
+  caveCol.domain = materials::LayerDomain::Cave;
+  caveCol.ownerId = "cave-1";
+  caveCol.payloadKind = materials::LayerPayloadKind::CaveColour;
+
+  materials::UnifiedMaterialLayer caveOtherOwner = caveCol;
+  caveOtherOwner.id = "cave-col-other";
+  caveOtherOwner.ownerId = "cave-2";
+
+  const auto crossDom = materials::validateSameDomainLayerMerge({surf, caveCol}, {surf.id, caveCol.id});
+  check(!crossDom.ok, "C++ domain merge blocks Surface <-> Cave");
+
+  const auto crossOwner =
+      materials::validateSameDomainLayerMerge({caveCol, caveOtherOwner}, {caveCol.id, caveOtherOwner.id});
+  check(!crossOwner.ok, "C++ domain merge blocks different Cave ownerIds");
+
+  materials::UnifiedMaterialLayer caveSameOwner = caveCol;
+  caveSameOwner.id = "cave-col-2";
+  const auto sameDom =
+      materials::validateSameDomainLayerMerge({caveCol, caveSameOwner}, {caveCol.id, caveSameOwner.id});
+  check(sameDom.ok, "C++ domain merge permits compatible same-owner Cave layers");
+
+  const auto disp100 = materials::evaluateCombinedGrayscaleDisplacement({surf}, 8, materials::LayerDomain::Surface);
+  materials::UnifiedMaterialLayer surfOp20 = surf;
+  surfOp20.opacity = 0.2f;
+  const auto dispOp20 =
+      materials::evaluateCombinedGrayscaleDisplacement({surfOp20}, 8, materials::LayerDomain::Surface);
+  check(disp100.combinedScalar == dispOp20.combinedScalar,
+        "Visual Opacity never affects C++ grayscale displacement");
+
+  materials::UnifiedMaterialLayer surfFill25 = surf;
+  surfFill25.layerFill = 25.0f;
+  const auto dispFill25 =
+      materials::evaluateCombinedGrayscaleDisplacement({surfFill25}, 8, materials::LayerDomain::Surface);
+  check(std::abs(dispFill25.combinedScalar[0] - disp100.combinedScalar[0] * 0.25f) < 1e-4f,
+        "Layer Fill 25% linearly scales C++ combined grayscale displacement");
+
+  materials::CaveOpeningBlendSettings blendCfg{};
+  materials::CaveOpeningBlendSample voidSample{};
+  voidSample.wx = 0.0f;
+  voidSample.wy = 2.0f;
+  voidSample.wz = 0.5f;
+  voidSample.landscapeHeight = 1.0f;
+  voidSample.sdfValue = 1.5f;
+  voidSample.sdfAbove = -0.4f;
+  const auto voidRes = materials::evaluateCaveOpeningBlendField(voidSample, blendCfg);
+  check(voidRes.preservesAperture && voidRes.preservesOverhang &&
+            std::abs(voidRes.targetElevationDelta) < 1e-6f,
+        "C++ Cave opening blend preserves open apertures & overhang ceilings");
+
+  materials::CaveOpeningBlendSample rimSample = voidSample;
+  rimSample.sdfValue = -0.6f;
+  rimSample.sdfAbove = 1.0f;
+  const auto rimRes = materials::evaluateCaveOpeningBlendField(rimSample, blendCfg);
+  check(rimRes.blendWeight > 0.0f && std::abs(rimRes.targetElevationDelta) > 0.0f,
+        "C++ Cave opening blend smoothly integrates solid perimeter lip");
+}
+
+void testSlice3PathsRiverAndOpenTunnels() {
+  // 1. River bank cross-section curve continuity in Smooth, Linear, and Terraced modes
+  const std::vector<core::RiverBankCurvePoint> curvePts{
+      {0.0f, 0.0f}, {0.25f, 0.18f}, {0.6f, 0.72f}, {1.0f, 1.0f}};
+  check(std::abs(core::evaluateRiverBankCurve(curvePts, 0.0f, core::RiverCurveInterp::Smooth, 1.3f)) < 1e-5f &&
+            std::abs(core::evaluateRiverBankCurve(curvePts, 1.0f, core::RiverCurveInterp::Terraced, 1.3f) - 1.0f) < 1e-5f,
+        "C++ River bank curve evaluates continuous [0..1] -> [0..1] endpoints");
+  const float midCurve = core::evaluateRiverBankCurve(curvePts, 0.5f, core::RiverCurveInterp::Linear, 1.0f);
+  check(midCurve > 0.1f && midCurve < 0.9f, "C++ River bank curve produces smooth intermediate slope");
+
+  // 2. Open-ended Cave Tunnel carving flush across SDF boundary + smoothnessRoughness perturbation
+  const int nx = core::kSdfDims[0];
+  const int ny = core::kSdfDims[1];
+  const int nz = core::kSdfDims[2];
+  std::vector<float> solid(static_cast<size_t>(nx) * ny * nz, -2.0f);
+
+  volume::TunnelPathSpec openTun;
+  openTun.id = "open-tun-cpp";
+  openTun.width = 5.0f;
+  openTun.height = 4.0f;
+  openTun.openBoundaryAllowed = true;
+  openTun.smoothnessRoughness = 0.72f;
+  openTun.points = {
+      {0.0f, 4.0f, -core::kHalfWorld},
+      {0.0f, 4.0f, 0.0f},
+      {0.0f, 4.0f, core::kHalfWorld},
+  };
+  const auto tunRep = volume::applyCaveTunnelToDenseSdf(
+      solid, core::kSdfDims, core::kSdfOrigin, core::kSdfVoxelSize, openTun);
+  check(tunRep.modifiedVoxels > 40, "C++ Open tunnel carves SDF volume");
+  check(!tunRep.intentionalBoundaryOpenings.empty(),
+        "C++ Open tunnel reports intentional boundary openings");
+  const int cx = nx / 2;
+  const int cy = static_cast<int>(std::round((4.0f - core::kSdfOrigin[1]) / core::kSdfVoxelSize));
+  check(solid[(0 * ny + cy) * nx + cx] > 0.0f &&
+            solid[((nz - 1) * ny + cy) * nx + cx] > 0.0f,
+        "C++ Open tunnel carves flush through z=0 and z=nz-1 boundary faces without cap");
+
+  // 3. PerimeterClayFill subtracts open tunnel portal apertures
+  core::TerrainDocument alpine(core::TerrainPreset::Alpine);
+  core::PerimeterFillExportOptions fillOpts{};
+  fillOpts.enabled = true;
+  fillOpts.bottomLevel = -2.0f;
+  fillOpts.downwardDepth = 4.0f;
+  fillOpts.outwardExtension = 2.0f;
+
+  core::TunnelPerimeterAperture northAp{};
+  northAp.pathId = "open-tun-cpp";
+  northAp.side = core::ApertureSide::North;
+  northAp.centerX = 0.0f;
+  northAp.centerY = 4.0f;
+  northAp.centerZ = -core::kHalfWorld;
+  northAp.halfWidth = 3.0f;
+  northAp.halfHeight = 2.5f;
+
+  const auto closedFill = core::buildFourSidedPerimeterFillMesh(
+      alpine.heights(), core::kGridSize, core::kWorldSize, fillOpts);
+  const auto openFill = core::buildFourSidedPerimeterFillMesh(
+      alpine.heights(), core::kGridSize, core::kWorldSize, fillOpts, {northAp});
+  const auto openReport = core::validatePerimeterFillMesh(openFill);
+  check(closedFill.subtractedApertureCount == 0 && openFill.subtractedApertureCount > 0 &&
+            !openFill.intentionalOpenings.empty() && openReport.valid,
+        "C++ PerimeterClayFill subtracts matching open tunnel portal apertures cleanly");
+}
+
+void testSlice4VolcanicPinsParity() {
+  for (uint32_t seed : {101u, 202u, 303u, 404u, 4109u}) {
+    const auto layout = core::deriveVentHornitoLayout(seed);
+    check(layout.structureCount >= 1 && layout.structureCount <= 3 &&
+              static_cast<int>(layout.structures.size()) == layout.structureCount,
+          "C++ Vent & Hornito layout strictly yields 1..3 structures");
+    check(layout.internalSeedDepth > 0.5f && layout.internalSeedDepth < 2.2f,
+          "C++ Vent & Hornito derives positive seed-driven internal depth");
+  }
+
+  core::VolcanicPinSpec vhPin;
+  vhPin.id = "vh-cpp-1";
+  vhPin.pinType = core::VolcanicPinType::VentHornito;
+  vhPin.domain = core::VolcanicHostDomain::Surface;
+  vhPin.position = {2.0f, 3.5f, -4.0f};
+  vhPin.surfaceNormal = {0.0f, 1.0f, 0.0f};
+  vhPin.seed = 4109;
+  vhPin.hostBlend = 0.72f;
+  const auto vhMesh = core::buildVolcanicPinMesh(vhPin);
+  check(vhMesh.triangleCount > 40 && vhMesh.structureCount >= 1 && vhMesh.structureCount <= 3,
+        "C++ buildVolcanicPinMesh builds finite PureClay hornito cluster");
+  for (float c : vhMesh.colors) {
+    check(c >= 0.0f && c <= 1.0f, "C++ VolcanicPin colors normalized in [0..1]");
+  }
+
+  core::VolcanicPinSpec craterPin;
+  craterPin.id = "crater-cpp-1";
+  craterPin.pinType = core::VolcanicPinType::Crater;
+  craterPin.domain = core::VolcanicHostDomain::Cave;
+  craterPin.position = {-5.0f, 4.0f, 5.0f};
+  craterPin.surfaceNormal = {0.0f, -0.95f, 0.31f};
+  craterPin.craterParams.bowlDepth = 4.5f;
+  const auto craterMesh = core::buildVolcanicPinMesh(craterPin);
+  check(craterMesh.structureCount == 1 && craterMesh.triangleCount > 80,
+        "C++ Crater pin strictly builds 1 parametric crater along tilted cave normal");
+  for (float p : craterMesh.positions) {
+    check(std::isfinite(p), "C++ Crater mesh vertex positions finite");
+  }
+}
+
+void testSlice5VegetationParity() {
+  std::vector<uint8_t> goodRgba(32 * 32 * 4, 0);
+  for (int y = 8; y < 28; ++y) {
+    for (int x = 10; x < 22; ++x) {
+      size_t idx = static_cast<size_t>(y * 32 + x) * 4;
+      goodRgba[idx] = 80;
+      goodRgba[idx + 1] = 160;
+      goodRgba[idx + 2] = 60;
+      goodRgba[idx + 3] = 255;
+    }
+  }
+  const auto goodVal = core::validatePngCardBuffer(32, 32, goodRgba);
+  check(goodVal.valid && goodVal.hasAlphaChannel && !goodVal.opaqueBackgroundWarning,
+        "C++ validatePngCardBuffer accepts alpha-masked foliage PNG");
+
+  std::vector<uint8_t> opaqueRgba(32 * 32 * 4, 255);
+  const auto opaqueVal = core::validatePngCardBuffer(32, 32, opaqueRgba);
+  check(opaqueVal.opaqueBackgroundWarning,
+        "C++ validatePngCardBuffer flags opaque >=99.2% coverage PNG");
+
+  core::ProceduralVegetationTemplateSpec tpl{};
+  tpl.seed = 5150;
+  const auto cA = core::compileProceduralCardCluster(tpl);
+  const auto cB = core::compileProceduralCardCluster(tpl);
+  check(cA.cardQuads.size() == cB.cardQuads.size() && cA.cardQuads.size() >= 2,
+        "C++ compileProceduralCardCluster deterministic per seed");
+
+  core::TerrainDocument flat(core::TerrainPreset::Flat);
+  core::VegetationWholeFieldSpec posCfg{};
+  posCfg.targetCount = 140;
+  posCfg.clumpingFactor = 0.85f;
+  core::VegetationWholeFieldSpec negCfg = posCfg;
+  negCfg.clumpingFactor = -0.85f;
+
+  const auto posInst = core::distributeWholeFieldInstances(
+      tpl.id, posCfg, 901, flat.heights(), core::kGridSize, core::kWorldSize);
+  const auto negInst = core::distributeWholeFieldInstances(
+      tpl.id, negCfg, 901, flat.heights(), core::kGridSize, core::kWorldSize);
+  check(posInst.size() == 140 && negInst.size() == 140,
+        "C++ exact-count whole-field generates exact target count");
+  const float posMean = core::computeNearestNeighborMean(posInst);
+  const float negMean = core::computeNearestNeighborMean(negInst);
+  check(negMean > posMean * 1.25f,
+        "C++ negative/inverse clumping produces wider mean nearest-neighbor spacing than positive clumping");
+
+  core::VegetationLayerCpu lCards{};
+  lCards.id = "c1";
+  lCards.sourceKind = core::VegetationSourceKind::ProceduralCards;
+  lCards.templateId = tpl.id;
+  lCards.instances = posInst;
+  core::VegetationLayerCpu lHidden = lCards;
+  lHidden.id = "c-hidden";
+  lHidden.visible = false;
+  core::VegetationLayerCpu lPine{};
+  lPine.id = "g1";
+  lPine.sourceKind = core::VegetationSourceKind::GlbVegetation;
+  lPine.glbKind = "pine";
+  lPine.instances = {posInst.front()};
+
+  const auto groups = core::groupVegetationForExport({lCards, lHidden, lPine});
+  check(groups.size() == 2,
+        "C++ groupVegetationForExport groups strictly by source vegetation type and skips hidden layers");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -374,6 +629,10 @@ int main(int argc, char** argv) {
   testChunkedSdfCaveAndTunnelParity();
   testToolDescriptorsAndManifest(assetsDir);
   testWaterOceanAndPerimeterFillParity();
+  testUnifiedLayersDisplacementAndOpeningBlend();
+  testSlice3PathsRiverAndOpenTunnels();
+  testSlice4VolcanicPinsParity();
+  testSlice5VegetationParity();
 
   if (gFailures > 0) {
     std::cerr << gFailures << " test(s) FAILED.\n";

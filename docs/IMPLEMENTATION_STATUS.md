@@ -388,3 +388,27 @@ The existing source contains `applyTextureFillBucket` and an old Material Fill t
 **Correction:** Earlier D-031 instructions that called the only product Fill a separate scalar Displacement Influence Fill tool are historical and superseded by D-032. Use docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md for current definitions. Existing legacy bucket code must be audited without losing useful data or silently changing old project semantics.
 
 No app source changed in this documentation reconciliation. No build, unit test, browser screenshot test or native Windows build was run.
+
+---
+
+## 2026-12-09 — Water Shader Fix & Slices 1–5 Execution (Verified in TS / Vite / Node / Linux C++20)
+
+### Implemented & Verified
+- **Water Shader & Flat Transparent Water Export (`TerrainViewportController.ts`, `WaterAndExport.ts`):** Audited custom `MeshPhysicalMaterial` injection (`uWaterSurfaceMode` in `<common>`, Fresnel/directional ripples/micro-normals in `#include <normal_fragment_maps>`, `DoubleSide`, `renderOrder = 2`, `customProgramCacheKey = 'landscaper-water-shader-v2'`). Verified flat transparent alpha-blended `WaterSurface` GLB export separated from animated `Ocean` preview, `TerrainHeightSurface`, and four-sided `PerimeterClayFill`.
+- **Sky & Cloud Environment (`EnvironmentSystem.ts`, `CubeCrossAssignmentModal.tsx`):** Implemented exclusive cubebox, left-cross, HDRI, procedural atmosphere, gradient, and starfield modes, 3 flat procedural cloud layers, shared Animation Controls, and Settings `skySystemEnabled` toggle.
+- **Unified Surface/Cave Layer Manager, Contextual Active-Layer Material Mixer, Layer Fill & Cave Opening Blend (`RightInspector.tsx`, `TerrainDocument.ts`, `TextureMixer.ts`, `CaveSystem.ts`):** Unified Photoshop-style Surface/Cave layer window with domain badges, lossless migration, domain/owner-safe compositing and flatten guards, contextual active-layer Material Mixer (live preview + `Apply` / `Cancel`, Surface slope/altitude/weight/noise masks, Cave SDF/7-class/viewport-pick masks), independent `Opacity`, `Layer Blend Mode`, and per-layer grayscale `Layer Fill` (`0..100%`), plus non-destructive `CaveOpeningBlend`.
+- **Shared Spline Paths & Open-Ended Cave Tunnels (`TerrainDocument.ts`, `CaveSystem.ts`, `WaterAndExport.ts`, `native/volume/CaveAndTunnel.cpp`):** Separated standalone Road and elevated Bridge/Overhang meshes from terrain baking; added scoped River Apply with editable corridor/bank profile curves and 1-step atomic Undo restoring both terrain and guide spline; wired shared Paint Path Guide; implemented open-ended `CaveTunnel` SDF subtraction cutting matching `PerimeterClayFill` portal apertures (no cap when disabled); and added opt-in roughness-thresholded cave formations.
+- **Procedural Volcanic Virtual Pins (`VolcanicPins.hpp/.cpp`, TS pin runtime, `CMakeLists.txt`):** Implemented `vent-hornito` (1–3 seeded structures with internally generated depth, clay procedural base material, and only host blend + seed controls) and `crater` (1 parametric crater per pin), snapping to Surface/Cave and exporting cleanly while keeping source pins editable.
+- **Procedural Vegetation Cards & Particle Layers (`VegetationSystem.ts`, `VegetationCardAuthoringModal.tsx`, `VegetationParticlePanel.tsx`, `TerrainViewportController.ts`, `App.tsx`, `native/core/VegetationSystem.hpp/.cpp`, `CMakeLists.txt`):** Implemented two-input transparent PNG grass-blade/tuft & blossom/petal card authoring (`validatePngCardBuffer`), live alpha preview, reusable 1-unit `compileProceduralCardCluster` atlas (`DataTexture` `flipY = false` orientation, seam-safe grass/flower U coords), whole-field distribution with positive/inverse clumping (`computeNearestNeighborStats`), `paintExclusionMaskAt` + `exact-count` redistribution, `spray-vegetation` preview with configurable 10s idle grouping (`Group Now` / `Discard` / auto-flush), collapsible per-layer Particle System panels, GLB seeded jitter isolation, and source-type `groupVegetationForExport`.
+- **Verification Executed:**
+  - `npx tsc --noEmit` -> exit 0
+  - `npm run test:engine` -> exit 0 (`All JS engine & parity verification checks passed.`, including Section 16 vegetation parity)
+  - `g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -Inative tests/unit/test_core.cpp native/core/*.cpp native/volume/*.cpp native/assets/*.cpp native/ui/*.cpp -o /tmp/landscaper_tests && /tmp/landscaper_tests --assets public/assets` -> exit 0 (`All landscaper_tests checks passed.`, including `testSlice5VegetationParity`, zero warnings)
+  - `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit`) -> both succeeded
+  - `restart_dev_server` -> dev server running on port 3000
+
+### Remaining External Gates & Honest Blockers
+- `DBG-0001` (Nano Banana 2.1 assets): `public/assets/provenance/generation-log.json` retains honest `Gemini 4 Hydrogen session` provenance; the AI Studio `generate_image` tool exposes no Nano Banana `2.1` model selector, and repository rules prohibit model substitution.
+- `DBG-0008` (Owner GLB library): Blocked on owner-supplied GLB files (no placeholder GLBs created).
+- `DBG-0002` (Responsive Playwright screenshot audit across `320..ultrawide`) & physical touch-device latency test: Blocked in Linux container (`no-playwright`).
+- Native Windows MSVC x64 CMake/D3D11/Dear ImGui live GPU build & visual execution (`windows-2022` CI runner pending; C++20 CPU reference modules and HLSL sources updated).

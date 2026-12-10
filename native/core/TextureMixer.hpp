@@ -82,4 +82,86 @@ CompositeBakeResult bakeCompositeMixerMaps(
     int resolution,
     const std::unordered_map<std::string, RgbColor>& materialColors);
 
+enum class LayerDomain { Surface, Cave };
+enum class LayerPayloadKind { SurfacePbr, CaveColour, CaveDisplacement };
+
+struct GrayscaleDisplacementPayload {
+  bool enabled = false;
+  int width = 0;
+  int height = 0;
+  float strength = 1.0f;
+  std::vector<float> samples;
+};
+
+struct UnifiedMaterialLayer {
+  std::string id;
+  std::string name;
+  LayerDomain domain = LayerDomain::Surface;
+  std::string ownerId = "surface-terrain";
+  LayerPayloadKind payloadKind = LayerPayloadKind::SurfacePbr;
+  bool visible = true;
+  bool solo = false;
+  bool locked = false;
+  float opacity = 1.0f;   // visual compositing only
+  float layerFill = -1.0f; // 0..100 grayscale displacement only; < 0 means no displacement source
+  MixerBlendMode blendMode = MixerBlendMode::Normal;
+  bool hasDisplacementSource = false;
+  GrayscaleDisplacementPayload grayscaleDisplacement;
+};
+
+struct DomainValidationResult {
+  bool ok = false;
+  std::string error;
+};
+
+DomainValidationResult validateSameDomainLayerMerge(
+    const std::vector<UnifiedMaterialLayer>& layers,
+    const std::vector<std::string>& targetIds);
+
+struct CombinedDisplacementResult {
+  int resolution = 0;
+  std::vector<float> combinedScalar;
+  std::vector<float> normalizedHeight;
+  std::vector<uint8_t> normalRgba;
+};
+
+CombinedDisplacementResult evaluateCombinedGrayscaleDisplacement(
+    const std::vector<UnifiedMaterialLayer>& layers,
+    int resolution,
+    LayerDomain domainFilter);
+
+struct CaveOpeningBlendSettings {
+  bool enabled = true;
+  float blendDistance = 3.5f;
+  float smoothness = 0.65f;
+  float materialContinuity = 0.72f;
+};
+
+struct CaveOpeningBlendSample {
+  float wx = 0.0f;
+  float wy = 0.0f;
+  float wz = 0.0f;
+  float landscapeHeight = 0.0f;
+  float landscapeNormalY = 1.0f;
+  float caveNormalY = 1.0f;
+  float sdfValue = 1.0f;
+  float sdfAbove = 1.0f;
+  float entranceX = 0.0f;
+  float entranceY = 0.0f;
+  float entranceZ = 0.0f;
+};
+
+struct CaveOpeningBlendEvalResult {
+  float blendWeight = 0.0f;
+  float targetElevationDelta = 0.0f;
+  float materialContinuityWeight = 0.0f;
+  bool preservesAperture = true;
+  bool preservesOverhang = true;
+};
+
+CaveOpeningBlendEvalResult evaluateCaveOpeningBlendField(
+    const CaveOpeningBlendSample& sample,
+    const CaveOpeningBlendSettings& settings);
+
 }  // namespace landscaper::materials
+

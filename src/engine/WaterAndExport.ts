@@ -1,4 +1,7 @@
 import { evaluateSandToClaySubstrate, PURE_CLAY_RGB } from './CaveSystem';
+import { evalTunnelCrossSectionSdf } from './ChunkedSdfVolume';
+import { buildFlatWaterExportEnvironment } from './environmentValidation';
+import type { TunnelPerimeterAperture } from './PathSystem';
 import {
   EnvironmentSettings,
   OceanModifierSettings,
@@ -326,6 +329,41 @@ export function buildWaterPlaneExportMesh(
   };
 }
 
+export interface WaterExportMaterialSpec {
+  name: string;
+  colorHex: string;
+  roughness: number;
+  metalness: number;
+  transparent: true;
+  opacity: number;
+  alphaMode: 'BLEND';
+  depthWrite: false;
+  doubleSided: true;
+}
+
+export function buildWaterExportMaterialSpec(env: EnvironmentSettings): WaterExportMaterialSpec {
+  const flatEnv = buildFlatWaterExportEnvironment(env);
+  return {
+    name: 'WaterSurfaceMaterial',
+    colorHex: flatEnv.waterTint ?? '#1d5c7a',
+    roughness: flatEnv.waterRoughness ?? 0.14,
+    metalness: 0.08,
+    transparent: true,
+    opacity: flatEnv.waterOpacity ?? 0.8,
+    alphaMode: 'BLEND',
+    depthWrite: false,
+    doubleSided: true,
+  };
+}
+
+/**
+ * Always exports WaterSurface as a deterministic flat 1x1 plane at waterLevel,
+ * even when viewport Ocean modifier waves & wave animation are enabled.
+ */
+export function buildFlatWaterExportMesh(env: EnvironmentSettings): WaterPlaneExportMesh {
+  return buildWaterPlaneExportMesh(buildFlatWaterExportEnvironment(env), false, 0);
+}
+
 /**
  * Generates deterministic RGBA texture data exclusively from the existing Sand-to-Clay
  * pure-clay substrate (mixAmount === 1.0 -> RGB(158, 92, 62)).
@@ -366,18 +404,40 @@ export interface PerimeterFillMeshResult extends PureMeshBuffers {
   outwardExtension: number;
   cornerOuterPoints: Array<[number, number, number]>; // [NW, NE, SE, SW]
   adjacentSeamGapMax: number;
+  subtractedApertureCount: number;
+  intentionalOpenings: string[];
+}
+
+function isPointInsideAperture(
+  sideName: 'north' | 'east' | 'south' | 'west' | 'bottom',
+  wx: number,
+  wy: number,
+  wz: number,
+  ap: TunnelPerimeterAperture
+): boolean {
+  if (ap.side !== sideName) return false;
+  if (sideName === 'bottom') {
+    const dx = wx - ap.centerX;
+    const dz = wz - ap.centerZ;
+    return Math.hypot(dx / Math.max(0.5, ap.halfWidth), dz / Math.max(0.5, ap.halfHeight)) <= 1.05;
+  }
+  const localX = sideName === 'north' || sideName === 'south' ? wx - ap.centerX : wz - ap.centerZ;
+  const localY = wy - ap.centerY;
+  return evalTunnelCrossSectionSdf(localX, localY, ap.halfWidth, ap.halfHeight, ap.shape) <= 0.12;
 }
 
 /**
  * Builds watertight four-sided perimeter land-fill geometry extruded downward below bottomLevel,
  * with independent outwardExtension collar/miter and bottom closure cap.
+ * Subtracts matching TunnelPerimeterAperture openings cleanly so open-ended tunnels remain open.
  * Non-destructive: reads heights without modifying terrain, water, or SDF data.
  */
 export function buildFourSidedPerimeterFillMesh(
   heights: Float32Array,
   gridSize: number,
   worldSize: number,
-  options: PerimeterFillExportOptions
+  options: PerimeterFillExportOptions,
+  tunnelApertures: TunnelPerimeterAperture[] = []
 ): PerimeterFillMeshResult {
   const halfWorld = worldSize * 0.5;
   const cellSize = worldSize / Math.max(1, gridSize - 1);
@@ -418,14 +478,15 @@ export function buildFourSidedPerimeterFillMesh(
   }
 
   const sides: Array<{
+    name: 'north' | 'east' | 'south' | 'west';
     nx: number;
     nz: number;
     samples: EdgeSample[];
   }> = [
-    { nx: 0, nz: -1, samples: [] }, // North: NW -> NE (z = -halfWorld)
-    { nx: 1, nz: 0, samples: [] },  // East:  NE -> SE (x = +halfWorld)
-    { nx: 0, nz: 1, samples: [] },  // South: SE -> SW (z = +halfWorld)
-    { nx: -1, nz: 0, samples: [] }, // West:  SW -> NW (x = -halfWorld)
+    { name: 'north', nx: 0, nz: -1, samples: [] }, // North: NW -> NE (z = -halfWorld)
+    { name: 'east', nx: 1, nz: 0, samples: [] },   // East:  NE -> SE (x = +halfWorld)
+    { name: 'south', nx: 0, nz: 1, samples: [] },  // South: SE -> SW (z = +halfWorld)
+    { name: 'west', nx: -1, nz: 0, samples: [] },  // West:  SW -> NW (x = -halfWorld)
   ];
 
   const getH = (gx: number, gz: number): number => {
@@ -487,9 +548,12 @@ export function buildFourSidedPerimeterFillMesh(
   }
 
   const wallHeightNorm = Math.max(1, depth);
+  let subtractedApertureCount = 0;
+  const intentionalOpeningsSet = new Set<string>();
 
   for (const side of sides) {
-    const { nx, nz, samples } = side;
+    const { name: sideName, nx, nz, samples } = side;
+    const sideApertures = tunnelApertures.filter((a) => a.side === sideName);
 
     // 1. Optional horizontal outward extension collar skirt
     if (ext > 1e-5) {
@@ -500,6 +564,21 @@ export function buildFourSidedPerimeterFillMesh(
         outerIds.push(pushVertex(s.ox, s.topY, s.oz, 0, 1, 0, s.u * 4, ext / wallHeightNorm));
       }
       for (let i = 0; i < samples.length - 1; i++) {
+        const s0 = samples[i];
+        const s1 = samples[i + 1];
+        if (sideApertures.length > 0) {
+          const midX = (s0.ix + s1.ix + s0.ox + s1.ox) * 0.25;
+          const midY = (s0.topY + s1.topY) * 0.5;
+          const midZ = (s0.iz + s1.iz + s0.oz + s1.oz) * 0.25;
+          const hitAp = sideApertures.find((ap) =>
+            isPointInsideAperture(sideName, midX, midY, midZ, ap)
+          );
+          if (hitAp) {
+            subtractedApertureCount++;
+            intentionalOpeningsSet.add(`${sideName}:${hitAp.pathId}`);
+            continue;
+          }
+        }
         const p = innerIds[i];
         const q = innerIds[i + 1];
         const a = outerIds[i];
@@ -508,30 +587,95 @@ export function buildFourSidedPerimeterFillMesh(
       }
     }
 
-    // 2. Vertical downward extruded wall around this side
-    const topIds: number[] = [];
-    const botIds: number[] = [];
-    for (const s of samples) {
-      const vSpan = Math.max(0.25, (s.topY - targetBottomY) / wallHeightNorm);
-      topIds.push(pushVertex(s.ox, s.topY, s.oz, nx, 0, nz, s.u * 6, 0));
-      botIds.push(pushVertex(s.ox, targetBottomY, s.oz, nx, 0, nz, s.u * 6, vSpan));
+    // 2. Vertical downward extruded wall around this side (subdivided vertically if portals exist on this side)
+    const vSegs = sideApertures.length > 0 ? 12 : 1;
+    const ringGrid: number[][] = [];
+    for (let r = 0; r <= vSegs; r++) {
+      const frac = r / vSegs;
+      const rowIds: number[] = [];
+      for (const s of samples) {
+        const wy = s.topY + (targetBottomY - s.topY) * frac;
+        const vSpan = Math.max(0, (s.topY - wy) / wallHeightNorm);
+        rowIds.push(pushVertex(s.ox, wy, s.oz, nx, 0, nz, s.u * 6, vSpan));
+      }
+      ringGrid.push(rowIds);
     }
-    for (let i = 0; i < samples.length - 1; i++) {
-      const a = topIds[i];
-      const b = topIds[i + 1];
-      const c = botIds[i];
-      const d = botIds[i + 1];
-      idxList.push(a, b, c, b, d, c);
+
+    for (let r = 0; r < vSegs; r++) {
+      const topIds = ringGrid[r];
+      const botIds = ringGrid[r + 1];
+      const f0 = r / vSegs;
+      const f1 = (r + 1) / vSegs;
+      for (let i = 0; i < samples.length - 1; i++) {
+        if (sideApertures.length > 0) {
+          const s0 = samples[i];
+          const s1 = samples[i + 1];
+          const midX = (s0.ox + s1.ox) * 0.5;
+          const midZ = (s0.oz + s1.oz) * 0.5;
+          const topMidY = (s0.topY + s1.topY) * 0.5;
+          const midY = topMidY + (targetBottomY - topMidY) * ((f0 + f1) * 0.5);
+          const hitAp = sideApertures.find((ap) =>
+            isPointInsideAperture(sideName, midX, midY, midZ, ap)
+          );
+          if (hitAp) {
+            subtractedApertureCount++;
+            intentionalOpeningsSet.add(`${sideName}:${hitAp.pathId}`);
+            continue;
+          }
+        }
+        const a = topIds[i];
+        const b = topIds[i + 1];
+        const c = botIds[i];
+        const d = botIds[i + 1];
+        idxList.push(a, b, c, b, d, c);
+      }
     }
   }
 
-  // 3. Bottom closure cap at targetBottomY (downward normal 0,-1,0)
+  // 3. Bottom closure cap at targetBottomY (downward normal 0,-1,0), carving bottom tunnel exits when present
   const outHalf = halfWorld + ext;
-  const swB = pushVertex(-outHalf, targetBottomY, outHalf, 0, -1, 0, 0, 1);
-  const seB = pushVertex(outHalf, targetBottomY, outHalf, 0, -1, 0, 1, 1);
-  const neB = pushVertex(outHalf, targetBottomY, -outHalf, 0, -1, 0, 1, 0);
-  const nwB = pushVertex(-outHalf, targetBottomY, -outHalf, 0, -1, 0, 0, 0);
-  idxList.push(swB, nwB, neB, swB, neB, seB);
+  const bottomApertures = tunnelApertures.filter((a) => a.side === 'bottom');
+  if (bottomApertures.length === 0) {
+    const swB = pushVertex(-outHalf, targetBottomY, outHalf, 0, -1, 0, 0, 1);
+    const seB = pushVertex(outHalf, targetBottomY, outHalf, 0, -1, 0, 1, 1);
+    const neB = pushVertex(outHalf, targetBottomY, -outHalf, 0, -1, 0, 1, 0);
+    const nwB = pushVertex(-outHalf, targetBottomY, -outHalf, 0, -1, 0, 0, 0);
+    idxList.push(swB, nwB, neB, swB, neB, seB);
+  } else {
+    const segs = 24;
+    const gridIds: number[][] = [];
+    for (let gz = 0; gz <= segs; gz++) {
+      const row: number[] = [];
+      const vz = gz / segs;
+      const wz = -outHalf + vz * (outHalf * 2);
+      for (let gx = 0; gx <= segs; gx++) {
+        const ux = gx / segs;
+        const wx = -outHalf + ux * (outHalf * 2);
+        row.push(pushVertex(wx, targetBottomY, wz, 0, -1, 0, ux, vz));
+      }
+      gridIds.push(row);
+    }
+    for (let gz = 0; gz < segs; gz++) {
+      const wzMid = -outHalf + ((gz + 0.5) / segs) * (outHalf * 2);
+      for (let gx = 0; gx < segs; gx++) {
+        const wxMid = -outHalf + ((gx + 0.5) / segs) * (outHalf * 2);
+        const hitAp = bottomApertures.find((ap) =>
+          isPointInsideAperture('bottom', wxMid, targetBottomY, wzMid, ap)
+        );
+        if (hitAp) {
+          subtractedApertureCount++;
+          intentionalOpeningsSet.add(`bottom:${hitAp.pathId}`);
+          continue;
+        }
+        const nw = gridIds[gz][gx];
+        const ne = gridIds[gz][gx + 1];
+        const sw = gridIds[gz + 1][gx];
+        const se = gridIds[gz + 1][gx + 1];
+        // Downward normal winding matching (swB, nwB, neB, swB, neB, seB)
+        idxList.push(sw, nw, ne, sw, ne, se);
+      }
+    }
+  }
 
   const positions = new Float32Array(posList);
   const normals = new Float32Array(normList);
@@ -573,6 +717,8 @@ export function buildFourSidedPerimeterFillMesh(
       [swCorner.ox, swCorner.topY, swCorner.oz],
     ],
     adjacentSeamGapMax,
+    subtractedApertureCount,
+    intentionalOpenings: Array.from(intentionalOpeningsSet),
   };
 }
 
@@ -583,6 +729,8 @@ export interface PerimeterValidationReport {
   cornerGapMax: number;
   triangleCount: number;
   sideCount: number;
+  subtractedApertureCount: number;
+  intentionalOpenings: string[];
   bounds: PureMeshBuffers['bounds'];
 }
 
@@ -648,6 +796,8 @@ export function validatePerimeterFillMesh(mesh: PerimeterFillMeshResult): Perime
     cornerGapMax,
     triangleCount: mesh.triangleCount,
     sideCount: 4,
+    subtractedApertureCount: mesh.subtractedApertureCount ?? 0,
+    intentionalOpenings: mesh.intentionalOpenings ?? [],
     bounds: mesh.bounds,
   };
 }

@@ -1,10 +1,24 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import {
+  detectTunnelPerimeterApertures,
+  generateBridgeMesh,
+  generateRoadMesh,
+} from './PathSystem';
 import { CELL_SIZE, GRID_SIZE, TerrainDocument, WORLD_SIZE } from './TerrainDocument';
 import { ProjectManifestV1, SceneExportOptions } from './types';
 import {
+  buildCompositeVegetationCardTexture,
+  compileProceduralCardCluster,
+  generateStarterFlowerBlossomRgba,
+  generateStarterGrassBladeRgba,
+  groupVegetationForExport,
+} from './VegetationSystem';
+import { buildVolcanicPinMesh } from './VolcanicPins';
+import {
+  buildFlatWaterExportMesh,
   buildFourSidedPerimeterFillMesh,
-  buildWaterPlaneExportMesh,
+  buildWaterExportMaterialSpec,
   generatePureClayRgba,
   PERIMETER_FILL_NODE_NAME,
   PURE_CLAY_MATERIAL_NAME,
@@ -307,8 +321,6 @@ export async function exportConfiguredSceneAsGlb(params: {
     sourceExportRoot,
     options,
     pureClayTex = null,
-    isSoftwareGl = false,
-    waterWaveTimeSec = 0,
     binary = true,
   } = params;
 
@@ -325,7 +337,12 @@ export async function exportConfiguredSceneAsGlb(params: {
       const terrainCarrier = new THREE.Group();
       terrainCarrier.name = TERRAIN_EXPORT_GROUP_NAME;
       for (const child of sourceExportRoot.children) {
-        if (child.name === WATER_SURFACE_NODE_NAME || child.name === PERIMETER_FILL_NODE_NAME) {
+        if (
+          child.name === WATER_SURFACE_NODE_NAME ||
+          child.name === PERIMETER_FILL_NODE_NAME ||
+          child.name === 'PathMeshes' ||
+          child.name === 'VegetationGroups'
+        ) {
           continue;
         }
         const clone = child.clone(true);
@@ -335,12 +352,45 @@ export async function exportConfiguredSceneAsGlb(params: {
       exportedNodes.push(TERRAIN_EXPORT_GROUP_NAME);
     }
 
+    // Export standalone Road and Bridge construction meshes cleanly without mutating terrain
+    for (const path of doc.paths) {
+      if (path.enabled === false || path.points.length < 2) continue;
+      if (path.kind !== 'road' && path.kind !== 'bridge') continue;
+      const built =
+        path.kind === 'road'
+          ? generateRoadMesh(path, (wx, wz) => doc.sampleHeightBilinear(wx, wz))
+          : generateBridgeMesh(path, (wx, wz) => doc.sampleHeightBilinear(wx, wz));
+      if (!built || built.triangleCount === 0) continue;
+
+      const meshGeo = new THREE.BufferGeometry();
+      meshGeo.setAttribute('position', new THREE.BufferAttribute(built.positions, 3));
+      meshGeo.setAttribute('normal', new THREE.BufferAttribute(built.normals, 3));
+      meshGeo.setAttribute('uv', new THREE.BufferAttribute(built.uvs, 2));
+      meshGeo.setIndex(new THREE.BufferAttribute(built.indices, 1));
+      meshGeo.computeVertexNormals();
+      meshGeo.computeBoundingBox();
+      meshGeo.computeBoundingSphere();
+
+      const meshMat = new THREE.MeshStandardMaterial({
+        name: `${built.name}_Mat_${built.materialId}`,
+        color: new THREE.Color(path.kind === 'bridge' ? '#7a624b' : '#585e68'),
+        roughness: 0.85,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      });
+
+      const node = new THREE.Mesh(meshGeo, meshMat);
+      node.name = built.name;
+      tempGroup.add(node);
+      tempGeos.push(meshGeo);
+      tempMats.push(meshMat);
+      exportedNodes.push(built.name);
+      triangleCount += built.triangleCount;
+    }
+
     if (options.includeWaterSurface) {
-      const waterBuilt = buildWaterPlaneExportMesh(
-        doc.environment,
-        isSoftwareGl,
-        doc.environment.waterWaveAnimation ? waterWaveTimeSec : 0
-      );
+      const waterBuilt = buildFlatWaterExportMesh(doc.environment);
+      const waterSpec = buildWaterExportMaterialSpec(doc.environment);
       const waterGeo = new THREE.BufferGeometry();
       waterGeo.setAttribute('position', new THREE.BufferAttribute(waterBuilt.positions, 3));
       waterGeo.setAttribute('normal', new THREE.BufferAttribute(waterBuilt.normals, 3));
@@ -350,12 +400,14 @@ export async function exportConfiguredSceneAsGlb(params: {
       waterGeo.computeBoundingSphere();
 
       const waterExportMat = new THREE.MeshStandardMaterial({
-        name: 'WaterSurfaceMaterial',
-        color: new THREE.Color(doc.environment.waterTint ?? '#1d5c7a'),
-        roughness: doc.environment.waterRoughness ?? 0.14,
-        metalness: 0.08,
-        transparent: true,
-        opacity: doc.environment.waterOpacity ?? 0.8,
+        name: waterSpec.name,
+        color: new THREE.Color(waterSpec.colorHex),
+        roughness: waterSpec.roughness,
+        metalness: waterSpec.metalness,
+        transparent: waterSpec.transparent,
+        opacity: waterSpec.opacity,
+        depthWrite: waterSpec.depthWrite,
+        side: THREE.DoubleSide,
       });
 
       const waterExportMesh = new THREE.Mesh(waterGeo, waterExportMat);
@@ -369,11 +421,14 @@ export async function exportConfiguredSceneAsGlb(params: {
     }
 
     if (options.perimeterFill.enabled) {
+      const bottomY = options.perimeterFill.bottomLevel - options.perimeterFill.downwardDepth;
+      const apertures = detectTunnelPerimeterApertures(doc.paths, WORLD_SIZE, bottomY);
       const fillBuilt = buildFourSidedPerimeterFillMesh(
         doc.heights,
         GRID_SIZE,
         WORLD_SIZE,
-        options.perimeterFill
+        options.perimeterFill,
+        apertures
       );
       const fillGeo = new THREE.BufferGeometry();
       fillGeo.setAttribute('position', new THREE.BufferAttribute(fillBuilt.positions, 3));
@@ -409,6 +464,188 @@ export async function exportConfiguredSceneAsGlb(params: {
       tempMats.push(clayMat);
       exportedNodes.push(PERIMETER_FILL_NODE_NAME);
       triangleCount += fillBuilt.triangleCount;
+    }
+
+    const enabledVolcanic = doc.volcanicPins.filter((p) => p.enabled !== false);
+    if (enabledVolcanic.length > 0) {
+      let clayMap = pureClayTex;
+      if (!clayMap) {
+        const size = 128;
+        clayMap = new THREE.DataTexture(generatePureClayRgba(size), size, size, THREE.RGBAFormat);
+        clayMap.colorSpace = THREE.SRGBColorSpace;
+        clayMap.wrapS = THREE.RepeatWrapping;
+        clayMap.wrapT = THREE.RepeatWrapping;
+        clayMap.needsUpdate = true;
+        tempTexs.push(clayMap);
+      }
+
+      const volcanicGroup = new THREE.Group();
+      volcanicGroup.name = 'VolcanicFeatures';
+      const volcanicMat = new THREE.MeshStandardMaterial({
+        name: 'VolcanicPureClaySubstrateMat',
+        map: clayMap,
+        vertexColors: true,
+        roughness: 0.9,
+        metalness: 0.03,
+        side: THREE.DoubleSide,
+      });
+      tempMats.push(volcanicMat);
+
+      for (const pin of enabledVolcanic) {
+        const built = buildVolcanicPinMesh(pin);
+        if (built.triangleCount === 0) continue;
+        const vGeo = new THREE.BufferGeometry();
+        vGeo.setAttribute('position', new THREE.BufferAttribute(built.positions, 3));
+        vGeo.setAttribute('normal', new THREE.BufferAttribute(built.normals, 3));
+        vGeo.setAttribute('uv', new THREE.BufferAttribute(built.uvs, 2));
+        vGeo.setAttribute('color', new THREE.BufferAttribute(built.colors, 3));
+        vGeo.setIndex(new THREE.BufferAttribute(built.indices, 1));
+        vGeo.computeVertexNormals();
+        vGeo.computeBoundingBox();
+        vGeo.computeBoundingSphere();
+
+        const vMesh = new THREE.Mesh(vGeo, volcanicMat);
+        vMesh.name = `VolcanicPin_${pin.pinType}_${pin.id}`;
+        volcanicGroup.add(vMesh);
+        tempGeos.push(vGeo);
+        triangleCount += built.triangleCount;
+      }
+
+      if (volcanicGroup.children.length > 0) {
+        tempGroup.add(volcanicGroup);
+        exportedNodes.push('VolcanicFeatures');
+      }
+    }
+
+    const vegExportGroups = groupVegetationForExport(doc.vegetationSystem.particleLayers);
+    if (vegExportGroups.length > 0) {
+      const vegRoot = new THREE.Group();
+      vegRoot.name = 'VegetationGroups';
+      const dummyObj = new THREE.Object3D();
+
+      for (const grp of vegExportGroups) {
+        if (grp.sourceKind === 'procedural-cards' && grp.templateId) {
+          const tpl = doc.vegetationSystem.templates.find((t) => t.id === grp.templateId);
+          if (!tpl) continue;
+          const compiled = compileProceduralCardCluster(tpl);
+          const gRgba = generateStarterGrassBladeRgba(128);
+          const fRgba = generateStarterFlowerBlossomRgba(128);
+          const atlas = buildCompositeVegetationCardTexture(gRgba, 128, 128, fRgba, 128, 128, tpl, 128);
+          const tex = new THREE.DataTexture(atlas.rgba, atlas.width, atlas.height, THREE.RGBAFormat);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.needsUpdate = true;
+          tempTexs.push(tex);
+
+          const posArr: number[] = [];
+          const normArr: number[] = [];
+          const uvArr: number[] = [];
+          const colArr: number[] = [];
+          const idxArr: number[] = [];
+          let vOffset = 0;
+
+          for (const q of compiled.cardQuads) {
+            const halfW = q.width * 0.5;
+            const yaw = (q.yawDeg * Math.PI) / 180;
+            const tilt = (q.tiltDeg * Math.PI) / 180;
+            const cosY = Math.cos(yaw);
+            const sinY = Math.sin(yaw);
+            const topShift = Math.sin(tilt) * q.height;
+            const u0 = q.isFlower ? 0.52 : 0.02;
+            const u1 = q.isFlower ? 0.98 : 0.48;
+
+            const corners = [
+              [-halfW, 0, 0, u0, 1],
+              [halfW, 0, 0, u1, 1],
+              [halfW, q.height, topShift, u1, 0],
+              [-halfW, q.height, topShift, u0, 0],
+            ];
+            const nx = -sinY;
+            const nz = cosY;
+            for (const [lx, ly, lz, u, v] of corners) {
+              const rx = lx * cosY - lz * sinY + q.offsetX;
+              const rz = lx * sinY + lz * cosY + q.offsetZ;
+              posArr.push(rx, ly, rz);
+              normArr.push(nx, 0.25, nz);
+              uvArr.push(u, v);
+              colArr.push(q.colorMul[0], q.colorMul[1], q.colorMul[2]);
+            }
+            idxArr.push(
+              vOffset,
+              vOffset + 1,
+              vOffset + 2,
+              vOffset,
+              vOffset + 2,
+              vOffset + 3
+            );
+            vOffset += 4;
+          }
+
+          const cardGeo = new THREE.BufferGeometry();
+          cardGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+          cardGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
+          cardGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+          cardGeo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+          cardGeo.setIndex(idxArr);
+          cardGeo.computeVertexNormals();
+          cardGeo.computeBoundingBox();
+          cardGeo.computeBoundingSphere();
+          tempGeos.push(cardGeo);
+
+          const cardMat = new THREE.MeshStandardMaterial({
+            name: `${grp.groupName}_Mat`,
+            map: tex,
+            vertexColors: true,
+            alphaTest: tpl.alphaThreshold,
+            side: THREE.DoubleSide,
+            roughness: 0.85,
+            metalness: 0.02,
+          });
+          tempMats.push(cardMat);
+
+          const instMesh = new THREE.InstancedMesh(cardGeo, cardMat, grp.instances.length);
+          instMesh.name = grp.groupName;
+          grp.instances.forEach((inst, i) => {
+            dummyObj.position.set(inst.x, inst.y, inst.z);
+            dummyObj.rotation.set(0, inst.yaw, 0);
+            dummyObj.scale.setScalar(inst.scale);
+            dummyObj.updateMatrix();
+            instMesh.setMatrixAt(i, dummyObj.matrix);
+          });
+          instMesh.instanceMatrix.needsUpdate = true;
+          vegRoot.add(instMesh);
+          exportedNodes.push(grp.groupName);
+          triangleCount += compiled.cardQuads.length * 2 * grp.instances.length;
+        } else if (grp.sourceKind === 'glb-vegetation') {
+          const proxyGeo = new THREE.ConeGeometry(0.85, 2.2, 6);
+          proxyGeo.translate(0, 1.1, 0);
+          tempGeos.push(proxyGeo);
+          const proxyMat = new THREE.MeshStandardMaterial({
+            name: `${grp.groupName}_Mat`,
+            color: new THREE.Color(grp.glbKind === 'rock' ? '#706e6a' : '#2f5e36'),
+            roughness: 0.88,
+            metalness: 0.04,
+          });
+          tempMats.push(proxyMat);
+
+          const instMesh = new THREE.InstancedMesh(proxyGeo, proxyMat, grp.instances.length);
+          instMesh.name = grp.groupName;
+          grp.instances.forEach((inst, i) => {
+            dummyObj.position.set(inst.x, inst.y, inst.z);
+            dummyObj.rotation.set(0, inst.yaw, 0);
+            dummyObj.scale.setScalar(inst.scale);
+            dummyObj.updateMatrix();
+            instMesh.setMatrixAt(i, dummyObj.matrix);
+          });
+          instMesh.instanceMatrix.needsUpdate = true;
+          vegRoot.add(instMesh);
+          exportedNodes.push(grp.groupName);
+          triangleCount += 6 * 2 * grp.instances.length;
+        }
+      }
+
+      if (vegRoot.children.length > 0) {
+        tempGroup.add(vegRoot);
+      }
     }
 
     if (exportedNodes.length === 0) {

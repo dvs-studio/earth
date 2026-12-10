@@ -213,6 +213,13 @@ WaterPlaneExportMesh buildWaterPlaneExportMesh(
   return out;
 }
 
+WaterPlaneExportMesh buildFlatWaterExportMesh(const WaterEnvironmentOptions& env) {
+  WaterEnvironmentOptions flatEnv = env;
+  flatEnv.waterSurfaceMode = WaterSurfaceMode::Plane;
+  flatEnv.waterWaveAnimation = false;
+  return buildWaterPlaneExportMesh(flatEnv, false, 0.0f);
+}
+
 std::vector<uint8_t> generatePureClayRgba(int size) {
   const int safeSize = std::max(2, size);
   std::vector<uint8_t> out(static_cast<size_t>(safeSize) * safeSize * 4, 255);
@@ -239,11 +246,81 @@ std::vector<uint8_t> generatePureClayRgba(int size) {
   return out;
 }
 
+namespace {
+
+float smoothstep01(float edge0, float edge1, float x) {
+  if (std::abs(edge1 - edge0) < 1e-6f) return x >= edge1 ? 1.0f : 0.0f;
+  const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+  return t * t * (3.0f - 2.0f * t);
+}
+
+const char* apertureSideLabel(ApertureSide side) {
+  switch (side) {
+    case ApertureSide::North: return "north";
+    case ApertureSide::East: return "east";
+    case ApertureSide::South: return "south";
+    case ApertureSide::West: return "west";
+    case ApertureSide::Bottom: return "bottom";
+  }
+  return "north";
+}
+
+bool isPointInsideAperture(
+    ApertureSide sideName,
+    float wx,
+    float wy,
+    float wz,
+    const TunnelPerimeterAperture& ap) {
+  if (ap.side != sideName) return false;
+  if (sideName == ApertureSide::Bottom) {
+    const float dx = wx - ap.centerX;
+    const float dz = wz - ap.centerZ;
+    return std::hypot(dx / std::max(0.5f, ap.halfWidth), dz / std::max(0.5f, ap.halfHeight)) <= 1.05f;
+  }
+  const float localX =
+      (sideName == ApertureSide::North || sideName == ApertureSide::South) ? (wx - ap.centerX) : (wz - ap.centerZ);
+  const float localY = wy - ap.centerY;
+  return volume::evalTunnelCrossSectionSdf(localX, localY, ap.halfWidth, ap.halfHeight) <= 0.12f;
+}
+
+}  // namespace
+
+float evaluateRiverBankCurve(
+    const std::vector<RiverBankCurvePoint>& points,
+    float uInput,
+    RiverCurveInterp interpolation,
+    float steepness) {
+  const float u = std::clamp(uInput, 0.0f, 1.0f);
+  if (u <= 1e-6f) return 0.0f;
+  if (u >= 1.0f - 1e-6f) return 1.0f;
+
+  const float warpedU = std::clamp(std::pow(u, 1.0f / std::clamp(steepness, 0.25f, 3.0f)), 0.0f, 1.0f);
+  static const std::vector<RiverBankCurvePoint> kDefaultCurve{{0.0f, 0.0f}, {1.0f, 1.0f}};
+  const auto& pts = points.size() >= 2 ? points : kDefaultCurve;
+
+  size_t seg = 0;
+  while (seg + 2 < pts.size() && pts[seg + 1].t < warpedU) ++seg;
+  const auto& a = pts[seg];
+  const auto& b = pts[seg + 1];
+  const float span = std::max(1e-5f, b.t - a.t);
+  float localT = std::clamp((warpedU - a.t) / span, 0.0f, 1.0f);
+  if (interpolation == RiverCurveInterp::Smooth) {
+    localT = localT * localT * (3.0f - 2.0f * localT);
+  } else if (interpolation == RiverCurveInterp::Terraced) {
+    const float steps = 4.0f;
+    const float stepped = std::floor(localT * steps) / steps;
+    const float sub = std::fmod(localT * steps, 1.0f);
+    localT = stepped + smoothstep01(0.65f, 1.0f, sub) / steps;
+  }
+  return std::clamp(a.y + (b.y - a.y) * localT, 0.0f, 1.0f);
+}
+
 PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
     const std::vector<float>& heights,
     int gridSize,
     float worldSize,
-    const PerimeterFillExportOptions& options) {
+    const PerimeterFillExportOptions& options,
+    const std::vector<TunnelPerimeterAperture>& tunnelApertures) {
   const int safeGrid = std::max(2, gridSize);
   const float halfWorld = worldSize * 0.5f;
   const float cellSize = worldSize / static_cast<float>(safeGrid - 1);
@@ -280,16 +357,17 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
   };
 
   struct SideDef {
+    ApertureSide sideEnum = ApertureSide::North;
     float nx = 0.0f;
     float nz = 0.0f;
     std::vector<EdgeSample> samples;
   };
 
   std::array<SideDef, 4> sides{{
-      {0.0f, -1.0f, {}},  // North: NW -> NE
-      {1.0f, 0.0f, {}},   // East:  NE -> SE
-      {0.0f, 1.0f, {}},   // South: SE -> SW
-      {-1.0f, 0.0f, {}},  // West:  SW -> NW
+      {ApertureSide::North, 0.0f, -1.0f, {}},  // North: NW -> NE
+      {ApertureSide::East, 1.0f, 0.0f, {}},    // East:  NE -> SE
+      {ApertureSide::South, 0.0f, 1.0f, {}},   // South: SE -> SW
+      {ApertureSide::West, -1.0f, 0.0f, {}},   // West:  SW -> NW
   }};
 
   auto getH = [&](int gx, int gz) -> float {
@@ -299,21 +377,18 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
     return std::max(h, targetBottomY + 0.05f);
   };
 
-  // Side 0: North (gz = 0, gx = 0..N-1)
   for (int i = 0; i < safeGrid; ++i) {
     const float ix = static_cast<float>(i) * cellSize - halfWorld;
     const float ox = (i == 0) ? -halfWorld - ext : (i == safeGrid - 1) ? halfWorld + ext : ix;
     sides[0].samples.push_back(
         {ix, -halfWorld, ox, -halfWorld - ext, getH(i, 0), static_cast<float>(i) / (safeGrid - 1)});
   }
-  // Side 1: East (gx = N-1, gz = 0..N-1)
   for (int i = 0; i < safeGrid; ++i) {
     const float iz = static_cast<float>(i) * cellSize - halfWorld;
     const float oz = (i == 0) ? -halfWorld - ext : (i == safeGrid - 1) ? halfWorld + ext : iz;
     sides[1].samples.push_back(
         {halfWorld, iz, halfWorld + ext, oz, getH(safeGrid - 1, i), static_cast<float>(i) / (safeGrid - 1)});
   }
-  // Side 2: South (gz = N-1, gx = N-1..0)
   for (int i = 0; i < safeGrid; ++i) {
     const int gx = safeGrid - 1 - i;
     const float ix = static_cast<float>(gx) * cellSize - halfWorld;
@@ -321,7 +396,6 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
     sides[2].samples.push_back(
         {ix, halfWorld, ox, halfWorld + ext, getH(gx, safeGrid - 1), static_cast<float>(i) / (safeGrid - 1)});
   }
-  // Side 3: West (gx = 0, gz = N-1..0)
   for (int i = 0; i < safeGrid; ++i) {
     const int gz = safeGrid - 1 - i;
     const float iz = static_cast<float>(gz) * cellSize - halfWorld;
@@ -331,8 +405,23 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
   }
 
   const float wallHeightNorm = std::max(1.0f, depth);
+  auto recordOpening = [&](ApertureSide sideEnum, const std::string& pid) {
+    const std::string tag = std::string(apertureSideLabel(sideEnum)) + ":" + pid;
+    if (std::find(out.intentionalOpenings.begin(), out.intentionalOpenings.end(), tag) ==
+        out.intentionalOpenings.end()) {
+      out.intentionalOpenings.push_back(tag);
+    }
+  };
 
   for (const auto& side : sides) {
+    bool hasSideAperture = false;
+    for (const auto& ap : tunnelApertures) {
+      if (ap.side == side.sideEnum) {
+        hasSideAperture = true;
+        break;
+      }
+    }
+
     if (ext > 1e-5f) {
       std::vector<uint32_t> innerIds;
       std::vector<uint32_t> outerIds;
@@ -344,6 +433,23 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
             pushVertex(s.ox, s.topY, s.oz, 0.0f, 1.0f, 0.0f, s.u * 4.0f, ext / wallHeightNorm));
       }
       for (size_t i = 0; i + 1 < side.samples.size(); ++i) {
+        if (hasSideAperture) {
+          const auto& s0 = side.samples[i];
+          const auto& s1 = side.samples[i + 1];
+          const float midX = (s0.ix + s1.ix + s0.ox + s1.ox) * 0.25f;
+          const float midY = (s0.topY + s1.topY) * 0.5f;
+          const float midZ = (s0.iz + s1.iz + s0.oz + s1.oz) * 0.25f;
+          bool blocked = false;
+          for (const auto& ap : tunnelApertures) {
+            if (isPointInsideAperture(side.sideEnum, midX, midY, midZ, ap)) {
+              ++out.subtractedApertureCount;
+              recordOpening(side.sideEnum, ap.pathId);
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
         const uint32_t p = innerIds[i];
         const uint32_t q = innerIds[i + 1];
         const uint32_t a = outerIds[i];
@@ -357,42 +463,117 @@ PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
       }
     }
 
-    std::vector<uint32_t> topIds;
-    std::vector<uint32_t> botIds;
-    topIds.reserve(side.samples.size());
-    botIds.reserve(side.samples.size());
-    for (const auto& s : side.samples) {
-      const float vSpan = std::max(0.25f, (s.topY - targetBottomY) / wallHeightNorm);
-      topIds.push_back(pushVertex(s.ox, s.topY, s.oz, side.nx, 0.0f, side.nz, s.u * 6.0f, 0.0f));
-      botIds.push_back(
-          pushVertex(s.ox, targetBottomY, s.oz, side.nx, 0.0f, side.nz, s.u * 6.0f, vSpan));
+    const int vSegs = hasSideAperture ? 12 : 1;
+    std::vector<std::vector<uint32_t>> ringGrid(static_cast<size_t>(vSegs + 1));
+    for (int r = 0; r <= vSegs; ++r) {
+      const float frac = static_cast<float>(r) / static_cast<float>(vSegs);
+      ringGrid[static_cast<size_t>(r)].reserve(side.samples.size());
+      for (const auto& s : side.samples) {
+        const float wy = s.topY + (targetBottomY - s.topY) * frac;
+        const float vSpan = std::max(0.0f, (s.topY - wy) / wallHeightNorm);
+        ringGrid[static_cast<size_t>(r)].push_back(
+            pushVertex(s.ox, wy, s.oz, side.nx, 0.0f, side.nz, s.u * 6.0f, vSpan));
+      }
     }
-    for (size_t i = 0; i + 1 < side.samples.size(); ++i) {
-      const uint32_t a = topIds[i];
-      const uint32_t b = topIds[i + 1];
-      const uint32_t c = botIds[i];
-      const uint32_t d = botIds[i + 1];
-      out.indices.push_back(a);
-      out.indices.push_back(b);
-      out.indices.push_back(c);
-      out.indices.push_back(b);
-      out.indices.push_back(d);
-      out.indices.push_back(c);
+
+    for (int r = 0; r < vSegs; ++r) {
+      const auto& topIds = ringGrid[static_cast<size_t>(r)];
+      const auto& botIds = ringGrid[static_cast<size_t>(r + 1)];
+      const float fMid = (static_cast<float>(r) + 0.5f) / static_cast<float>(vSegs);
+      for (size_t i = 0; i + 1 < side.samples.size(); ++i) {
+        if (hasSideAperture) {
+          const auto& s0 = side.samples[i];
+          const auto& s1 = side.samples[i + 1];
+          const float midX = (s0.ox + s1.ox) * 0.5f;
+          const float midZ = (s0.oz + s1.oz) * 0.5f;
+          const float topMidY = (s0.topY + s1.topY) * 0.5f;
+          const float midY = topMidY + (targetBottomY - topMidY) * fMid;
+          bool blocked = false;
+          for (const auto& ap : tunnelApertures) {
+            if (isPointInsideAperture(side.sideEnum, midX, midY, midZ, ap)) {
+              ++out.subtractedApertureCount;
+              recordOpening(side.sideEnum, ap.pathId);
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
+        const uint32_t a = topIds[i];
+        const uint32_t b = topIds[i + 1];
+        const uint32_t c = botIds[i];
+        const uint32_t d = botIds[i + 1];
+        out.indices.push_back(a);
+        out.indices.push_back(b);
+        out.indices.push_back(c);
+        out.indices.push_back(b);
+        out.indices.push_back(d);
+        out.indices.push_back(c);
+      }
     }
   }
 
   // Bottom closure cap
   const float outHalf = halfWorld + ext;
-  const uint32_t swB = pushVertex(-outHalf, targetBottomY, outHalf, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f);
-  const uint32_t seB = pushVertex(outHalf, targetBottomY, outHalf, 0.0f, -1.0f, 0.0f, 1.0f, 1.0f);
-  const uint32_t neB = pushVertex(outHalf, targetBottomY, -outHalf, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f);
-  const uint32_t nwB = pushVertex(-outHalf, targetBottomY, -outHalf, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f);
-  out.indices.push_back(swB);
-  out.indices.push_back(nwB);
-  out.indices.push_back(neB);
-  out.indices.push_back(swB);
-  out.indices.push_back(neB);
-  out.indices.push_back(seB);
+  bool hasBottomAperture = false;
+  for (const auto& ap : tunnelApertures) {
+    if (ap.side == ApertureSide::Bottom) {
+      hasBottomAperture = true;
+      break;
+    }
+  }
+  if (!hasBottomAperture) {
+    const uint32_t swB = pushVertex(-outHalf, targetBottomY, outHalf, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f);
+    const uint32_t seB = pushVertex(outHalf, targetBottomY, outHalf, 0.0f, -1.0f, 0.0f, 1.0f, 1.0f);
+    const uint32_t neB = pushVertex(outHalf, targetBottomY, -outHalf, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f);
+    const uint32_t nwB = pushVertex(-outHalf, targetBottomY, -outHalf, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f);
+    out.indices.push_back(swB);
+    out.indices.push_back(nwB);
+    out.indices.push_back(neB);
+    out.indices.push_back(swB);
+    out.indices.push_back(neB);
+    out.indices.push_back(seB);
+  } else {
+    constexpr int kSegs = 24;
+    std::vector<std::vector<uint32_t>> gridIds(static_cast<size_t>(kSegs + 1));
+    for (int gz = 0; gz <= kSegs; ++gz) {
+      const float vz = static_cast<float>(gz) / kSegs;
+      const float wz = -outHalf + vz * (outHalf * 2.0f);
+      gridIds[static_cast<size_t>(gz)].reserve(static_cast<size_t>(kSegs + 1));
+      for (int gx = 0; gx <= kSegs; ++gx) {
+        const float ux = static_cast<float>(gx) / kSegs;
+        const float wx = -outHalf + ux * (outHalf * 2.0f);
+        gridIds[static_cast<size_t>(gz)].push_back(
+            pushVertex(wx, targetBottomY, wz, 0.0f, -1.0f, 0.0f, ux, vz));
+      }
+    }
+    for (int gz = 0; gz < kSegs; ++gz) {
+      const float wzMid = -outHalf + ((static_cast<float>(gz) + 0.5f) / kSegs) * (outHalf * 2.0f);
+      for (int gx = 0; gx < kSegs; ++gx) {
+        const float wxMid = -outHalf + ((static_cast<float>(gx) + 0.5f) / kSegs) * (outHalf * 2.0f);
+        bool blocked = false;
+        for (const auto& ap : tunnelApertures) {
+          if (isPointInsideAperture(ApertureSide::Bottom, wxMid, targetBottomY, wzMid, ap)) {
+            ++out.subtractedApertureCount;
+            recordOpening(ApertureSide::Bottom, ap.pathId);
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        const uint32_t nw = gridIds[static_cast<size_t>(gz)][static_cast<size_t>(gx)];
+        const uint32_t ne = gridIds[static_cast<size_t>(gz)][static_cast<size_t>(gx + 1)];
+        const uint32_t sw = gridIds[static_cast<size_t>(gz + 1)][static_cast<size_t>(gx)];
+        const uint32_t se = gridIds[static_cast<size_t>(gz + 1)][static_cast<size_t>(gx + 1)];
+        out.indices.push_back(sw);
+        out.indices.push_back(nw);
+        out.indices.push_back(ne);
+        out.indices.push_back(sw);
+        out.indices.push_back(ne);
+        out.indices.push_back(se);
+      }
+    }
+  }
 
   out.vertexCount = out.positions.size() / 3;
   out.triangleCount = out.indices.size() / 3;
@@ -477,6 +658,8 @@ PerimeterValidationReport validatePerimeterFillMesh(const PerimeterFillMeshResul
   rep.cornerGapMax = cornerGapMax;
   rep.triangleCount = mesh.triangleCount;
   rep.sideCount = 4;
+  rep.subtractedApertureCount = mesh.subtractedApertureCount;
+  rep.intentionalOpenings = mesh.intentionalOpenings;
   rep.bounds = mesh.bounds;
   rep.valid =
       !hasNaN && invertedWindingCount == 0 && std::isfinite(cornerGapMax) && cornerGapMax < 1e-4f;

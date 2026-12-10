@@ -11,6 +11,8 @@ include(CTest)
 add_library(landscaper_core STATIC
   native/core/TerrainDocument.cpp
   native/core/TextureMixer.cpp
+  native/core/VegetationSystem.cpp
+  native/core/VolcanicPins.cpp
   native/core/WaterAndExport.cpp
   native/volume/SurfaceNets.cpp
   native/volume/CaveAndTunnel.cpp

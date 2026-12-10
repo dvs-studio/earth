@@ -94,6 +94,18 @@ struct WaterPlaneExportMesh {
   MeshBounds bounds{};
 };
 
+enum class ApertureSide { North, East, South, West, Bottom };
+
+struct TunnelPerimeterAperture {
+  std::string pathId;
+  ApertureSide side = ApertureSide::North;
+  float centerX = 0.0f;
+  float centerY = 0.0f;
+  float centerZ = 0.0f;
+  float halfWidth = 2.0f;
+  float halfHeight = 1.7f;
+};
+
 struct PerimeterFillMeshResult {
   std::vector<float> positions;
   std::vector<float> normals;
@@ -107,6 +119,8 @@ struct PerimeterFillMeshResult {
   float outwardExtension = 2.0f;
   std::array<std::array<float, 3>, 4> cornerOuterPoints{};
   float adjacentSeamGapMax = 0.0f;
+  int subtractedApertureCount = 0;
+  std::vector<std::string> intentionalOpenings;
 };
 
 struct PerimeterValidationReport {
@@ -116,8 +130,23 @@ struct PerimeterValidationReport {
   float cornerGapMax = 0.0f;
   size_t triangleCount = 0;
   int sideCount = 4;
+  int subtractedApertureCount = 0;
+  std::vector<std::string> intentionalOpenings;
   MeshBounds bounds{};
 };
+
+enum class RiverCurveInterp { Smooth, Linear, Terraced };
+
+struct RiverBankCurvePoint {
+  float t = 0.0f;
+  float y = 0.0f;
+};
+
+float evaluateRiverBankCurve(
+    const std::vector<RiverBankCurvePoint>& points,
+    float uInput,
+    RiverCurveInterp interpolation = RiverCurveInterp::Smooth,
+    float steepness = 1.0f);
 
 WaterRadiusClampResult clampWaterRadius(
     float requestedRadius,
@@ -141,13 +170,16 @@ WaterPlaneExportMesh buildWaterPlaneExportMesh(
     bool isSoftwareRenderer = false,
     float waveTimeSec = 0.0f);
 
+WaterPlaneExportMesh buildFlatWaterExportMesh(const WaterEnvironmentOptions& env);
+
 std::vector<uint8_t> generatePureClayRgba(int size = 128);
 
 PerimeterFillMeshResult buildFourSidedPerimeterFillMesh(
     const std::vector<float>& heights,
     int gridSize,
     float worldSize,
-    const PerimeterFillExportOptions& options);
+    const PerimeterFillExportOptions& options,
+    const std::vector<TunnelPerimeterAperture>& tunnelApertures = {});
 
 PerimeterValidationReport validatePerimeterFillMesh(const PerimeterFillMeshResult& mesh);
 
