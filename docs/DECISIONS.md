@@ -159,3 +159,9 @@ Opacity controls visual layer contribution. Layer Blend Mode controls compositin
 Surface and Cave share one layer-management UI but never merge across domains. Surface layers may blend/flatten only with Surface layers; Cave layers only with compatible layers in the same Cave owner. A dedicated Cave–Landscape Opening Blend smooths the geometric/material transition at cave mouths without merging layer domains or destroying original SDF geometry.
 
 The complete implementation contract is docs/MATERIAL_MIXER_AND_PAINT_WORKFLOW.md. The two procedural virtual-pin types—Vent & Hornito Cluster and Procedural Crater—are defined in docs/VOLCANIC_FEATURE_PINS.md.
+
+## D-033 — Selected-path depth control and visible Bezier editing
+
+**Status:** Accepted by owner direction (2026-12-10).
+
+Selecting/clicking a path in the shared viewport reveals its editable curve and control geometry, including visible Bezier tangent handles. A compact floating depth/vertical-offset slider is anchored near the selected path and clamped inside the viewport; it edits that selected path only. The slider's meaning follows the path type: channel depth for River, tunnel depth/vertical centre offset for Cave/Tunnel, and deck/path elevation offset for Road, Footpath, Bridge and Shoreline. Display the numeric value and units, commit edits undoably, and keep the path source editable/persistent. Deselecting or closing the path overlay hides the floating control without deleting or applying the path. This is a shared path-editor behaviour, not a separate editor per path type.
