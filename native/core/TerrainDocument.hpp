@@ -9,6 +9,11 @@
 #include "BrushSampler.hpp"
 #include "TextureMixer.hpp"
 
+namespace landscaper::volume {
+struct TunnelPathSpec;
+struct TunnelGenerationReport;
+}
+
 namespace landscaper::core {
 
 constexpr int kGridSize = 129;
@@ -190,6 +195,7 @@ class TerrainDocument {
   bool setUnifiedLayerVisible(const std::string& layerId, bool visible);
   bool setUnifiedLayerOpacity(const std::string& layerId, float opacity);
   bool setCaveSubstrateMode(CaveSubstrateMode mode);
+  landscaper::volume::TunnelGenerationReport generateCaveTunnel(const landscaper::volume::TunnelPathSpec& path);
   bool setCaveSandToClay(float mixAmount, float randomAmount, uint32_t seed, float scale);
 
   bool applyVolumetricBrush(
