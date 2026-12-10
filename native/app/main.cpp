@@ -161,6 +161,38 @@ ImVec2 projectTerrainPoint(
                            yaw, pitch, distance, viewport);
 }
 
+bool screenToHorizontalPlane(
+    const ImVec2& screen, float planeY,
+    float yaw, float pitch, float distance,
+    const CameraViewport& viewport, landscaper::core::Point3& out) {
+  using namespace DirectX;
+  XMMATRIX view, projection;
+  computeTerrainCamera(viewport.size.x, viewport.size.y, yaw, pitch, distance, view, projection);
+  const float localX = screen.x - viewport.pos.x;
+  const float localY = screen.y - viewport.pos.y;
+  const XMVECTOR nearPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 0.0f, 1.0f),
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR farPoint = XMVector3Unproject(
+      XMVectorSet(localX, localY, 1.0f, 1.0f),
+      0.0f, 0.0f, viewport.size.x, viewport.size.y, 0.0f, 1.0f,
+      projection, view, XMMatrixIdentity());
+  const XMVECTOR direction = XMVector3Normalize(farPoint - nearPoint);
+  const float dy = XMVectorGetY(direction);
+  if (std::abs(dy) < 1e-5f) return false;
+  const float t = (planeY - XMVectorGetY(nearPoint)) / dy;
+  if (t < 0.0f) return false;
+  const XMVECTOR hit = nearPoint + direction * t;
+  XMFLOAT3 point{};
+  XMStoreFloat3(&point, hit);
+  if (!std::isfinite(point.x) || !std::isfinite(point.z) ||
+      std::abs(point.x) > landscaper::core::kHalfWorld * 2.0f ||
+      std::abs(point.z) > landscaper::core::kHalfWorld * 2.0f) return false;
+  out = {point.x, planeY, point.z};
+  return true;
+}
+
 bool screenToTerrainPoint(
     const TerrainDocument& doc, const ImVec2& screen,
     float yaw, float pitch, float distance,
@@ -616,20 +648,27 @@ void drawTerrainViewport(AppContext& app) {
     }
   }
 
-  if (app.pathHandleDragging && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onTerrain) {
+  if (app.pathHandleDragging && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
     auto& draft = app.pathHandleDraft;
     if (app.pathHandlePointIndex < draft.bezierPoints.size()) {
       auto& point = draft.bezierPoints[app.pathHandlePointIndex];
       const float shift = pathVerticalShift(draft.kind, app.pathDepthEdit);
-      const landscaper::core::Point3 hit{worldX, worldY - shift, worldZ};
-      const landscaper::core::Point3 offset{
-          hit.x - point.position.x, hit.y - point.position.y, hit.z - point.position.z};
-      if (app.pathHandleIncoming) {
-        point.inTangentOffset = offset;
-        if (point.smooth) point.outTangentOffset = {-offset.x, -offset.y, -offset.z};
-      } else {
-        point.outTangentOffset = offset;
-        if (point.smooth) point.inTangentOffset = {-offset.x, -offset.y, -offset.z};
+      const landscaper::core::Point3 currentOffset = app.pathHandleIncoming
+          ? point.inTangentOffset : point.outTangentOffset;
+      const float handlePlaneY = point.position.y + shift + currentOffset.y;
+      landscaper::core::Point3 hit{};
+      if (screenToHorizontalPlane(
+              mouse, handlePlaneY, app.orbitYaw, app.orbitPitch,
+              app.terrainCameraDistance, cameraViewport, hit)) {
+        const landscaper::core::Point3 offset{
+            hit.x - point.position.x, currentOffset.y, hit.z - point.position.z};
+        if (app.pathHandleIncoming) {
+          point.inTangentOffset = offset;
+          if (point.smooth) point.outTangentOffset = {-offset.x, -offset.y, -offset.z};
+        } else {
+          point.outTangentOffset = offset;
+          if (point.smooth) point.inTangentOffset = {-offset.x, -offset.y, -offset.z};
+        }
       }
     }
   }
