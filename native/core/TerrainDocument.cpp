@@ -1172,8 +1172,10 @@ bool TerrainDocument::redo() {
     const auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
                                     [&cmd](const auto& candidate) { return candidate.id == cmd.paintLayerId; });
     if (layer != unifiedLayers_.end()) {
-      if (layer->paintWeights.size() != static_cast<size_t>(kGridSize) * kGridSize)
-        layer->paintWeights.resize(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+      const size_t layerSampleCount = static_cast<size_t>(std::max(1, layer->paintWidth)) *
+                                      std::max(1, layer->paintHeight) * std::max(1, layer->paintDepth);
+      if (layer->paintWeights.size() != layerSampleCount)
+        layer->paintWeights.resize(layerSampleCount, 0.0f);
       for (size_t i = 0; i < cmd.paintIndices.size(); ++i)
         layer->paintWeights[cmd.paintIndices[i]] = cmd.afterPaintWeights[i];
     }
