@@ -164,6 +164,6 @@ The 2026-12-10 browser repair commits have not been tested or built. No Actions 
 | Cave 3D paint and eraser | Browser Cave colour painting | 3D voxel paint coverage and eraser API/UI routing present | Undo/redo regression fixture authored; not executed. |
 | Cave SDF Add/Carve | Browser volumetric tools | Native SDF Add/Carve tool routing present | Source-only; no C++ build or stroke QA. |
 | Path-generated Cave tunnel and Clay-only base | Browser shared spline CaveTunnel | Native basic 3-point tunnel controls and Clay-only base assignment present | Full shared path editor, Bezier handles and floating Depth control remain pending. |
-| Selected-path Bezier overlay + floating Depth slider | Required by D-033 | Not implemented | Must reveal on selection, edit only selected path, use type-aware metre units and undo/save/reopen. |
+| Selected-path Bezier overlay + floating Depth slider | Required by D-033 | Source partially implemented | Native six-kind path records, curve overlay, tangent handles/dragging and viewport-clamped type-aware Depth slider are committed; regression fixtures authored but not run. Native save/reopen and path-specific Cave SDF rebuild remain pending. |
 
 **Gate:** Windows/MSVC/Direct3D 11 checks remain intentionally deferred until the native source implementation stage is complete. Browser regression tests and responsive UI acceptance are also still pending from the 2026-12-10 repair batch.
