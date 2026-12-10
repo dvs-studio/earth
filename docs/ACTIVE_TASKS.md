@@ -73,6 +73,7 @@
 10. **Shared spline/path editor and type-specific behaviour — ACTIVE**
     - Use one editable 3D SplinePath technology for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel. Add type colours plus textual labels/icons; current colour-only preview is not sufficient.
     - Common point tools: place, select, drag, insert, delete, duplicate, reverse, smooth, tension, per-point width/height/elevation, grade and profile controls. Persist IDs, profiles, undo and save/reopen.
+    - Clicking/selecting a path reveals its editable Bezier curve and tangent handles in the viewport. Show a compact floating Depth slider near the selected path; it edits only that path, displays units/value, and uses path-specific semantics (River channel depth, Cave/Tunnel depth/vertical offset, Road/Footpath/Bridge/Shoreline elevation offset). Keep the popup clamped within the viewport and commit changes undoably.
     - Road is a standalone editable construction. It must not alter heightfield or material weights. Generate/attach its construction mesh only in export preparation (plus optional viewport preview); export as its own component.
     - Bridge and overhang use the same path technology but generate independent elevated deck/structure meshes with thickness, underside, span, clearance, overhang/cantilever and optional supports. Do not terrain-paint them.
     - Expose optional shared path-editor utilities in Texture Painting and Road Levelling without duplicating path records/editor implementations.
@@ -326,3 +327,10 @@ The following browser-side source changes are now committed on `main`:
 **Verification state:** Regression assertions for the new Surface eraser, blank source recipe round-trip, Clay-only base output, tunnel base undo/redo and 20% docker opacity were added to `scripts/verify-engine.mjs`. They have intentionally **not been executed** in this pass. No Vite build, TypeScript check, Actions workflow, native Windows build or visual browser sweep was run after these changes.
 
 **Next stage:** Finish the remaining browser-source review, then continue the native Windows implementation/parity work. Only after the Windows implementation is complete should the deferred build/test/Actions checks run. Owner-supplied vegetation GLB assets remain pending; do not generate placeholder replacements.
+
+
+### 2026-12-10 — Selected path interaction refinement (owner-approved)
+- Add a viewport-anchored floating Depth/vertical-offset slider whenever a path is selected by clicking it. It must edit only the selected path and remain visible while the path stays selected.
+- Reveal the path's Bezier curve and editable in/out tangent handles on selection. Support smooth/corner transitions without replacing the shared path record.
+- Use a type-aware label/help description and explicit metre units: River = channel depth; Cave/Tunnel = depth or vertical centre offset; Road, Footpath, Bridge and Shoreline = elevation/deck offset.
+- This is accepted design scope; implementation and runtime QA are still pending. See D-033 and docs/PATH_SYSTEM_AND_EXPORT.md.
