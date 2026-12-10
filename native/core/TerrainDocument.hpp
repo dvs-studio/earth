@@ -45,6 +45,7 @@ struct BrushSettings {
   float noiseScale = 1.6f;
   uint32_t noiseSeed = 1337;
   uint8_t activeMaterial = 0;
+  bool eraseMode = false;
   BrushMaskSettings mask{};
   TerrainConstraints constraints{};
 };
@@ -84,6 +85,16 @@ struct SplinePath {
   std::vector<Point3> points;
 };
 
+enum class CaveSubstrateMode { SandToClay, ClayOnly };
+
+struct CaveSubstrateSettings {
+  CaveSubstrateMode mode = CaveSubstrateMode::SandToClay;
+  float mixAmount = 0.5f;
+  float randomAmount = 0.4f;
+  uint32_t seed = 101;
+  float scale = 4.5f;
+};
+
 struct HistoryDelta {
   std::string label;
   std::vector<uint32_t> heightIndices;
@@ -95,6 +106,18 @@ struct HistoryDelta {
   std::vector<uint32_t> sdfIndices;
   std::vector<float> beforeSdf;
   std::vector<float> afterSdf;
+  std::string paintLayerId;
+  std::vector<uint32_t> paintIndices;
+  std::vector<float> beforePaintWeights;
+  std::vector<float> afterPaintWeights;
+  bool hasLayerSnapshot = false;
+  std::vector<materials::UnifiedMaterialLayer> beforeLayers;
+  std::vector<materials::UnifiedMaterialLayer> afterLayers;
+  std::string beforeActiveLayerId;
+  std::string afterActiveLayerId;
+  bool hasCaveBaseSnapshot = false;
+  CaveSubstrateSettings beforeCaveBase;
+  CaveSubstrateSettings afterCaveBase;
 };
 
 class TerrainDocument {
@@ -142,6 +165,33 @@ class TerrainDocument {
       float strokeOriginZ = 0.0f,
       bool useExplicitStrokeOrigin = false);
 
+  std::vector<int> applySurfaceLayerPaintSegment(
+      const std::string& layerId,
+      float ax,
+      float az,
+      float bx,
+      float bz,
+      const BrushSettings& settings,
+      const MaskImageBuffer* maskBuffer = nullptr,
+      std::unordered_map<uint32_t, float>* touchedMap = nullptr,
+      float strokeOriginX = 0.0f,
+      float strokeOriginZ = 0.0f,
+      bool useExplicitStrokeOrigin = false);
+  void commitSurfaceLayerPaintStroke(
+      const std::string& layerId,
+      const std::string& label,
+      const std::unordered_map<uint32_t, float>& touchedMap);
+
+  bool addUnifiedLayer(materials::LayerDomain domain);
+  bool removeUnifiedLayer(const std::string& layerId);
+  bool activateUnifiedLayer(const std::string& layerId);
+  bool setUnifiedLayerColor(const std::string& layerId, const std::array<float, 4>& color);
+  bool setUnifiedLayerMaterial(const std::string& layerId, const std::string& materialId);
+  bool setUnifiedLayerVisible(const std::string& layerId, bool visible);
+  bool setUnifiedLayerOpacity(const std::string& layerId, float opacity);
+  bool setCaveSubstrateMode(CaveSubstrateMode mode);
+  bool setCaveSandToClay(float mixAmount, float randomAmount, uint32_t seed, float scale);
+
   bool applyVolumetricBrush(
       VolumetricTool tool,
       Point3 center,
@@ -180,11 +230,21 @@ class TerrainDocument {
   const std::vector<ChunkMetadata>& chunks() const { return chunks_; }
   const EnvironmentSettings& environment() const { return environment_; }
   const std::vector<materials::TextureMixerLayer>& mixerLayers() const { return mixerLayers_; }
+  const std::vector<materials::UnifiedMaterialLayer>& unifiedLayers() const { return unifiedLayers_; }
+  std::vector<materials::UnifiedMaterialLayer>& mutableUnifiedLayers() { return unifiedLayers_; }
+  const std::string& activeLayerId() const { return activeLayerId_; }
+  uint8_t activeMaterialChannel() const { return activeMaterialChannel_; }
+  const CaveSubstrateSettings& caveSubstrate() const { return caveSubstrate_; }
   std::vector<materials::TextureMixerLayer>& mutableMixerLayers() { return mixerLayers_; }
 
  private:
   void generatePresetInternal(TerrainPreset preset);
   void pushCommand(HistoryDelta cmd);
+  void commitLayerStateChange(
+      const std::string& label,
+      const std::vector<materials::UnifiedMaterialLayer>& beforeLayers,
+      const std::string& beforeActiveLayerId,
+      const CaveSubstrateSettings& beforeCaveBase);
 
   std::string projectName_ = "Alpine Basin";
   std::vector<float> heights_;
@@ -194,6 +254,11 @@ class TerrainDocument {
   EnvironmentSettings environment_{};
   std::vector<ChunkMetadata> chunks_;
   std::vector<materials::TextureMixerLayer> mixerLayers_;
+  std::vector<materials::UnifiedMaterialLayer> unifiedLayers_;
+  std::string activeLayerId_;
+  uint8_t activeMaterialChannel_ = 0;
+  uint32_t nextLayerSerial_ = 1;
+  CaveSubstrateSettings caveSubstrate_{};
   std::vector<HistoryDelta> undoStack_;
   std::vector<HistoryDelta> redoStack_;
 };
