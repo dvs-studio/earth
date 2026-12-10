@@ -813,12 +813,30 @@ export class TerrainDocument {
         }
 
         const delta = Math.min(0.85, settings.strength * f * 0.35);
-        this.weights[wBase + channel] = Math.max(
-          0,
-          this.weights[wBase + channel] + (erase ? -delta : delta)
-        );
+        if (erase) {
+          const removed = Math.min(this.weights[wBase + channel], delta);
+          this.weights[wBase + channel] -= removed;
+          let otherSum = 0;
+          for (let c = 0; c < 4; c++) {
+            if (c !== channel) otherSum += Math.max(0, this.weights[wBase + c]);
+          }
+          if (otherSum > 1e-6) {
+            for (let c = 0; c < 4; c++) {
+              if (c === channel) continue;
+              this.weights[wBase + c] += removed * (this.weights[wBase + c] / otherSum);
+            }
+          } else {
+            // Erasing a pure single-channel region must still work: restore a neutral
+            // contribution across the other channels instead of renormalizing it back.
+            for (let c = 0; c < 4; c++) {
+              if (c !== channel) this.weights[wBase + c] += removed / 3;
+            }
+          }
+        } else {
+          this.weights[wBase + channel] += delta;
+        }
 
-        // Normalize weights to sum to 1
+        // Normalize weights to absorb floating-point drift while preserving erase transfer.
         let sum = 0;
         for (let c = 0; c < 4; c++) {
           this.weights[wBase + c] = Math.max(0, this.weights[wBase + c]);
