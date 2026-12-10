@@ -224,8 +224,30 @@ std::vector<TunnelFrameSample> buildResampledTunnelFrames(
     const auto& p3 = pts[std::min(pts.size() - 1, i + 2)];
     const int count = (i + 2 == pts.size()) ? (kSubPerSeg + 1) : kSubPerSeg;
     for (int s = 0; s < count; ++s) {
-      denseRaw.push_back(
-          catmullRomPoint(p0, p1, p2, p3, static_cast<float>(s) / kSubPerSeg, path.tension));
+      const float t = static_cast<float>(s) / kSubPerSeg;
+      if (p1.hasBezierHandles && p2.hasBezierHandles) {
+        const float omt = 1.0f - t;
+        const float b0 = omt * omt * omt;
+        const float b1 = 3.0f * omt * omt * t;
+        const float b2 = 3.0f * omt * t * t;
+        const float b3 = t * t * t;
+        TunnelControlPoint sample;
+        const Vec3 c1{p1.x + p1.outTangentOffset.x,
+                      p1.y + p1.outTangentOffset.y,
+                      p1.z + p1.outTangentOffset.z};
+        const Vec3 c2{p2.x + p2.inTangentOffset.x,
+                      p2.y + p2.inTangentOffset.y,
+                      p2.z + p2.inTangentOffset.z};
+        sample.x = b0 * p1.x + b1 * c1.x + b2 * c2.x + b3 * p2.x;
+        sample.y = b0 * p1.y + b1 * c1.y + b2 * c2.y + b3 * p2.y;
+        sample.z = b0 * p1.z + b1 * c1.z + b2 * c2.z + b3 * p2.z;
+        sample.width = p1.width * (1.0f - t) + p2.width * t;
+        sample.height = p1.height * (1.0f - t) + p2.height * t;
+        sample.chamberScale = p1.chamberScale * (1.0f - t) + p2.chamberScale * t;
+        denseRaw.push_back(sample);
+      } else {
+        denseRaw.push_back(catmullRomPoint(p0, p1, p2, p3, t, path.tension));
+      }
     }
   }
 
