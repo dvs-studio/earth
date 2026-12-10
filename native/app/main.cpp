@@ -103,6 +103,11 @@ const UnifiedMaterialLayer* activeLayer(const TerrainDocument& doc) {
   return it == layers.end() ? nullptr : &*it;
 }
 
+struct CameraViewport {
+  ImVec2 pos;
+  ImVec2 size;
+};
+
 void computeTerrainCamera(
     float width, float height, float yaw, float pitch, float distance,
     DirectX::XMMATRIX& view, DirectX::XMMATRIX& projection) {
@@ -123,17 +128,17 @@ void computeTerrainCamera(
 
 ImVec2 projectWorldPoint(
     float x, float y, float z, float yaw, float pitch, float distance,
-    const ImGuiViewport* viewport) {
+    const CameraViewport& viewport) {
   using namespace DirectX;
   XMMATRIX view, projection;
-  computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
+  computeTerrainCamera(viewport.size.x, viewport.size.y, yaw, pitch, distance, view, projection);
   const XMVECTOR world = XMVectorSet(x, y, z, 1.0f);
   const XMVECTOR screen = XMVector3Project(
       world, 0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   XMFLOAT3 out{};
   XMStoreFloat3(&out, screen);
-  return ImVec2(out.x + viewport->Pos.x, out.y + viewport->Pos.y);
+  return ImVec2(out.x + viewport.pos.x, out.y + viewport.pos.y);
 }
 
 ImVec2 projectTerrainPoint(
@@ -355,15 +360,21 @@ void drawTerrainViewport(AppContext& app) {
   const ImVec2 workPos = viewport->WorkPos;
   const ImVec2 workSize = viewport->WorkSize;
 
-  ImGui::SetNextWindowPos(ImVec2(workPos.x + leftWidth, workPos.y + shelfHeight));
-  ImGui::SetNextWindowSize(ImVec2(std::max(200.0f, workSize.x - leftWidth - rightWidth),
-                                   std::max(180.0f, workSize.y - shelfHeight)));
+  const ImVec2 renderPos(workPos.x + leftWidth, workPos.y + shelfHeight);
+  const ImVec2 renderSize(std::max(200.0f, workSize.x - leftWidth - rightWidth),
+                          std::max(180.0f, workSize.y - shelfHeight));
+  ImGui::SetNextWindowPos(renderPos);
+  ImGui::SetNextWindowSize(renderSize);
   ImGui::SetNextWindowBgAlpha(0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::Begin("Terrain Viewport", nullptr,
-               ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                   ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground);
+  ImGui::PopStyleVar();
   const ImVec2 canvasMin = ImGui::GetCursorScreenPos();
   const ImVec2 canvasSize = ImGui::GetContentRegionAvail();
+  const CameraViewport cameraViewport{canvasMin, canvasSize};
   const ImVec2 canvasMax(canvasMin.x + canvasSize.x, canvasMin.y + canvasSize.y);
   ImDrawList* draw = ImGui::GetWindowDrawList();
   draw->PushClipRect(canvasMin, canvasMax, true);
@@ -401,12 +412,12 @@ void drawTerrainViewport(AppContext& app) {
     if (app.activeDomain == EditorDomain::Surface) {
       onTerrain = screenToTerrainPoint(
           doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
-          viewport, worldX, worldZ);
+          cameraViewport, worldX, worldZ);
       if (onTerrain) worldY = doc.sampleHeightBilinear(worldX, worldZ);
     } else {
       onTerrain = screenToCavePoint(
           doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
-          viewport, caveHit);
+          cameraViewport, caveHit);
       if (onTerrain) {
         worldX = caveHit.x;
         worldY = caveHit.y;
@@ -422,7 +433,7 @@ void drawTerrainViewport(AppContext& app) {
                     app.activeTool == EditorTool::CaveAdd || app.activeTool == EditorTool::CaveCarve)) {
     const ImVec2 brushCenter = projectWorldPoint(
         worldX, worldY, worldZ,
-        app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, viewport);
+        app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, cameraViewport);
     const float pixelRadius = std::clamp(app.brush.radius * viewport->Size.y /
         app.terrainCameraDistance, 4.0f, 70.0f);
     draw->AddCircle(brushCenter, pixelRadius, IM_COL32(235, 213, 160, 220), 40, 1.5f);
@@ -1032,16 +1043,26 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
       static std::vector<uint32_t> surfaceIndices;
       static std::vector<landscaper::render::d3d11::TerrainRenderVertex> caveVertices;
       static std::vector<uint32_t> caveIndices;
+      ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+      const float shelfHeight = 62.0f;
+      const float leftWidth = app->showToolPanel ? 254.0f : 0.0f;
+      const float rightWidth = app->showLayerPanel ? 326.0f : 0.0f;
+      const float renderX = mainViewport->WorkPos.x + leftWidth;
+      const float renderY = mainViewport->WorkPos.y + shelfHeight;
+      const float renderWidth = std::max(200.0f, mainViewport->WorkSize.x - leftWidth - rightWidth);
+      const float renderHeight = std::max(180.0f, mainViewport->WorkSize.y - shelfHeight);
       if (app->activeDomain == EditorDomain::Surface) {
         buildTerrainMesh(app->doc, surfaceVertices, surfaceIndices);
         app->d3d11.drawTerrain(
             surfaceVertices, surfaceIndices,
-            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
+            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance,
+            renderX, renderY, renderWidth, renderHeight);
       } else {
         buildCaveMesh(app->doc, caveVertices, caveIndices);
         app->d3d11.drawTerrain(
             caveVertices, caveIndices,
-            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
+            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance,
+            renderX, renderY, renderWidth, renderHeight);
       }
       ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
       if (!app->d3d11.endFrame() && app->d3d11.diagnostics().deviceLost) {
