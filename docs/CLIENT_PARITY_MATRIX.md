@@ -153,3 +153,17 @@ Note: Linux `g++` C++20 unit parity (`All landscaper_tests checks passed.`) and 
 | Tool shelf spacing and touch scroll | Implemented in source | Pending | Spacing/padding updated; responsive visual QA outstanding. |
 
 The 2026-12-10 browser repair commits have not been tested or built. No Actions or Windows checks were run for this batch, following the owner's requested sequence.
+
+
+## 2026-12-10 — Native source implementation checkpoint (not build-verified)
+
+| Capability | Browser reference | Native Windows source | Evidence / outstanding gate |
+|---|---|---|---|
+| Win32/Dear ImGui workspace and collapsible layer rows | Reference UI present | Source present | No Windows build or runtime check yet. |
+| D3D11 Surface viewport and Cave SDF viewport | Three.js viewport and Cave volume | Source present; Surface/Cave render paths and Cave SDF raycast added | D3D11 render clipping and central camera projection corrected in source; not compiled or visually checked. |
+| Cave 3D paint and eraser | Browser Cave colour painting | 3D voxel paint coverage and eraser API/UI routing present | Undo/redo regression fixture authored; not executed. |
+| Cave SDF Add/Carve | Browser volumetric tools | Native SDF Add/Carve tool routing present | Source-only; no C++ build or stroke QA. |
+| Path-generated Cave tunnel and Clay-only base | Browser shared spline CaveTunnel | Native basic 3-point tunnel controls and Clay-only base assignment present | Full shared path editor, Bezier handles and floating Depth control remain pending. |
+| Selected-path Bezier overlay + floating Depth slider | Required by D-033 | Not implemented | Must reveal on selection, edit only selected path, use type-aware metre units and undo/save/reopen. |
+
+**Gate:** Windows/MSVC/Direct3D 11 checks remain intentionally deferred until the native source implementation stage is complete. Browser regression tests and responsive UI acceptance are also still pending from the 2026-12-10 repair batch.
