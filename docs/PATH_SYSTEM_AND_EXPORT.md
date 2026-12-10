@@ -135,3 +135,15 @@ These are context-specific utilities over the same source path and edit-command 
 - Roughness threshold reveals procedural formation controls; disabled controls create no detail; fixed seed reproduces formations.
 - Export contains separately named road/bridge structures and preserves open tunnel apertures.
 - Tests verify no cross-system mutation of water, vegetation, cave, materials or unrelated construction objects.
+
+
+## 10. Native selected-path editor implementation checkpoint — 2026-12-10
+
+Native source now includes:
+- Shared `PathKind` records for Road, River, Footpath, Shoreline, Bridge and Cave/Tunnel.
+- Per-point cubic Bezier positions and relative in/out tangent handles, smooth-handle state, width/height fields, path type, and a type-aware depth/vertical-offset value.
+- Undoable path add/update/delete/depth changes in the native `TerrainDocument`.
+- Viewport path overlays with type-specific colours, selected-curve emphasis, visible control points and tangent handles, screen hit-testing, handle dragging, and a compact floating Depth slider clamped inside the viewport.
+- Cave tunnel generation receives the same Bezier handles used by the visible path curve.
+
+This is **source implemented, not verified**. Native build, CTest, Windows Actions and runtime UI checks remain deferred. Native path save/reopen persistence is not yet implemented by the current native project workflow. Changing the depth of an already-generated Cave/Tunnel path updates the editable source/overlay; a path-specific non-destructive SDF rebuild lifecycle is still required before treating that as a live tunnel geometry edit. See D-033 and DBG-0036.
