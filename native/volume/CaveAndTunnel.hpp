@@ -146,6 +146,7 @@ struct CaveSandToClaySettings {
   float randomAmount = 0.4f;
   uint32_t seed = 101;
   float scale = 4.5f;
+  bool clayOnly = false;
 };
 
 struct SandToClaySample {
