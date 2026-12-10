@@ -68,6 +68,119 @@ void testTerrainDocumentAndUndoRedo() {
   check(std::abs(afterRedo - afterCenter) < 1e-4f, "Redo exactly restores brushed height");
 }
 
+void testNativeLayerPaintHistoryAndCaveBase() {
+  core::TerrainDocument doc(core::TerrainPreset::Flat);
+  const size_t initialLayerCount = doc.unifiedLayers().size();
+  check(doc.addUnifiedLayer(materials::LayerDomain::Surface),
+        "Native creates a software-owned blank Surface layer");
+  check(doc.unifiedLayers().size() == initialLayerCount + 1,
+        "Native blank Surface layer is inserted into the unified stack");
+  const std::string surfaceId = doc.activeLayerId();
+  const auto surfaceIt = std::find_if(doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
+      [&surfaceId](const auto& layer) { return layer.id == surfaceId; });
+  check(surfaceIt != doc.unifiedLayers().end() && surfaceIt->materialId.empty() &&
+            !surfaceIt->hasSolidColor &&
+            surfaceIt->paintWeights.size() == static_cast<size_t>(core::kGridSize) * core::kGridSize,
+        "Native Surface layer starts as an independent blank coverage canvas without a required PBR asset");
+  if (surfaceIt == doc.unifiedLayers().end()) return;
+
+  core::BrushSettings brush{};
+  brush.radius = 8.0f;
+  brush.strength = 0.8f;
+  std::unordered_map<uint32_t, float> paintTouched;
+  const auto paintTiles = doc.applySurfaceLayerPaintSegment(
+      surfaceId, 0.0f, 0.0f, 0.0f, 0.0f, brush, nullptr, &paintTouched);
+  check(!paintTiles.empty(), "Native layer brush paints and marks terrain tiles dirty");
+  doc.commitSurfaceLayerPaintStroke(surfaceId, "Paint Native Surface Layer", paintTouched);
+  const size_t center = static_cast<size_t>(core::kGridSize / 2) * core::kGridSize + core::kGridSize / 2;
+  const auto findCoverage = [&doc, &surfaceId, center]() {
+    const auto it = std::find_if(doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
+        [&surfaceId](const auto& layer) { return layer.id == surfaceId; });
+    return it == doc.unifiedLayers().end() || it->paintWeights.size() <= center
+        ? 0.0f : it->paintWeights[center];
+  };
+  const float paintedCoverage = findCoverage();
+  check(paintedCoverage > 0.1f, "Native manual paint increases independent layer coverage");
+
+  brush.eraseMode = true;
+  std::unordered_map<uint32_t, float> eraseTouched;
+  doc.applySurfaceLayerPaintSegment(
+      surfaceId, 0.0f, 0.0f, 0.0f, 0.0f, brush, nullptr, &eraseTouched);
+  doc.commitSurfaceLayerPaintStroke(surfaceId, "Erase Native Surface Layer", eraseTouched);
+  check(findCoverage() < paintedCoverage, "Native visible eraser reduces independent layer coverage");
+  check(doc.undo(), "Native layer paint eraser supports undo");
+  check(std::abs(findCoverage() - paintedCoverage) < 1e-5f,
+        "Native layer paint undo restores coverage exactly");
+  check(doc.redo(), "Native layer paint eraser supports redo");
+  check(findCoverage() < paintedCoverage, "Native layer paint redo reapplies erase");
+
+  check(doc.setUnifiedLayerColor(surfaceId, {0.25f, 0.45f, 0.65f, 1.0f}),
+        "Native layer accepts a solid colour swatch");
+  const auto coloredIt = std::find_if(doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
+      [&surfaceId](const auto& layer) { return layer.id == surfaceId; });
+  check(coloredIt != doc.unifiedLayers().end() && coloredIt->hasSolidColor &&
+            std::abs(coloredIt->solidColor[2] - 0.65f) < 1e-5f,
+        "Native solid swatch is stored on the selected layer");
+  check(doc.undo(), "Native solid swatch change is undoable");
+
+  check(doc.addUnifiedLayer(materials::LayerDomain::Cave),
+        "Native creates a separate blank Cave paint layer");
+  const std::string caveId = doc.activeLayerId();
+  const auto caveIt = std::find_if(doc.unifiedLayers().begin(), doc.unifiedLayers().end(),
+      [&caveId](const auto& layer) { return layer.id == caveId; });
+  check(caveIt != doc.unifiedLayers().end() &&
+            caveIt->domain == materials::LayerDomain::Cave &&
+            caveIt->ownerId == "cave-main" &&
+            caveIt->paintWeights.size() == static_cast<size_t>(core::kGridSize) * core::kGridSize,
+        "Native Cave layer is independently owned and blank");
+
+  check(doc.setCaveSubstrateMode(core::CaveSubstrateMode::ClayOnly),
+        "Native protected Cave base supports Clay-only mode");
+  check(doc.caveSubstrate().mode == core::CaveSubstrateMode::ClayOnly,
+        "Native Cave base is Clay-only after selection");
+  check(doc.undo(), "Native Cave base change supports undo");
+  check(doc.caveSubstrate().mode == core::CaveSubstrateMode::SandToClay,
+        "Native Cave base undo restores Sand-to-Clay");
+  check(doc.redo(), "Native Cave base change supports redo");
+  check(doc.caveSubstrate().mode == core::CaveSubstrateMode::ClayOnly,
+        "Native Cave base redo restores Clay-only");
+
+  volume::CaveSandToClaySettings clayOnlyA;
+  clayOnlyA.mixAmount = 0.1f;
+  clayOnlyA.randomAmount = 0.95f;
+  clayOnlyA.seed = 13;
+  clayOnlyA.clayOnly = true;
+  volume::CaveSandToClaySettings clayOnlyB = clayOnlyA;
+  clayOnlyB.mixAmount = 0.9f;
+  clayOnlyB.randomAmount = 0.05f;
+  clayOnlyB.seed = 9876;
+  const auto claySampleA = volume::evaluateSandToClaySubstrate(0.35f, 0.62f, clayOnlyA);
+  const auto claySampleB = volume::evaluateSandToClaySubstrate(0.35f, 0.62f, clayOnlyB);
+  check(claySampleA.r == 158 && claySampleA.g == 92 && claySampleA.b == 62 &&
+            claySampleA.r == claySampleB.r && claySampleA.g == claySampleB.g &&
+            claySampleA.b == claySampleB.b && std::abs(claySampleA.clayFactor - 1.0f) < 1e-5f,
+        "Native Clay-only protected base ignores Sand-to-Clay variation settings");
+
+  core::TerrainDocument tunnelDoc(core::TerrainPreset::Flat);
+  std::fill(tunnelDoc.mutableSdf().begin(), tunnelDoc.mutableSdf().end(), -2.0f);
+  volume::TunnelPathSpec path;
+  path.id = "native-auto-clay-tunnel";
+  path.width = 5.0f;
+  path.height = 4.0f;
+  path.openBoundaryAllowed = false;
+  path.points = {{-8.0f, 2.0f, -8.0f}, {0.0f, 2.0f, 0.0f}, {8.0f, 2.0f, 8.0f}};
+  const auto tunnelReport = tunnelDoc.generateCaveTunnel(path);
+  check(tunnelReport.modifiedVoxels > 0 &&
+            tunnelDoc.caveSubstrate().mode == core::CaveSubstrateMode::ClayOnly,
+        "Native path-generated Cave tunnel switches to Clay-only base");
+  check(tunnelDoc.undo() &&
+            tunnelDoc.caveSubstrate().mode == core::CaveSubstrateMode::SandToClay,
+        "Native path tunnel undo restores Cave base with its SDF");
+  check(tunnelDoc.redo() &&
+            tunnelDoc.caveSubstrate().mode == core::CaveSubstrateMode::ClayOnly,
+        "Native path tunnel redo restores SDF and Clay-only base");
+}
+
 void testBrushMaskSamplerAndConstraints() {
   core::MaskImageBuffer maskBuf;
   maskBuf.width = 4;
@@ -623,6 +736,7 @@ int main(int argc, char** argv) {
   }
 
   testTerrainDocumentAndUndoRedo();
+  testNativeLayerPaintHistoryAndCaveBase();
   testBrushMaskSamplerAndConstraints();
   testTextureMixerParity();
   testSurfaceNetsAndPng16();
