@@ -629,3 +629,7 @@ For the active repair batch, finish the browser implementation first (paint/laye
 - Use type-aware semantics: River channel depth; Cave/Tunnel depth or vertical centre offset; Road/Footpath/Bridge/Shoreline deck/path elevation offset. Do not apply a global depth value or create a second path editor.
 - Keep the source spline and Bezier handles serialised, undoable and stable across save/reopen. Deselecting hides the overlay and slider only.
 - Add deterministic tests for per-path isolation, type-specific value mapping, undo/redo and save/reopen. Add browser/native parity fixtures before declaring the path interaction complete.
+
+
+### Native path editor source progress — 2026-12-10
+The first native path-editor source slice is now committed: shared six-kind path records, Bezier handles, undoable path/depth edits, selected-curve overlay, tangent handles/dragging, and floating type-aware Depth slider. Cave tunnel meshing uses those Bezier handles. Continue by adding selected control-point editing and a path-specific, non-destructive SDF rebuild lifecycle; then complete native project persistence and full browser/native path parity. Do not run build, CTest, Windows Actions or runtime checks until the native implementation stage is complete, as directed by the owner.
