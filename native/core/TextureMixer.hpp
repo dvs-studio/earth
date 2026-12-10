@@ -99,6 +99,15 @@ struct UnifiedMaterialLayer {
   LayerDomain domain = LayerDomain::Surface;
   std::string ownerId = "surface-terrain";
   LayerPayloadKind payloadKind = LayerPayloadKind::SurfacePbr;
+  // New software-owned layers can paint into independent alpha coverage buffers.
+  // Legacy four-channel biome weights remain separate and continue to drive old Mixer layers.
+  std::string materialId;
+  std::array<float, 4> solidColor{0.72f, 0.62f, 0.48f, 1.0f};
+  bool hasSolidColor = false;
+  uint8_t weightChannel = 0;
+  int paintWidth = 0;
+  int paintHeight = 0;
+  std::vector<float> paintWeights;
   bool visible = true;
   bool solo = false;
   bool locked = false;
