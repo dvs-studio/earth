@@ -251,8 +251,11 @@ assert.equal(blockedTiles.length, 0, 'Height constraint blocks stroke outside ta
 const paintDoc = new TerrainDocument('alpine');
 const paintCenterIndex = Math.floor(GRID_SIZE / 2) * GRID_SIZE + Math.floor(GRID_SIZE / 2);
 const paintCenterBase = paintCenterIndex * 4;
-const strongestPaintChannel = [0, 1, 2, 3].reduce((best, candidate) =>
-  paintDoc.weights[paintCenterBase + candidate] > paintDoc.weights[paintCenterBase + best] ? candidate : best, 0);
+const strongestPaintChannel = 0;
+paintDoc.weights[paintCenterBase] = 1;
+paintDoc.weights[paintCenterBase + 1] = 0;
+paintDoc.weights[paintCenterBase + 2] = 0;
+paintDoc.weights[paintCenterBase + 3] = 0;
 const beforeEraseWeight = paintDoc.weights[paintCenterBase + strongestPaintChannel];
 const eraseDirty = paintDoc.applyMaterialBrushSegment(
   strongestPaintChannel,
@@ -524,7 +527,8 @@ const tunnelPath = {
     { x: 8, y: 4, z: 0 },
   ],
 };
-const tunReport = applyCaveTunnelToDenseSdf(caveDoc.sdf, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE, tunnelPath);
+const tunnelSdfProbe = new Float32Array(caveDoc.sdf);
+const tunReport = applyCaveTunnelToDenseSdf(tunnelSdfProbe, SDF_DIMS, SDF_ORIGIN, SDF_VOXEL_SIZE, tunnelPath);
 assert.ok(tunReport.resampledPoints >= 4, 'Swept-SDF tunnel resamples spine smoothly');
 
 caveDoc.paths.push(tunnelPath);
