@@ -509,7 +509,11 @@ Native source has advanced on main: Win32/Dear ImGui workspace, D3D11 Surface/Ca
 
 Next execution:
 1. Continue from the current native source; do not repeat already committed work.
-2. Implement shared path selection, Bezier curve/tangent overlay and floating type-aware Depth slider.
+2. Finish the native path editor: selected control-point editing, smooth/corner controls, save/reopen persistence and path-specific Cave SDF rebuild/replace lifecycle. Bezier overlay, tangent dragging and floating type-aware Depth slider are now source-present.
 3. Audit and complete native Surface/Cave layer and paint parity, Material Mixer and remaining browser repairs.
 4. Keep every layer collapsible and keep the tool shelf/panels proportioned with the viewport.
 5. Only after native source implementation is complete, run the deferred build/tests and Windows Actions. Do not substitute owner-supplied vegetation GLBs.
+
+
+### Native path editor update — 2026-12-10
+The native path editor now has a shared six-kind path record, Bezier control handles, undoable path/depth changes, viewport curve rendering, handle dragging and a floating Depth slider. Cave tunnel resampling uses the same Bezier handles. Source is committed but unverified. No Windows or Linux build/test checks have been run. The remaining critical path issue is replacing an already-generated tunnel's SDF contribution safely when its source path/depth changes; native path persistence and selected-point smooth/corner controls also remain open.
