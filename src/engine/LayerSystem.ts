@@ -139,7 +139,7 @@ export function migrateLegacyToUnifiedLayers(
     recipe.heightInfluence = ml.heightInfluence;
     recipe.surfaceMask.maskSource = ml.maskSource;
     recipe.surfaceMask.weightChannel = ml.weightChannel;
-    recipe.sources[0].worldScale = ml.worldScale;
+    if (recipe.sources[0]) recipe.sources[0].worldScale = ml.worldScale;
     recipe.autoTile = {
       offsetX: ml.offsetX ?? 0,
       offsetY: ml.offsetY ?? 0,
@@ -169,6 +169,7 @@ export function migrateLegacyToUnifiedLayers(
       blendMode: ml.blendMode,
       weightChannel: ml.weightChannel,
       materialId: ml.materialId,
+      paintColor: ml.paintColor ?? null,
       grayscaleDisplacement: hasSurfaceDisp
         ? {
             enabled: true,
@@ -280,6 +281,7 @@ export function syncUnifiedToLegacyState(
             solo: ul.solo,
             locked: ul.locked,
             materialId: primarySource?.materialId ?? ul.materialId ?? prev?.materialId ?? 'alpine-rock',
+            paintColor: ul.paintColor ?? null,
             worldScale: primarySource?.worldScale ?? prev?.worldScale ?? 0.08,
             triplanarSharpness: ul.mixerRecipe.autoTile.triplanarSharpness ?? prev?.triplanarSharpness ?? 4.0,
             opacity: ul.opacity,
