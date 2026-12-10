@@ -397,18 +397,17 @@ void drawLayerPanel(AppContext& app) {
       ImGui::SameLine();
       ImGui::TextDisabled("%s", current.materialId.empty() ? (current.hasSolidColor ? "Solid colour" : "Blank") : current.materialId.c_str());
 
-      auto& opacityEdit = app.opacityEdits[current.id];
-      if (opacityEdit <= 0.0f) opacityEdit = current.opacity;
-      if (ImGui::SliderFloat("Opacity", &opacityEdit, 0.0f, 1.0f, "%.0f%%")) {}
+      auto [opacityIt, opacityInserted] = app.opacityEdits.try_emplace(current.id, current.opacity);
+      (void)opacityInserted;
+      float& opacityEdit = opacityIt->second;
+      ImGui::SliderFloat("Opacity", &opacityEdit, 0.0f, 1.0f, "%.0f%%");
       if (ImGui::IsItemDeactivatedAfterEdit()) app.doc.setUnifiedLayerOpacity(current.id, opacityEdit);
 
       ImGui::TextDisabled("Manual paint colour");
-      auto& editColor = app.paintColorEdits[current.id];
-      if (app.paintColorEdits.find(current.id) == app.paintColorEdits.end()) {
-        editColor = current.solidColor;
-        app.paintColorEdits[current.id] = editColor;
-      }
-      if (ImGui::ColorEdit4("Layer colour", editColor.data(), ImGuiColorEditFlags_NoInputs)) {}
+      auto [colorIt, colorInserted] = app.paintColorEdits.try_emplace(current.id, current.solidColor);
+      (void)colorInserted;
+      auto& editColor = colorIt->second;
+      ImGui::ColorEdit4("Layer colour", editColor.data(), ImGuiColorEditFlags_NoInputs);
       if (ImGui::IsItemDeactivatedAfterEdit()) app.doc.setUnifiedLayerColor(current.id, editColor);
 
       ImGui::BeginGroup();
@@ -424,12 +423,16 @@ void drawLayerPanel(AppContext& app) {
       ImGui::EndGroup();
 
       if (ImGui::BeginCombo("Texture source", current.materialId.empty() ? "None (blank layer)" : current.materialId.c_str())) {
-        if (ImGui::Selectable("None (blank layer)", current.materialId.empty()))
+        if (ImGui::Selectable("None (blank layer)", current.materialId.empty())) {
           app.doc.setUnifiedLayerMaterial(current.id, "");
+          app.paintColorEdits.erase(current.id);
+        }
         for (const auto& texture : app.manifest.textures) {
           const bool selected = texture.id == current.materialId;
-          if (ImGui::Selectable(texture.name.c_str(), selected))
+          if (ImGui::Selectable(texture.name.c_str(), selected)) {
             app.doc.setUnifiedLayerMaterial(current.id, texture.id);
+            app.paintColorEdits.erase(current.id);
+          }
         }
         ImGui::EndCombo();
       }
@@ -459,10 +462,14 @@ void drawLayerPanel(AppContext& app) {
       app.caveControlsInitialized = true;
     }
     if (mode == 0) {
+      bool commitBaseSettings = false;
       ImGui::SliderFloat("Sand / Clay", &app.caveMixEdit, 0.0f, 1.0f, "%.0f%% clay");
+      commitBaseSettings = commitBaseSettings || ImGui::IsItemDeactivatedAfterEdit();
       ImGui::SliderFloat("Variation", &app.caveRandomEdit, 0.0f, 1.0f, "%.2f");
+      commitBaseSettings = commitBaseSettings || ImGui::IsItemDeactivatedAfterEdit();
       ImGui::SliderFloat("Pattern scale", &app.caveScaleEdit, 0.25f, 16.0f, "%.2f");
-      if (ImGui::IsItemDeactivatedAfterEdit())
+      commitBaseSettings = commitBaseSettings || ImGui::IsItemDeactivatedAfterEdit();
+      if (commitBaseSettings)
         app.doc.setCaveSandToClay(app.caveMixEdit, app.caveRandomEdit,
                                   app.doc.caveSubstrate().seed, app.caveScaleEdit);
     } else {
