@@ -1140,6 +1140,11 @@ export class TerrainViewportController {
       shader.uniforms.uChannelTex2 = this.terrainShaderUniforms.uChannelTex2;
       shader.uniforms.uChannelTex3 = this.terrainShaderUniforms.uChannelTex3;
       shader.uniforms.uChannelTexEnabled = this.terrainShaderUniforms.uChannelTexEnabled;
+      shader.uniforms.uChannelColor0 = this.terrainShaderUniforms.uChannelColor0;
+      shader.uniforms.uChannelColor1 = this.terrainShaderUniforms.uChannelColor1;
+      shader.uniforms.uChannelColor2 = this.terrainShaderUniforms.uChannelColor2;
+      shader.uniforms.uChannelColor3 = this.terrainShaderUniforms.uChannelColor3;
+      shader.uniforms.uChannelColorEnabled = this.terrainShaderUniforms.uChannelColorEnabled;
       shader.uniforms.uChannelScale = this.terrainShaderUniforms.uChannelScale;
       shader.uniforms.uChannelSharpness = this.terrainShaderUniforms.uChannelSharpness;
       shader.uniforms.uChannelOpacity = this.terrainShaderUniforms.uChannelOpacity;
