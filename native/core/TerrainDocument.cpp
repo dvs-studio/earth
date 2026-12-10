@@ -666,7 +666,8 @@ bool TerrainDocument::upsertPath(SplinePath path) {
   const auto before = paths_;
   const auto found = std::find_if(paths_.begin(), paths_.end(),
       [&path](const SplinePath& current) { return current.id == path.id; });
-  if (found != paths_.end() && found->bezierPoints.size() == path.bezierPoints.size() &&
+  if (found != paths_.end() && found->name == path.name && found->isRiver == path.isRiver &&
+      found->bezierPoints.size() == path.bezierPoints.size() &&
       found->depthOffset == path.depthOffset && found->kind == path.kind &&
       found->width == path.width && found->shoulderWidth == path.shoulderWidth &&
       found->tension == path.tension && found->points.size() == path.points.size()) {
