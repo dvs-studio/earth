@@ -1034,6 +1034,9 @@ bool TerrainDocument::undo() {
     activeLayerId_ = cmd.beforeActiveLayerId;
   }
   if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.beforeCaveBase;
+  const auto activeBefore = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+      [this](const auto& layer) { return layer.id == activeLayerId_; });
+  if (activeBefore != unifiedLayers_.end()) activeMaterialChannel_ = activeBefore->weightChannel;
 
   redoStack_.push_back(std::move(cmd));
   std::vector<int> allTiles;
@@ -1071,6 +1074,9 @@ bool TerrainDocument::redo() {
     activeLayerId_ = cmd.afterActiveLayerId;
   }
   if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.afterCaveBase;
+  const auto activeAfter = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+      [this](const auto& layer) { return layer.id == activeLayerId_; });
+  if (activeAfter != unifiedLayers_.end()) activeMaterialChannel_ = activeAfter->weightChannel;
 
   undoStack_.push_back(std::move(cmd));
   std::vector<int> allTiles;
