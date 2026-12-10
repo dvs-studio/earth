@@ -120,20 +120,26 @@ void computeTerrainCamera(
       0.76f, std::max(0.25f, width) / std::max(0.25f, height), 0.1f, 500.0f);
 }
 
-ImVec2 projectTerrainPoint(
-    const TerrainDocument& doc, int gx, int gz, float yaw, float pitch, float distance,
+ImVec2 projectWorldPoint(
+    float x, float y, float z, float yaw, float pitch, float distance,
     const ImGuiViewport* viewport) {
   using namespace DirectX;
   XMMATRIX view, projection;
   computeTerrainCamera(viewport->Size.x, viewport->Size.y, yaw, pitch, distance, view, projection);
-  const XMVECTOR world = XMVectorSet(
-      doc.gridToWorldX(gx), doc.getHeight(gx, gz), doc.gridToWorldZ(gz), 1.0f);
+  const XMVECTOR world = XMVectorSet(x, y, z, 1.0f);
   const XMVECTOR screen = XMVector3Project(
       world, 0.0f, 0.0f, viewport->Size.x, viewport->Size.y, 0.0f, 1.0f,
       projection, view, XMMatrixIdentity());
   XMFLOAT3 out{};
   XMStoreFloat3(&out, screen);
   return ImVec2(out.x + viewport->Pos.x, out.y + viewport->Pos.y);
+}
+
+ImVec2 projectTerrainPoint(
+    const TerrainDocument& doc, int gx, int gz, float yaw, float pitch, float distance,
+    const ImGuiViewport* viewport) {
+  return projectWorldPoint(doc.gridToWorldX(gx), doc.getHeight(gx, gz), doc.gridToWorldZ(gz),
+                           yaw, pitch, distance, viewport);
 }
 
 bool screenToTerrainPoint(
@@ -387,20 +393,41 @@ void drawTerrainViewport(AppContext& app) {
   }
   const ImVec2 mouse = io.MousePos;
   float worldX = 0.0f, worldZ = 0.0f;
-  const bool onTerrain = hovered && screenToTerrainPoint(
-      doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
-      viewport, worldX, worldZ);
-  if (onTerrain && app.activeTool == EditorTool::Paint && !app.doc.activeLayerId().empty()) {
-    const ImVec2 brushCenter = projectTerrainPoint(
-        doc,
-        std::clamp(static_cast<int>(std::round(doc.worldToGridX(worldX))), 0, landscaper::core::kGridSize - 1),
-        std::clamp(static_cast<int>(std::round(doc.worldToGridZ(worldZ))), 0, landscaper::core::kGridSize - 1),
+  float worldY = 0.0f;
+  landscaper::core::Point3 caveHit{};
+  bool onTerrain = false;
+  if (hovered) {
+    if (app.activeDomain == EditorDomain::Surface) {
+      onTerrain = screenToTerrainPoint(
+          doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
+          viewport, worldX, worldZ);
+      if (onTerrain) worldY = doc.sampleHeightBilinear(worldX, worldZ);
+    } else {
+      onTerrain = screenToCavePoint(
+          doc, mouse, app.orbitYaw, app.orbitPitch, app.terrainCameraDistance,
+          viewport, caveHit);
+      if (onTerrain) {
+        worldX = caveHit.x;
+        worldY = caveHit.y;
+        worldZ = caveHit.z;
+      }
+    }
+  }
+  const auto* selectedLayer = activeLayer(doc);
+  const bool selectedDomainMatches = selectedLayer &&
+      ((app.activeDomain == EditorDomain::Surface && selectedLayer->domain == LayerDomain::Surface) ||
+       (app.activeDomain == EditorDomain::Cave && selectedLayer->domain == LayerDomain::Cave));
+  if (onTerrain && app.activeTool == EditorTool::Paint && selectedDomainMatches) {
+    const ImVec2 brushCenter = projectWorldPoint(
+        worldX, worldY, worldZ,
         app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, viewport);
-    const float pixelRadius = std::clamp(app.brush.radius * viewport->Size.y / app.terrainCameraDistance, 4.0f, 70.0f);
+    const float pixelRadius = std::clamp(app.brush.radius * viewport->Size.y /
+        app.terrainCameraDistance, 4.0f, 70.0f);
     draw->AddCircle(brushCenter, pixelRadius, IM_COL32(235, 213, 160, 220), 40, 1.5f);
   }
 
-  if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+  if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      (app.activeTool != EditorTool::Paint || selectedDomainMatches)) {
     app.strokeActive = true;
     app.strokeLayerId = app.doc.activeLayerId();
     app.strokeLastX = worldX;
@@ -410,10 +437,17 @@ void drawTerrainViewport(AppContext& app) {
   }
   if (app.strokeActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onTerrain) {
     if (app.activeTool == EditorTool::Paint) {
-      app.doc.applySurfaceLayerPaintSegment(
-          app.strokeLayerId, app.strokeLastX, app.strokeLastZ, worldX, worldZ,
-          app.brush, nullptr, &app.strokeTouched);
-    } else {
+      if (app.activeDomain == EditorDomain::Surface) {
+        app.doc.applySurfaceLayerPaintSegment(
+            app.strokeLayerId, app.strokeLastX, app.strokeLastZ, worldX, worldZ,
+            app.brush, nullptr, &app.strokeTouched);
+      } else {
+        app.doc.applyCaveLayerPaintSphere(
+            app.strokeLayerId, {worldX, worldY, worldZ},
+            app.brush.radius, app.brush.strength, app.brush.eraseMode,
+            &app.strokeTouched);
+      }
+    } else if (app.activeDomain == EditorDomain::Surface) {
       const TerrainTool tool = app.activeTool == EditorTool::SculptLower ? TerrainTool::Lower : TerrainTool::Raise;
       app.doc.applyHeightBrushSegment(
           tool, app.strokeLastX, app.strokeLastZ, worldX, worldZ, app.brush,
@@ -459,6 +493,22 @@ void drawToolShelf(AppContext& app) {
     if (active) ImGui::PopStyleColor();
     return pressed;
   };
+  if (toolButton("Surface", app.activeDomain == EditorDomain::Surface)) {
+    app.activeDomain = EditorDomain::Surface;
+    for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
+      if (it->domain == LayerDomain::Surface) { app.doc.activateUnifiedLayer(it->id); break; }
+    }
+  }
+  ImGui::SameLine();
+  if (toolButton("Cave", app.activeDomain == EditorDomain::Cave)) {
+    app.activeDomain = EditorDomain::Cave;
+    bool foundCave = false;
+    for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
+      if (it->domain == LayerDomain::Cave) { app.doc.activateUnifiedLayer(it->id); foundCave = true; break; }
+    }
+    if (!foundCave) app.doc.addUnifiedLayer(LayerDomain::Cave);
+  }
+  ImGui::SameLine();
   if (toolButton("Raise", app.activeTool == EditorTool::SculptRaise)) app.activeTool = EditorTool::SculptRaise;
   ImGui::SameLine();
   if (toolButton("Lower", app.activeTool == EditorTool::SculptLower)) app.activeTool = EditorTool::SculptLower;
@@ -476,11 +526,13 @@ void drawToolShelf(AppContext& app) {
   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
   if (ImGui::Button("+ Surface", ImVec2(100.0f, 40.0f))) {
     app.doc.addUnifiedLayer(LayerDomain::Surface);
+    app.activeDomain = EditorDomain::Surface;
     app.status = "Blank Surface paint layer created";
   }
   ImGui::SameLine();
   if (ImGui::Button("+ Cave", ImVec2(88.0f, 40.0f))) {
     app.doc.addUnifiedLayer(LayerDomain::Cave);
+    app.activeDomain = EditorDomain::Cave;
     app.status = "Blank Cave paint layer created";
   }
   ImGui::SameLine();
@@ -530,9 +582,15 @@ void drawLayerPanel(AppContext& app) {
   ImGui::Begin("Layers & Materials", &app.showLayerPanel,
                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
   ImGui::TextDisabled("UNIFIED LAYER STACK");
-  if (ImGui::Button("+ Surface Layer", ImVec2(136.0f, 34.0f))) app.doc.addUnifiedLayer(LayerDomain::Surface);
+  if (ImGui::Button("+ Surface Layer", ImVec2(136.0f, 34.0f))) {
+    app.doc.addUnifiedLayer(LayerDomain::Surface);
+    app.activeDomain = EditorDomain::Surface;
+  }
   ImGui::SameLine();
-  if (ImGui::Button("+ Cave Layer", ImVec2(136.0f, 34.0f))) app.doc.addUnifiedLayer(LayerDomain::Cave);
+  if (ImGui::Button("+ Cave Layer", ImVec2(136.0f, 34.0f))) {
+    app.doc.addUnifiedLayer(LayerDomain::Cave);
+    app.activeDomain = EditorDomain::Cave;
+  }
 
   const auto layersSnapshot = app.doc.unifiedLayers();
   for (const auto& layerSnapshot : layersSnapshot) {
@@ -544,7 +602,11 @@ void drawLayerPanel(AppContext& app) {
                                layerSnapshot.name + "##" + layerSnapshot.id;
     const bool expanded = ImGui::CollapsingHeader(header.c_str(), flags);
     ImGui::SameLine();
-    if (ImGui::SmallButton(isActive ? "Active" : "Use")) app.doc.activateUnifiedLayer(layerSnapshot.id);
+    if (ImGui::SmallButton(isActive ? "Active" : "Use")) {
+      app.doc.activateUnifiedLayer(layerSnapshot.id);
+      app.activeDomain = layerSnapshot.domain == LayerDomain::Surface
+          ? EditorDomain::Surface : EditorDomain::Cave;
+    }
     const auto currentIt = std::find_if(app.doc.unifiedLayers().begin(), app.doc.unifiedLayers().end(),
         [&layerSnapshot](const auto& value) { return value.id == layerSnapshot.id; });
     if (currentIt == app.doc.unifiedLayers().end()) {
@@ -611,6 +673,38 @@ void drawLayerPanel(AppContext& app) {
   }
 
   ImGui::Separator();
+  if (ImGui::CollapsingHeader("Path Cave / Tunnel", ImGuiTreeNodeFlags_DefaultClosed)) {
+    ImGui::DragFloat3("Start", app.cavePathStart.data(), 0.25f, -24.0f, 24.0f, "%.2f m");
+    ImGui::DragFloat3("Middle", app.cavePathMiddle.data(), 0.25f, -24.0f, 24.0f, "%.2f m");
+    ImGui::DragFloat3("End", app.cavePathEnd.data(), 0.25f, -24.0f, 24.0f, "%.2f m");
+    ImGui::SliderFloat("Tunnel width", &app.caveTunnelWidth, 2.0f, 10.0f, "%.1f m");
+    ImGui::SliderFloat("Tunnel height", &app.caveTunnelHeight, 2.0f, 9.0f, "%.1f m");
+    ImGui::Checkbox("Open boundary ends", &app.caveTunnelOpenEnds);
+    if (ImGui::Button("Generate / update tunnel", ImVec2(-1.0f, 36.0f))) {
+      const bool hasCaveLayer = std::any_of(app.doc.unifiedLayers().begin(), app.doc.unifiedLayers().end(),
+          [](const auto& layer) { return layer.domain == LayerDomain::Cave; });
+      if (!hasCaveLayer) app.doc.addUnifiedLayer(LayerDomain::Cave);
+      landscaper::volume::TunnelPathSpec path;
+      path.id = "native-cave-path";
+      path.width = app.caveTunnelWidth;
+      path.height = app.caveTunnelHeight;
+      path.openBoundaryAllowed = app.caveTunnelOpenEnds;
+      path.points = {
+          {app.cavePathStart[0], app.cavePathStart[1], app.cavePathStart[2]},
+          {app.cavePathMiddle[0], app.cavePathMiddle[1], app.cavePathMiddle[2]},
+          {app.cavePathEnd[0], app.cavePathEnd[1], app.cavePathEnd[2]},
+      };
+      const auto report = app.doc.generateCaveTunnel(path);
+      app.activeDomain = EditorDomain::Cave;
+      for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
+        if (it->domain == LayerDomain::Cave) { app.doc.activateUnifiedLayer(it->id); break; }
+      }
+      app.status = report.modifiedVoxels > 0
+          ? "Cave tunnel generated · Clay-only base assigned"
+          : "Tunnel path did not intersect the current SDF volume";
+    }
+    ImGui::TextWrapped("A path tunnel is an SDF subtraction. Its protected base switches to Clay-only in the same undo step.");
+  }
   if (ImGui::CollapsingHeader("Protected Cave Base", ImGuiTreeNodeFlags_DefaultClosed)) {
     int mode = app.doc.caveSubstrate().mode == landscaper::core::CaveSubstrateMode::ClayOnly ? 1 : 0;
     const char* modes[] = {"Procedural Sand-to-Clay", "Clay only"};
@@ -912,12 +1006,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     ImGui::Render();
 
     if (app->d3d11.beginFrame(0.045f, 0.060f, 0.075f)) {
-      static std::vector<landscaper::render::d3d11::TerrainRenderVertex> terrainVertices;
-      static std::vector<uint32_t> terrainIndices;
-      buildTerrainMesh(app->doc, terrainVertices, terrainIndices);
-      app->d3d11.drawTerrain(
-          terrainVertices, terrainIndices,
-          app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
+      static std::vector<landscaper::render::d3d11::TerrainRenderVertex> surfaceVertices;
+      static std::vector<uint32_t> surfaceIndices;
+      static std::vector<landscaper::render::d3d11::TerrainRenderVertex> caveVertices;
+      static std::vector<uint32_t> caveIndices;
+      if (app->activeDomain == EditorDomain::Surface) {
+        buildTerrainMesh(app->doc, surfaceVertices, surfaceIndices);
+        app->d3d11.drawTerrain(
+            surfaceVertices, surfaceIndices,
+            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
+      } else {
+        buildCaveMesh(app->doc, caveVertices, caveIndices);
+        app->d3d11.drawTerrain(
+            caveVertices, caveIndices,
+            app->orbitYaw, app->orbitPitch, app->terrainCameraDistance);
+      }
       ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
       if (!app->d3d11.endFrame() && app->d3d11.diagnostics().deviceLost) {
         GetClientRect(hwnd, &rc);
