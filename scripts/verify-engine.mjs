@@ -72,6 +72,11 @@ const { TerrainDocument, GRID_SIZE, HALF_WORLD, WORLD_SIZE, SDF_DIMS, SDF_ORIGIN
 const { DEFAULT_PREFERENCES, sanitizePreferences } = await import(
   pathToFileURL(path.join(engineDir, 'preferences.js')).href
 );
+assert.equal(
+  sanitizePreferences({ ...DEFAULT_PREFERENCES, nPanelBgOpacity: 0.2 }).nPanelBgOpacity,
+  0.2,
+  'N-panel opacity preference accepts the transparent lower limit'
+);
 const {
   LANDSCAPE_WATER_BASE_RADIUS,
   MAX_WATER_RADIUS,
@@ -105,6 +110,7 @@ const {
   evaluateCombinedGrayscaleDisplacement,
   evaluateVisualLayerComposite,
   migrateLegacyToUnifiedLayers,
+  syncUnifiedToLegacyState,
   validateDomainMerge,
 } = await import(pathToFileURL(path.join(engineDir, 'LayerSystem.js')).href);
 const {
@@ -239,6 +245,28 @@ const constrainedBrush = {
 const flatDoc = new TerrainDocument('flat');
 const blockedTiles = flatDoc.applyHeightBrushSegment('raise', 0, 0, 0, 0, constrainedBrush);
 assert.equal(blockedTiles.length, 0, 'Height constraint blocks stroke outside target band');
+
+// Surface paint eraser transfers removed channel weight instead of normalizing a
+// fully painted single-channel pixel back to 100% of that same channel.
+const paintDoc = new TerrainDocument('alpine');
+const paintCenterIndex = Math.floor(GRID_SIZE / 2) * GRID_SIZE + Math.floor(GRID_SIZE / 2);
+const paintCenterBase = paintCenterIndex * 4;
+const strongestPaintChannel = [0, 1, 2, 3].reduce((best, candidate) =>
+  paintDoc.weights[paintCenterBase + candidate] > paintDoc.weights[paintCenterBase + best] ? candidate : best, 0);
+const beforeEraseWeight = paintDoc.weights[paintCenterBase + strongestPaintChannel];
+const eraseDirty = paintDoc.applyMaterialBrushSegment(
+  strongestPaintChannel,
+  0, 0, 0, 0,
+  { ...brush, radius: 8, strength: 1 },
+  new Map(), 0, 0, undefined, true
+);
+assert.ok(eraseDirty.length > 0, 'Surface eraser marks terrain chunks dirty');
+assert.ok(
+  paintDoc.weights[paintCenterBase + strongestPaintChannel] < beforeEraseWeight - 1e-4,
+  'Surface eraser reduces even a dominant material channel'
+);
+const remainingWeightSum = Array.from({ length: 4 }, (_, c) => paintDoc.weights[paintCenterBase + c]).reduce((sum, value) => sum + value, 0);
+assert.ok(Math.abs(remainingWeightSum - 1) < 1e-4, 'Surface eraser preserves normalized channel weights');
 
 // 3. Seeded BrushMaskSampler parity
 sharedBrushMaskSampler['cache'].set('mem://bullseye', {
@@ -433,6 +461,25 @@ const pureClay = evaluateSandToClaySubstrate(0.3, 0.4, {
 });
 assert.equal(pureClay.r, 158);
 
+// Clay-only protected base is independent of Sand-to-Clay seed/noise settings.
+const clayOnlyDataA = {
+  ...caveDoc.caveData,
+  substrateMode: 'clay-only',
+  sandToClay: { ...caveDoc.caveData.sandToClay, mixAmount: 0.15, randomAmount: 0.95, seed: 17 },
+};
+const clayOnlyDataB = {
+  ...caveDoc.caveData,
+  substrateMode: 'clay-only',
+  sandToClay: { ...caveDoc.caveData.sandToClay, mixAmount: 0.85, randomAmount: 0.1, seed: 9001 },
+};
+const clayOnlyMapA = deriveCaveExportMaps(clayOnlyDataA, caveDoc.sdf, SDF_DIMS);
+const clayOnlyMapB = deriveCaveExportMaps(clayOnlyDataB, caveDoc.sdf, SDF_DIMS);
+assert.deepEqual(
+  Array.from(clayOnlyMapA.albedoRgba),
+  Array.from(clayOnlyMapB.albedoRgba),
+  'Clay-only base ignores Sand-to-Clay blend and random seed controls'
+);
+
 const twoLayerCave = {
   ...caveDoc.caveData,
   colourLayers: [
@@ -481,6 +528,14 @@ const tunReport = applyCaveTunnelToDenseSdf(caveDoc.sdf, SDF_DIMS, SDF_ORIGIN, S
 assert.ok(tunReport.resampledPoints >= 4, 'Swept-SDF tunnel resamples spine smoothly');
 
 caveDoc.paths.push(tunnelPath);
+assert.equal(caveDoc.caveData.substrateMode, 'sand-to-clay', 'New cave starts with Sand-to-Clay protected base');
+const tunnelBaseReport = caveDoc.generateCaveTunnelSdf('tun-1');
+assert.ok(tunnelBaseReport.modifiedVoxels > 0, 'Path tunnel generates SDF and protected clay base');
+assert.equal(caveDoc.caveData.substrateMode, 'clay-only', 'Path-generated cave switches to protected clay-only base');
+assert.ok(caveDoc.undo(), 'Tunnel generation and base switch undo together');
+assert.equal(caveDoc.caveData.substrateMode, 'sand-to-clay', 'Undo restores Sand-to-Clay base');
+assert.ok(caveDoc.redo(), 'Tunnel generation and base switch redo together');
+assert.equal(caveDoc.caveData.substrateMode, 'clay-only', 'Redo restores the protected clay-only base');
 const heightSnapshot = new Float32Array(caveDoc.heights);
 caveDoc.bakePathsToTerrain();
 assert.deepEqual(
@@ -820,6 +875,28 @@ assert.ok(Math.abs(waterMatSpec.opacity - 0.8) < 1e-4);
     legacyLoaded.caveData
   ).length);
   assert.equal(legacyLoaded.caveOpeningBlend.enabled, true);
+
+  // New Surface paint layers are software-owned and may start without an external PBR asset.
+  const blankLegacyLayer = {
+    ...createDefaultMixerLayers()[0],
+    materialId: '',
+    paintColor: '#a88b68',
+  };
+  const blankUnifiedLayer = migrateLegacyToUnifiedLayers(
+    [blankLegacyLayer],
+    doc.heightDisplacement,
+    doc.caveData
+  )[0];
+  assert.equal(blankUnifiedLayer.materialId, '');
+  assert.equal(blankUnifiedLayer.paintColor, '#a88b68');
+  assert.equal(blankUnifiedLayer.mixerRecipe.sources.length, 0, 'Blank layer has no required gallery material source');
+  const blankLayerRoundTrip = syncUnifiedToLegacyState(
+    [blankUnifiedLayer],
+    [],
+    doc.caveData
+  );
+  assert.equal(blankLayerRoundTrip.mixerLayers[0].materialId, '');
+  assert.equal(blankLayerRoundTrip.mixerLayers[0].paintColor, '#a88b68', 'Solid swatch survives layer synchronization');
 
   // Domain-safe merge/flatten guard (blocks Surface<->Cave and cross-owner Cave)
   const surfLayer = doc.unifiedLayers.find((l) => l.domain === 'surface');
