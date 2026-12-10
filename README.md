@@ -20,10 +20,10 @@ The project is intended to grow beyond a conventional heightmap editor. Its cent
 The current deliverables are organised as follows:
 
 - **dvs-studio/earth (this repository):** the active browser application prototype, product and engineering specifications, shared terrain contracts, agent guidance, asset library, and validation workflows.
-- **Future native Windows client:** C++20/CMake/Direct3D 11 implementation, to be added as a distinct runtime target when its scaffold is ready.
+- **Native Windows client:** C++20/CMake/Win32/Direct3D 11 source and an early interactive viewport/Cave editor are now present in this repository. Native implementation is in progress and has not yet passed a Windows build or runtime verification.
 - **Shared contracts:** document formats, terrain semantics, edit-command behaviour, material definitions, export expectations, and test fixtures keep the browser prototype aligned with the future native client.
 
-The repository contains an active browser prototype under `src/`, built with React, TypeScript, and Three.js. The native C++20/CMake project is still not scaffolded; Google AI Studio has an ordered implementation plan in `docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md`. The browser remains the behaviour and visual reference while the native Windows runtime is developed as a separate target in this repository (D-012).
+The repository contains an active browser prototype under `src/`, built with React, TypeScript, and Three.js, plus an in-progress native C++20/CMake/Win32/Direct3D 11 client under `native/`. The browser remains the behaviour and visual reference; native source is incomplete and unverified until the deferred Windows build and runtime checks are run (D-012).
 
 ## Architecture direction
 
@@ -48,7 +48,7 @@ See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/
 | Product concept | Defined at briefing level |
 | Technical architecture | Proposed; requires prototype validation |
 | Feature roadmap | Initial proposal |
-| Native Windows source | Not started |
+| Native Windows source | Scaffold and early viewport/Cave editing source present; implementation incomplete and unverified |
 | Browser client source | Prototype is present in this repository |
 | Browser CI workflow | TypeScript, asset-index validation and Vite production build passed in run 47474294639 |
 | Native Windows CI | Prepared; waits for CMake source scaffold |
@@ -56,7 +56,7 @@ See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/ARCHITECTURE.md](docs/
 
 ## AI Studio native development
 
-Google AI Studio should follow [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md) as its execution authority. The browser prototype is the reference for behaviour and layout; shared asset, project and command semantics are defined in the texture-mixer and client-parity documents. Native source is not implemented yet.
+Native Windows development should follow [docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md](docs/NATIVE_WINDOWS_IMPLEMENTATION_PLAN.md) as its execution authority. The browser prototype is the reference for behaviour and layout; shared asset, project and command semantics are defined in the texture-mixer and client-parity documents. Early native source exists, but the complete client and Windows verification are still outstanding.
 
 ## Start here
 
