@@ -2,7 +2,7 @@
 
 **Project:** Landscaper 3D  
 **Repository:** https://github.com/dvs-studio/earth  
-**Prepared:** 2026-12-03
+**Prepared:** 2026-12-10
 
 ## 1. Purpose
 
@@ -484,3 +484,18 @@ Source audit at 627e45305cc8f7587ba648de75a08e17491e8eb7 found useful but partia
 2. **`DBG-0008` (Owner GLB Library):** Blocked on owner-supplied GLB files (no placeholder GLBs created).
 3. **`DBG-0002` (Responsive Screenshot Audit & Touch Playtest):** Headless Chromium/Playwright is absent in the Linux container; verify `320..ultrawide` DOM bounds and live WebGL/touch rendering externally.
 4. **Windows MSVC x64 D3D11 / Dear ImGui Build:** Run `.github/workflows/windows-build.yml` on `windows-2022` to verify MSVC/Win32/D3D11 compilation and live rendering.
+
+## 2026-12-10 — Latest owner direction and implementation handover
+
+Owner direction: finish browser items 2–5 first (manual paint/layers, Cave protected bases, docker opacity, FPV DOF/cloud-edge softness), keep every layer collapsible, rebalance the tool shelf and panel spacing, then continue native Windows development before running tests/Actions. Windows build checks are explicitly deferred until the native implementation is complete. Vegetation asset GLBs will be supplied by the owner; do not create substitute assets.
+
+The following browser source changes are committed on `main`:
+- Blank Surface PBR source recipe on creation; per-layer solid swatches/custom colour and gallery texture assignment.
+- Visible Paint/Eraser control for Surface and Cave paint. Surface erase transfers removed channel weight to the other three channels, including fully painted single-channel regions.
+- Per-layer collapsible Surface/Cave rows; protected Cave base section collapsible.
+- Cave substrate mode `sand-to-clay` or `clay-only`; CaveTunnel generation switches to Clay-only in the same undo/redo history record.
+- 20–99% N-panel transparency on left/right docker surfaces, including nested cards.
+- FPV-only Bokeh depth pass on capable WebGL devices; orbit/normal rendering remains sharp. Cloud plane edges feather via UV alpha.
+- More spacious horizontal tool shelf.
+
+Regression fixtures were added for the new paint erase, blank source round-trip, Cave base output/history and docker opacity. They are **not executed yet**. No post-change build, TypeScript check, Actions run, Windows build or visual responsive sweep was performed. These changes remain source-implemented but unverified until the later deferred verification stage.
