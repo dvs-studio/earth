@@ -929,6 +929,55 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </section>
           )}
 
+          {materialTool === 'paint' && activeSurfacePaintLayer && (
+            <section id="inspector-section-manual-paint-source" className="npanel-subsurface border border-[#2b3945] rounded-[var(--radius-panel)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#79d6f0]">Manual Paint Source</div>
+                <span className="text-[10px] text-[#8d96a3] truncate">{activeSurfacePaintLayer.name}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Paint colour swatches">
+                {PAINT_SWATCHES.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    title={`Use paint colour ${color}`}
+                    aria-label={`Use paint colour ${color}`}
+                    aria-pressed={activeSurfacePaintLayer.paintColor?.toLowerCase() === color}
+                    onClick={() => onChangeUnifiedLayer(activeSurfacePaintLayer.id, {
+                      paintColor: color,
+                      materialId: '',
+                      mixerRecipe: { ...activeSurfacePaintLayer.mixerRecipe, sources: [] },
+                    }, 'Set Paint Colour Swatch')}
+                    className={`w-8 h-8 rounded-[6px] border-2 cursor-pointer ${activeSurfacePaintLayer.paintColor?.toLowerCase() === color ? 'border-white ring-1 ring-[#79d6f0]' : 'border-[#3c4652]'}`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="flex flex-1 items-center gap-2 text-[11px] text-[#9aa3af] min-w-0">
+                  <span className="shrink-0">Custom</span>
+                  <input
+                    type="color"
+                    aria-label="Surface paint colour"
+                    value={activeSurfacePaintLayer.paintColor ?? '#a88b68'}
+                    onChange={(e) => onChangeUnifiedLayer(activeSurfacePaintLayer.id, {
+                      paintColor: e.target.value,
+                      materialId: '',
+                      mixerRecipe: { ...activeSurfacePaintLayer.mixerRecipe, sources: [] },
+                    }, 'Set Custom Paint Colour')}
+                    className="w-10 h-8 rounded border border-[#3c4652] bg-transparent cursor-pointer"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onOpenGallery('textures', { mixerLayerId: activeSurfacePaintLayer.id })}
+                  className="min-h-[38px] flex-1 px-2 rounded-[var(--radius-btn)] border border-[#315469] bg-[#192d3a] text-[#79d6f0] text-[11px] font-medium cursor-pointer"
+                >Choose Texture…</button>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#7e8794]">New Surface layers start blank. Paint with a solid swatch or assign a seamless PBR texture; Material Mixer remains a separate procedural operation.</p>
+            </section>
+          )}
+
           {materialTool === 'texture-fill' && (
             <section
               id="inspector-section-texture-fill"
