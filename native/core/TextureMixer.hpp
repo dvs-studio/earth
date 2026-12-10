@@ -107,6 +107,7 @@ struct UnifiedMaterialLayer {
   uint8_t weightChannel = 0;
   int paintWidth = 0;
   int paintHeight = 0;
+  int paintDepth = 1;
   std::vector<float> paintWeights;
   bool visible = true;
   bool solo = false;
