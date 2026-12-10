@@ -160,6 +160,8 @@ export interface BrushSettings {
   noiseSeed: number;
   mask: BrushMaskSettings;
   constraints: TerrainConstraints;
+  /** Paint workspace eraser toggle; never changes sculpt/tool semantics. */
+  eraseMode?: boolean;
 }
 
 export type MixerBlendMode = 'normal' | 'height-biased' | 'multiply' | 'add-clamped';
@@ -172,6 +174,8 @@ export interface TextureMixerLayer {
   solo: boolean;
   locked?: boolean;
   materialId: string;
+  /** Optional solid-colour brush swatch; supersedes PBR sampling when set. */
+  paintColor?: string | null;
   worldScale: number;
   triplanarSharpness: number;
   opacity: number;
@@ -289,6 +293,8 @@ export interface UnifiedMaterialLayer {
   blendMode: MixerBlendMode;
   weightChannel?: MaterialChannel;
   materialId?: string;
+  /** Optional solid-colour paint source for this Surface layer. */
+  paintColor?: string | null;
   rgbaBase64?: string;
   textureSize?: number;
   grayscaleDisplacement: GrayscaleDisplacementPayload | null;
