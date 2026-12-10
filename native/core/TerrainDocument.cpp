@@ -472,9 +472,17 @@ bool TerrainDocument::addUnifiedLayer(materials::LayerDomain domain) {
   layer.payloadKind = domain == materials::LayerDomain::Surface
                           ? materials::LayerPayloadKind::SurfacePbr
                           : materials::LayerPayloadKind::CaveColour;
-  layer.paintWidth = kGridSize;
-  layer.paintHeight = kGridSize;
-  layer.paintWeights.assign(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+  if (domain == materials::LayerDomain::Surface) {
+    layer.paintWidth = kGridSize;
+    layer.paintHeight = kGridSize;
+    layer.paintDepth = 1;
+    layer.paintWeights.assign(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+  } else {
+    layer.paintWidth = kSdfDims[0];
+    layer.paintHeight = kSdfDims[1];
+    layer.paintDepth = kSdfDims[2];
+    layer.paintWeights.assign(static_cast<size_t>(kSdfDims[0]) * kSdfDims[1] * kSdfDims[2], 0.0f);
+  }
   unifiedLayers_.push_back(std::move(layer));
   activeLayerId_ = unifiedLayers_.back().id;
 
@@ -628,10 +636,12 @@ std::vector<int> TerrainDocument::applySurfaceLayerPaintSegment(
                             [&layerId](const auto& candidate) { return candidate.id == layerId; });
   if (layer == unifiedLayers_.end() || layer->locked || !layer->visible) return {};
   const size_t sampleCount = static_cast<size_t>(kGridSize) * kGridSize;
+  if (layer->domain != materials::LayerDomain::Surface) return {};
   if (layer->paintWidth != kGridSize || layer->paintHeight != kGridSize ||
-      layer->paintWeights.size() != sampleCount) {
+      layer->paintDepth != 1 || layer->paintWeights.size() != sampleCount) {
     layer->paintWidth = kGridSize;
     layer->paintHeight = kGridSize;
+    layer->paintDepth = 1;
     layer->paintWeights.assign(sampleCount, 0.0f);
   }
 
@@ -679,6 +689,75 @@ std::vector<int> TerrainDocument::applySurfaceLayerPaintSegment(
   const auto tiles = getTilesInGridBounds(minGx, maxGx, minGz, maxGz);
   markTilesDirty(tiles);
   return tiles;
+}
+
+std::vector<int> TerrainDocument::applyCaveLayerPaintSphere(
+    const std::string& layerId,
+    Point3 center,
+    float radius,
+    float strength,
+    bool erase,
+    std::unordered_map<uint32_t, float>* touchedMap) {
+  auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
+                            [&layerId](const auto& candidate) { return candidate.id == layerId; });
+  if (layer == unifiedLayers_.end() || layer->domain != materials::LayerDomain::Cave ||
+      layer->locked || !layer->visible) return {};
+
+  const int nx = kSdfDims[0], ny = kSdfDims[1], nz = kSdfDims[2];
+  const size_t sampleCount = static_cast<size_t>(nx) * ny * nz;
+  if (layer->paintWidth != nx || layer->paintHeight != ny || layer->paintDepth != nz ||
+      layer->paintWeights.size() != sampleCount) {
+    layer->paintWidth = nx;
+    layer->paintHeight = ny;
+    layer->paintDepth = nz;
+    layer->paintWeights.assign(sampleCount, 0.0f);
+  }
+
+  const float safeRadius = std::max(0.5f, radius);
+  const float safeStrength = std::clamp(strength, 0.0f, 1.0f);
+  const int minX = std::clamp(static_cast<int>(std::floor((center.x - safeRadius - kSdfOrigin[0]) / kSdfVoxelSize)), 0, nx - 1);
+  const int maxX = std::clamp(static_cast<int>(std::ceil((center.x + safeRadius - kSdfOrigin[0]) / kSdfVoxelSize)), 0, nx - 1);
+  const int minY = std::clamp(static_cast<int>(std::floor((center.y - safeRadius - kSdfOrigin[1]) / kSdfVoxelSize)), 0, ny - 1);
+  const int maxY = std::clamp(static_cast<int>(std::ceil((center.y + safeRadius - kSdfOrigin[1]) / kSdfVoxelSize)), 0, ny - 1);
+  const int minZ = std::clamp(static_cast<int>(std::floor((center.z - safeRadius - kSdfOrigin[2]) / kSdfVoxelSize)), 0, nz - 1);
+  const int maxZ = std::clamp(static_cast<int>(std::ceil((center.z + safeRadius - kSdfOrigin[2]) / kSdfVoxelSize)), 0, nz - 1);
+
+  bool modified = false;
+  for (int z = minZ; z <= maxZ; ++z) {
+    const float wz = kSdfOrigin[2] + z * kSdfVoxelSize;
+    for (int y = minY; y <= maxY; ++y) {
+      const float wy = kSdfOrigin[1] + y * kSdfVoxelSize;
+      for (int x = minX; x <= maxX; ++x) {
+        const float wx = kSdfOrigin[0] + x * kSdfVoxelSize;
+        const float dx = wx - center.x, dy = wy - center.y, dz = wz - center.z;
+        const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist > safeRadius) continue;
+        const size_t index = static_cast<size_t>((z * ny + y) * nx + x);
+        // Keep paint attached to the cave wall shell rather than painting the whole
+        // solid/air volume through the wall.
+        if (index >= sdf_.size() || std::abs(sdf_[index]) > 1.5f * kSdfVoxelSize) continue;
+        const float normalized = std::clamp(dist / safeRadius, 0.0f, 1.0f);
+        const float falloff = evaluateFalloff(normalized, FalloffCurve::Smoothstep);
+        const float delta = safeStrength * falloff;
+        if (delta <= 1e-5f) continue;
+        float& coverage = layer->paintWeights[index];
+        if (touchedMap && touchedMap->find(static_cast<uint32_t>(index)) == touchedMap->end())
+          (*touchedMap)[static_cast<uint32_t>(index)] = coverage;
+        const float next = erase ? std::max(0.0f, coverage - delta) : std::min(1.0f, coverage + delta);
+        if (std::abs(next - coverage) > 1e-6f) {
+          coverage = next;
+          modified = true;
+        }
+      }
+    }
+  }
+
+  if (!modified) return {};
+  std::vector<int> allTiles;
+  allTiles.reserve(chunks_.size());
+  for (const auto& chunk : chunks_) allTiles.push_back(chunk.id);
+  markTilesDirty(allTiles);
+  return allTiles;
 }
 
 void TerrainDocument::commitSurfaceLayerPaintStroke(
@@ -1051,8 +1130,10 @@ bool TerrainDocument::undo() {
     const auto layer = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
                                     [&cmd](const auto& candidate) { return candidate.id == cmd.paintLayerId; });
     if (layer != unifiedLayers_.end()) {
-      if (layer->paintWeights.size() != static_cast<size_t>(kGridSize) * kGridSize)
-        layer->paintWeights.resize(static_cast<size_t>(kGridSize) * kGridSize, 0.0f);
+      const size_t layerSampleCount = static_cast<size_t>(std::max(1, layer->paintWidth)) *
+                                      std::max(1, layer->paintHeight) * std::max(1, layer->paintDepth);
+      if (layer->paintWeights.size() != layerSampleCount)
+        layer->paintWeights.resize(layerSampleCount, 0.0f);
       for (size_t i = 0; i < cmd.paintIndices.size(); ++i)
         layer->paintWeights[cmd.paintIndices[i]] = cmd.beforePaintWeights[i];
     }
