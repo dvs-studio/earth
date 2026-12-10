@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -618,6 +619,23 @@ void testNativeBezierPathHistoryAndDepth() {
   if (!added || added->bezierPoints.size() != 3) return;
   check(std::abs(added->bezierPoints[1].outTangentOffset.x) > 0.01f,
         "Generated Bezier tangent follows the path direction");
+
+  volume::TunnelPathSpec curvedTunnel;
+  curvedTunnel.id = "bezier-tunnel-fixture";
+  volume::TunnelControlPoint curveStart;
+  curveStart.x = -10.0f;
+  curveStart.hasBezierHandles = true;
+  curveStart.outTangentOffset = {0.0f, 8.0f, 0.0f};
+  volume::TunnelControlPoint curveEnd;
+  curveEnd.x = 10.0f;
+  curveEnd.hasBezierHandles = true;
+  curveEnd.inTangentOffset = {0.0f, 8.0f, 0.0f};
+  curvedTunnel.points = {curveStart, curveEnd};
+  const auto bezierFrames = volume::buildResampledTunnelFrames(curvedTunnel, 0.35f);
+  float highestCurveY = -1e9f;
+  for (const auto& frame : bezierFrames) highestCurveY = std::max(highestCurveY, frame.position.y);
+  check(bezierFrames.size() > 8 && highestCurveY > 5.0f,
+        "Cave tunnel resampling follows visible cubic Bezier handles");
 
   check(doc.setPathDepth(path.id, 4.25f), "Selected path depth can be changed");
   const auto* adjusted = doc.findPath(path.id);
