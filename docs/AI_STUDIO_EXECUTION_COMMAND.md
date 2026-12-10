@@ -621,3 +621,11 @@ Do not declare completion from documentation, static source presence or shader c
 ## Owner execution order update — 2026-12-10
 
 For the active repair batch, finish the browser implementation first (paint/layer workflow, protected Cave base, docker opacity, FPV DOF/cloud edge and shelf/layout review). Then continue native Windows development to feature parity. Do not start Windows build testing or GitHub Actions checks before the native Windows implementation stage is complete. Do not claim a build/test pass for source changes that have not been checked. The owner will supply vegetation GLB assets separately; leave those source slots ready and do not invent replacement GLBs.
+
+
+### Selected path overlay and floating Depth control — owner-approved 2026-12-10
+- When the user clicks/selects any Road, River, Footpath, Shoreline, Bridge or Cave/Tunnel path, reveal its Bezier curve, control points and editable in/out tangent handles in the viewport.
+- Show a compact floating Depth slider anchored near that selected path. Keep it clamped inside the viewport; show numeric value and metres; update the selected path only; preview live and commit one undoable edit.
+- Use type-aware semantics: River channel depth; Cave/Tunnel depth or vertical centre offset; Road/Footpath/Bridge/Shoreline deck/path elevation offset. Do not apply a global depth value or create a second path editor.
+- Keep the source spline and Bezier handles serialised, undoable and stable across save/reopen. Deselecting hides the overlay and slider only.
+- Add deterministic tests for per-path isolation, type-specific value mapping, undo/redo and save/reopen. Add browser/native parity fixtures before declaring the path interaction complete.
