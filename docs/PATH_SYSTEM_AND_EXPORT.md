@@ -22,8 +22,10 @@ The common editor must support:
 - Preview versus committed/applied state; explicit Apply, Rebuild, Disable and Delete operations appropriate to the type.
 - Stable IDs, deterministic settings/seed, save/reopen, edit history and reference-safe regeneration.
 - Path-type colour coding plus labels/icons: Road amber, River blue, Footpath green, Shoreline cyan, Bridge violet, Cave/Tunnel magenta-red. Add accessible labels/patterns; never rely only on colour.
+- On path selection, reveal the editable Bezier curve with its control points and in/out tangent handles. The selected curve must be visually distinct from unselected paths; support smooth and corner points and direct handle manipulation.
+- Show a compact floating Depth slider near the selected path. It edits only that selected path, displays its numeric value and metre units, follows the path as it moves, and is clamped within the viewport. Its type-aware semantic is River channel depth; Cave/Tunnel depth or vertical centre offset; Road/Footpath/Bridge/Shoreline deck/path elevation offset. Changes are previewed live and committed as undoable path edits.
 
-The editable spline is authoritative source data. Meshes, river terrain edits and SDF cuts are derived products with explicit lifecycle rules below.
+The editable spline is authoritative source data. Meshes, river terrain edits and SDF cuts are derived products with explicit lifecycle rules below. The selected-path Bezier overlay and floating Depth control are editor affordances over this same source record; they must not create duplicate paths or transient, unpersisted geometry.
 
 ## 3. Road — independent construction, export attachment only
 
@@ -121,6 +123,8 @@ These are context-specific utilities over the same source path and edit-command 
 ## 9. Acceptance tests
 
 - Drawing/editing any path type uses the same point-editing commands and persists its type/profile.
+- Clicking a path reveals its Bezier curve and editable tangent handles; deselection hides the overlay without changing the source path.
+- Selecting a path shows one floating Depth/vertical-offset slider, clamped within the viewport, with type-correct semantics and metre units. Editing affects only that path and is undoable/saveable.
 - Road draw/edit/export never changes terrain height or material weights.
 - Bridge and overhang generate continuous independent structures with valid underside/edge faces and never paint terrain.
 - River preview shows only its corridor; Apply changes only that corridor, removes the path guide, and one undo restores both guide and terrain.
