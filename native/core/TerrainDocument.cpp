@@ -627,6 +627,113 @@ bool TerrainDocument::setCaveSandToClay(float mixAmount, float randomAmount, uin
   return true;
 }
 
+bool TerrainDocument::upsertPath(SplinePath path) {
+  if (path.id.empty() || !std::isfinite(path.depthOffset) ||
+      !std::isfinite(path.width) || !std::isfinite(path.shoulderWidth) ||
+      !std::isfinite(path.tension)) return false;
+  if (path.bezierPoints.empty()) {
+    if (path.points.size() < 2 || path.points.size() > 256) return false;
+    path.bezierPoints.resize(path.points.size());
+    for (size_t i = 0; i < path.points.size(); ++i) {
+      const Point3& p = path.points[i];
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+      const Point3& prev = path.points[i == 0 ? 0 : i - 1];
+      const Point3& next = path.points[i + 1 < path.points.size() ? i + 1 : i];
+      const float divisor = (i == 0 || i + 1 == path.points.size()) ? 3.0f : 6.0f;
+      const Point3 tangent{
+          (next.x - prev.x) / divisor,
+          (next.y - prev.y) / divisor,
+          (next.z - prev.z) / divisor};
+      path.bezierPoints[i].position = p;
+      path.bezierPoints[i].inTangentOffset = {-tangent.x, -tangent.y, -tangent.z};
+      path.bezierPoints[i].outTangentOffset = tangent;
+    }
+  } else {
+    if (path.bezierPoints.size() < 2 || path.bezierPoints.size() > 256) return false;
+    path.points.clear();
+    path.points.reserve(path.bezierPoints.size());
+    for (const auto& point : path.bezierPoints) {
+      const auto finite3 = [](const Point3& p) {
+        return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+      };
+      if (!finite3(point.position) || !finite3(point.inTangentOffset) ||
+          !finite3(point.outTangentOffset) ||
+          !std::isfinite(point.width) || !std::isfinite(point.height)) return false;
+      path.points.push_back(point.position);
+    }
+  }
+
+  const auto before = paths_;
+  const auto found = std::find_if(paths_.begin(), paths_.end(),
+      [&path](const SplinePath& current) { return current.id == path.id; });
+  if (found != paths_.end() && found->bezierPoints.size() == path.bezierPoints.size() &&
+      found->depthOffset == path.depthOffset && found->kind == path.kind &&
+      found->width == path.width && found->shoulderWidth == path.shoulderWidth &&
+      found->tension == path.tension && found->points.size() == path.points.size()) {
+    bool same = true;
+    for (size_t i = 0; i < path.bezierPoints.size() && same; ++i) {
+      const auto& a = found->bezierPoints[i];
+      const auto& b = path.bezierPoints[i];
+      same = a.position.x == b.position.x && a.position.y == b.position.y && a.position.z == b.position.z &&
+             a.inTangentOffset.x == b.inTangentOffset.x && a.inTangentOffset.y == b.inTangentOffset.y &&
+             a.inTangentOffset.z == b.inTangentOffset.z && a.outTangentOffset.x == b.outTangentOffset.x &&
+             a.outTangentOffset.y == b.outTangentOffset.y && a.outTangentOffset.z == b.outTangentOffset.z &&
+             a.smooth == b.smooth && a.width == b.width && a.height == b.height;
+    }
+    if (same) return false;
+  }
+  if (found == paths_.end()) paths_.push_back(std::move(path));
+  else *found = std::move(path);
+
+  HistoryDelta cmd;
+  cmd.label = "Edit Path";
+  cmd.hasPathSnapshot = true;
+  cmd.beforePaths = before;
+  cmd.afterPaths = paths_;
+  pushCommand(std::move(cmd));
+  return true;
+}
+
+bool TerrainDocument::removePath(const std::string& pathId) {
+  const auto found = std::find_if(paths_.begin(), paths_.end(),
+      [&pathId](const SplinePath& path) { return path.id == pathId; });
+  if (found == paths_.end()) return false;
+  const auto before = paths_;
+  paths_.erase(std::remove_if(paths_.begin(), paths_.end(),
+      [&pathId](const SplinePath& path) { return path.id == pathId; }), paths_.end());
+  HistoryDelta cmd;
+  cmd.label = "Delete Path";
+  cmd.hasPathSnapshot = true;
+  cmd.beforePaths = before;
+  cmd.afterPaths = paths_;
+  pushCommand(std::move(cmd));
+  return true;
+}
+
+bool TerrainDocument::setPathDepth(const std::string& pathId, float depthOffset) {
+  if (!std::isfinite(depthOffset)) return false;
+  const auto found = std::find_if(paths_.begin(), paths_.end(),
+      [&pathId](const SplinePath& path) { return path.id == pathId; });
+  if (found == paths_.end()) return false;
+  const float safeDepth = std::clamp(depthOffset, -256.0f, 256.0f);
+  if (std::abs(found->depthOffset - safeDepth) < 1e-6f) return false;
+  const auto before = paths_;
+  found->depthOffset = safeDepth;
+  HistoryDelta cmd;
+  cmd.label = "Adjust Path Depth";
+  cmd.hasPathSnapshot = true;
+  cmd.beforePaths = before;
+  cmd.afterPaths = paths_;
+  pushCommand(std::move(cmd));
+  return true;
+}
+
+const SplinePath* TerrainDocument::findPath(const std::string& pathId) const {
+  const auto found = std::find_if(paths_.begin(), paths_.end(),
+      [&pathId](const SplinePath& path) { return path.id == pathId; });
+  return found == paths_.end() ? nullptr : &*found;
+}
+
 std::vector<int> TerrainDocument::applySurfaceLayerPaintSegment(
     const std::string& layerId, float ax, float az, float bx, float bz,
     const BrushSettings& settings, const MaskImageBuffer* maskBuffer,
@@ -1143,6 +1250,7 @@ bool TerrainDocument::undo() {
     activeLayerId_ = cmd.beforeActiveLayerId;
   }
   if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.beforeCaveBase;
+  if (cmd.hasPathSnapshot) paths_ = cmd.beforePaths;
   const auto activeBefore = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
       [this](const auto& layer) { return layer.id == activeLayerId_; });
   if (activeBefore != unifiedLayers_.end()) activeMaterialChannel_ = activeBefore->weightChannel;
@@ -1185,6 +1293,7 @@ bool TerrainDocument::redo() {
     activeLayerId_ = cmd.afterActiveLayerId;
   }
   if (cmd.hasCaveBaseSnapshot) caveSubstrate_ = cmd.afterCaveBase;
+  if (cmd.hasPathSnapshot) paths_ = cmd.afterPaths;
   const auto activeAfter = std::find_if(unifiedLayers_.begin(), unifiedLayers_.end(),
       [this](const auto& layer) { return layer.id == activeLayerId_; });
   if (activeAfter != unifiedLayers_.end()) activeMaterialChannel_ = activeAfter->weightChannel;
