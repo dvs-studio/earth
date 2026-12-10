@@ -280,14 +280,13 @@ bool D3D11Device::drawTerrain(
   if (!terrainIndexBuffer_ || indexBytes > terrainIndexCapacity_) {
     terrainIndexBuffer_.Reset();
     D3D11_BUFFER_DESC desc{};
-    desc.ByteWidth = indexBytes;
-    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.ByteWidth = std::max<UINT>(indexBytes, 4096u);
+    desc.Usage = D3D11_USAGE_DYNAMIC;
     desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA init{};
-    init.pSysMem = indices.data();
-    if (FAILED(device_->CreateBuffer(&desc, &init, terrainIndexBuffer_.ReleaseAndGetAddressOf())))
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(device_->CreateBuffer(&desc, nullptr, terrainIndexBuffer_.ReleaseAndGetAddressOf())))
       return false;
-    terrainIndexCapacity_ = indexBytes;
+    terrainIndexCapacity_ = desc.ByteWidth;
   }
 
   D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -295,6 +294,12 @@ bool D3D11Device::drawTerrain(
     return false;
   std::memcpy(mapped.pData, vertices.data(), vertexBytes);
   context_->Unmap(terrainVertexBuffer_.Get(), 0);
+
+  D3D11_MAPPED_SUBRESOURCE mappedIndices{};
+  if (FAILED(context_->Map(terrainIndexBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedIndices)))
+    return false;
+  std::memcpy(mappedIndices.pData, indices.data(), indexBytes);
+  context_->Unmap(terrainIndexBuffer_.Get(), 0);
 
   using namespace DirectX;
   const XMVECTOR target = XMVectorSet(0.0f, 4.0f, 0.0f, 1.0f);
