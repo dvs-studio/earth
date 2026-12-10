@@ -30,6 +30,8 @@ namespace {
 using landscaper::core::BrushSettings;
 using landscaper::core::TerrainDocument;
 using landscaper::core::TerrainTool;
+using landscaper::core::PathKind;
+using landscaper::core::SplinePath;
 using landscaper::materials::LayerDomain;
 using landscaper::materials::UnifiedMaterialLayer;
 
@@ -73,6 +75,16 @@ struct AppContext {
   float caveTunnelWidth = 5.0f;
   float caveTunnelHeight = 4.0f;
   bool caveTunnelOpenEnds = false;
+  std::string selectedPathId;
+  float pathDepthEdit = 0.0f;
+  int newPathKind = 0;
+  uint32_t nextPathSerial = 1;
+  std::string pathDepthEditId;
+  bool pathHandleDragging = false;
+  std::string pathHandlePathId;
+  size_t pathHandlePointIndex = 0;
+  bool pathHandleIncoming = false;
+  SplinePath pathHandleDraft;
   std::string status = "Ready";
 };
 
@@ -706,6 +718,53 @@ void drawLayerPanel(AppContext& app) {
   }
 
   ImGui::Separator();
+  if (ImGui::CollapsingHeader("Shared Paths", ImGuiTreeNodeFlags_DefaultClosed)) {
+    static const char* pathKindNames[] = {"Road", "River", "Footpath", "Shoreline", "Bridge", "Cave / Tunnel"};
+    ImGui::Combo("Path type", &app.newPathKind, pathKindNames, IM_ARRAYSIZE(pathKindNames));
+    if (ImGui::Button("+ Create Path", ImVec2(-1.0f, 34.0f))) {
+      SplinePath path;
+      const uint32_t serial = app.nextPathSerial++;
+      path.id = "native-path-" + std::to_string(serial);
+      path.kind = static_cast<PathKind>(std::clamp(app.newPathKind, 0, 5));
+      path.name = std::string(pathKindNames[app.newPathKind]) + " " + std::to_string(serial);
+      path.width = path.kind == PathKind::River ? 5.0f : 4.0f;
+      const float x0 = -18.0f, x1 = 0.0f, x2 = 18.0f;
+      const float y0 = path.kind == PathKind::CaveTunnel ? 4.0f : app.doc.sampleHeightBilinear(x0, 0.0f) + 0.15f;
+      const float y1 = path.kind == PathKind::CaveTunnel ? 4.0f : app.doc.sampleHeightBilinear(x1, 0.0f) + 0.15f;
+      const float y2 = path.kind == PathKind::CaveTunnel ? 4.0f : app.doc.sampleHeightBilinear(x2, 0.0f) + 0.15f;
+      path.points = {{x0, y0, 0.0f}, {x1, y1, 0.0f}, {x2, y2, 0.0f}};
+      if (app.doc.upsertPath(path)) {
+        app.selectedPathId = path.id;
+        app.pathDepthEditId = path.id;
+        app.pathDepthEdit = path.depthOffset;
+        if (path.kind == PathKind::CaveTunnel) app.activeDomain = EditorDomain::Cave;
+        app.status = path.name + " created · click curve to select";
+      }
+    }
+    const auto pathSnapshot = app.doc.paths();
+    if (pathSnapshot.empty()) {
+      ImGui::TextDisabled("No paths yet. Create one to reveal its curve in the viewport.");
+    }
+    for (const auto& path : pathSnapshot) {
+      ImGui::PushID(path.id.c_str());
+      const bool selected = path.id == app.selectedPathId;
+      const char* typeName = pathKindNames[static_cast<int>(path.kind)];
+      const std::string label = std::string(typeName) + "  ·  " + path.name;
+      if (ImGui::Selectable(label.c_str(), selected)) {
+        app.selectedPathId = path.id;
+        app.pathDepthEditId = path.id;
+        app.pathDepthEdit = path.depthOffset;
+      }
+      ImGui::PopID();
+    }
+    if (!app.selectedPathId.empty() && ImGui::Button("Delete Selected Path", ImVec2(-1.0f, 30.0f))) {
+      app.doc.removePath(app.selectedPathId);
+      app.selectedPathId.clear();
+      app.pathDepthEditId.clear();
+      app.status = "Selected path deleted";
+    }
+  }
+  ImGui::Separator();
   if (ImGui::CollapsingHeader("Path Cave / Tunnel", ImGuiTreeNodeFlags_DefaultClosed)) {
     ImGui::DragFloat3("Start", app.cavePathStart.data(), 0.25f, -24.0f, 24.0f, "%.2f m");
     ImGui::DragFloat3("Middle", app.cavePathMiddle.data(), 0.25f, -24.0f, 24.0f, "%.2f m");
@@ -717,17 +776,48 @@ void drawLayerPanel(AppContext& app) {
       const bool hasCaveLayer = std::any_of(app.doc.unifiedLayers().begin(), app.doc.unifiedLayers().end(),
           [](const auto& layer) { return layer.domain == LayerDomain::Cave; });
       if (!hasCaveLayer) app.doc.addUnifiedLayer(LayerDomain::Cave);
+      SplinePath pathRecord;
+      const auto* selectedRecord = app.doc.findPath(app.selectedPathId);
+      if (selectedRecord && selectedRecord->kind == PathKind::CaveTunnel) {
+        pathRecord = *selectedRecord;
+      } else {
+        pathRecord.id = "native-cave-path";
+        pathRecord.name = "Cave Tunnel";
+        pathRecord.kind = PathKind::CaveTunnel;
+        pathRecord.points = {
+            {app.cavePathStart[0], app.cavePathStart[1], app.cavePathStart[2]},
+            {app.cavePathMiddle[0], app.cavePathMiddle[1], app.cavePathMiddle[2]},
+            {app.cavePathEnd[0], app.cavePathEnd[1], app.cavePathEnd[2]},
+        };
+      }
+      pathRecord.width = app.caveTunnelWidth;
+      pathRecord.depthOffset = app.pathDepthEditId == pathRecord.id ? app.pathDepthEdit : pathRecord.depthOffset;
+      app.doc.upsertPath(pathRecord);
+      const auto* storedPath = app.doc.findPath(pathRecord.id);
       landscaper::volume::TunnelPathSpec path;
-      path.id = "native-cave-path";
+      path.id = pathRecord.id;
       path.width = app.caveTunnelWidth;
       path.height = app.caveTunnelHeight;
+      path.tension = pathRecord.tension;
       path.openBoundaryAllowed = app.caveTunnelOpenEnds;
-      path.points = {
-          {app.cavePathStart[0], app.cavePathStart[1], app.cavePathStart[2]},
-          {app.cavePathMiddle[0], app.cavePathMiddle[1], app.cavePathMiddle[2]},
-          {app.cavePathEnd[0], app.cavePathEnd[1], app.cavePathEnd[2]},
-      };
+      if (storedPath) {
+        for (const auto& point : storedPath->bezierPoints) {
+          landscaper::volume::TunnelControlPoint control;
+          control.x = point.position.x;
+          control.y = point.position.y - storedPath->depthOffset;
+          control.z = point.position.z;
+          control.width = point.width;
+          control.height = point.height;
+          control.inTangentOffset = {point.inTangentOffset.x, point.inTangentOffset.y, point.inTangentOffset.z};
+          control.outTangentOffset = {point.outTangentOffset.x, point.outTangentOffset.y, point.outTangentOffset.z};
+          control.hasBezierHandles = true;
+          path.points.push_back(control);
+        }
+      }
       const auto report = app.doc.generateCaveTunnel(path);
+      app.selectedPathId = pathRecord.id;
+      app.pathDepthEditId = pathRecord.id;
+      app.pathDepthEdit = pathRecord.depthOffset;
       app.activeDomain = EditorDomain::Cave;
       for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
         if (it->domain == LayerDomain::Cave) { app.doc.activateUnifiedLayer(it->id); break; }
