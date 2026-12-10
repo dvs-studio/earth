@@ -302,3 +302,15 @@ Use IDs such as `DBG-0001`. Do not overwrite earlier entries. Link related parit
 - Regression fixtures added: Surface eraser transfer, blank source recipe migration/synchronization, Clay-only substrate determinism, path tunnel base switch undo/redo, and N-panel minimum opacity.
 - Commands/results: No commands run for this batch by owner instruction. No TypeScript/Vite check, engine tests, Actions, Windows/MSVC or visual browser sweep executed.
 - Remaining risk: Four-channel Surface weight-map architecture is preserved; this change does not add unlimited standalone RGBA Surface paint canvases. FPV Bokeh focus/performance and the browser UI require runtime visual review. Native parity is still pending.
+
+
+### DBG-0036 — Selected path Bezier overlay and floating Depth slider
+
+- Date: 2026-12-10
+- Client: Shared browser/native path editor.
+- Status: Accepted design; implementation pending.
+- Owner request: Clicking each path should reveal its Bezier curves and show a floating Depth value slider.
+- Design: One shared selected-path overlay reveals curve, control points and editable in/out tangent handles. A compact slider floats beside the selected path, remains clamped inside the viewport, displays a numeric metre value and modifies only that path. Semantic mapping is type-aware: River channel depth; Cave/Tunnel depth or vertical centre offset; Road/Footpath/Bridge/Shoreline deck/path elevation offset.
+- Expected behaviour: live preview, one undoable value edit, serialisation/save-reopen, deselection hides the overlay only, no duplicate path records or per-type editors.
+- Verification required: path isolation, Bezier tangent edits, type-specific depth mapping, undo/redo, save/reopen, responsive viewport clamping and browser/native shared fixtures.
+- Current implementation finding: Native source has a basic three-point Cave tunnel path configurator; a complete shared Bezier editor and floating selected-path slider are not present yet.
