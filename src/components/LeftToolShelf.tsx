@@ -228,13 +228,13 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
   return (
     <section
       aria-label="Contextual Tool Shelf"
-      className="w-full bg-[#16191d] border-b border-[#282e36] px-2 py-0.5 flex flex-nowrap items-center gap-2 overflow-x-auto shrink-0 z-20"
+      className="w-full min-h-[64px] bg-[#16191d] border-b border-[#282e36] px-3 py-1.5 flex flex-nowrap items-center gap-3 overflow-x-auto viewport-slider-track overscroll-x-contain shrink-0 z-20"
     >
       <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[#7e8794] pr-2 border-r border-[#2d343e] shrink-0 whitespace-nowrap">
         {workspace}
       </div>
 
-      <div className="flex flex-nowrap items-center gap-1 min-w-max">
+      <div className="flex flex-nowrap items-center gap-2 min-w-max">
         {workspace === 'terrain' &&
           TERRAIN_TOOLS.map((tool) =>
             renderToolButton(
@@ -248,7 +248,7 @@ export const LeftToolShelf: React.FC<LeftToolShelfProps> = ({
           )}
 
         {workspace === 'materials' && (
-          <div className="flex flex-nowrap items-center gap-1 bg-[#12161b] border border-[#28313b] rounded-[var(--radius-btn)] px-1.5 py-0.5">
+          <div className="flex flex-nowrap items-center gap-1.5 bg-[#12161b] border border-[#28313b] rounded-[var(--radius-btn)] px-2 py-1">
             <span className="text-[9.5px] font-semibold uppercase tracking-wider text-[#7e8794] pr-1.5 border-r border-[#27303a] whitespace-nowrap">
               Material Fill &amp; Mixer
             </span>
