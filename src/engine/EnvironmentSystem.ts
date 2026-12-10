@@ -286,7 +286,10 @@ export class SkyEnvironmentSystem {
             float edge = max(0.025, uSoftness * 0.22);
             float mask = smoothstep(threshold - edge, threshold + edge, formation);
             float wisps = uCloudType > 1.5 ? smoothstep(0.44, 0.72, detail) : 1.0;
-            float alpha = mask * wisps * uOpacity;
+            // Fade only the outer edge of the large cloud card. The cloud body remains crisp.
+            float edgeDistance = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+            float planeFeather = smoothstep(0.0, 0.045, edgeDistance);
+            float alpha = mask * wisps * uOpacity * planeFeather;
             float light = clamp(0.76 + uSunFactor * 0.42 + (detail - 0.45) * 0.16, 0.55, 1.15);
             vec3 cloudColor = vec3(0.83, 0.88, 0.94) * light;
             gl_FragColor = vec4(cloudColor, alpha);
