@@ -436,13 +436,25 @@ export class TerrainViewportController {
       this.fpvDofComposer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.fpvDofComposer.setSize(width, height);
       this.fpvDofComposer.addPass(new RenderPass(this.scene, this.camera));
-      this.fpvDofComposer.addPass(
-        new BokehPass(this.scene, this.camera, {
-          focus: 18.0,
-          aperture: 0.000018,
-          maxblur: 0.008,
-        })
+      const farBokehPass = new BokehPass(this.scene, this.camera, {
+        // Focus is measured along the camera view direction. Only scenery farther
+        // than this plane receives blur; the nearby working area stays crisp.
+        focus: 55.0,
+        aperture: 0.0012,
+        maxblur: 0.012,
+      });
+      const stockBokehShader = farBokehPass.materialBokeh.fragmentShader;
+      const farOnlyBokehShader = stockBokehShader.replace(
+        'vec2 dofblur = vec2 ( clamp( factor * aperture, -maxblur, maxblur ) );',
+        'vec2 dofblur = vec2( clamp( max( 0.0, -factor ) * aperture, 0.0, maxblur ) );'
       );
+      if (farOnlyBokehShader !== stockBokehShader) {
+        farBokehPass.materialBokeh.fragmentShader = farOnlyBokehShader;
+        farBokehPass.materialBokeh.needsUpdate = true;
+      } else {
+        console.warn('[Landscaper3D] Far-only Bokeh shader patch did not match; using stock DOF.');
+      }
+      this.fpvDofComposer.addPass(farBokehPass);
     }
 
     // Studio RoomEnvironment reflection map
