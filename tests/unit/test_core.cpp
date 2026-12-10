@@ -604,6 +604,55 @@ void testUnifiedLayersDisplacementAndOpeningBlend() {
         "C++ Cave opening blend smoothly integrates solid perimeter lip");
 }
 
+void testNativeBezierPathHistoryAndDepth() {
+  core::TerrainDocument doc(core::TerrainPreset::Flat);
+  core::SplinePath path;
+  path.id = "path-depth-road";
+  path.name = "Test Road";
+  path.kind = core::PathKind::Road;
+  path.points = {{-8.0f, 1.0f, -2.0f}, {0.0f, 2.0f, 0.0f}, {8.0f, 1.5f, 3.0f}};
+  check(doc.upsertPath(path), "Native path can be added to the editable document");
+  const auto* added = doc.findPath(path.id);
+  check(added && added->bezierPoints.size() == 3,
+        "Legacy path points receive persistent Bezier control handles");
+  if (!added || added->bezierPoints.size() != 3) return;
+  check(std::abs(added->bezierPoints[1].outTangentOffset.x) > 0.01f,
+        "Generated Bezier tangent follows the path direction");
+
+  check(doc.setPathDepth(path.id, 4.25f), "Selected path depth can be changed");
+  const auto* adjusted = doc.findPath(path.id);
+  check(adjusted && std::abs(adjusted->depthOffset - 4.25f) < 1e-5f,
+        "Path depth slider value is stored on the selected path");
+  check(doc.undo(), "Path depth change supports undo");
+  const auto* restored = doc.findPath(path.id);
+  check(restored && std::abs(restored->depthOffset) < 1e-5f,
+        "Path depth undo restores only the prior path value");
+  check(doc.redo(), "Path depth change supports redo");
+  const auto* reapplied = doc.findPath(path.id);
+  check(reapplied && std::abs(reapplied->depthOffset - 4.25f) < 1e-5f,
+        "Path depth redo restores the selected path value");
+
+  core::SplinePath edited = *reapplied;
+  edited.bezierPoints[1].outTangentOffset = {3.0f, 0.5f, 1.0f};
+  check(doc.upsertPath(edited), "Bezier tangent edits update the same path record");
+  const auto* curved = doc.findPath(path.id);
+  check(curved && std::abs(curved->bezierPoints[1].outTangentOffset.x - 3.0f) < 1e-5f,
+        "Edited Bezier outgoing handle is retained");
+  check(doc.undo(), "Bezier tangent edits support undo");
+  const auto* beforeCurve = doc.findPath(path.id);
+  check(beforeCurve && std::abs(beforeCurve->bezierPoints[1].outTangentOffset.x - 4.0f) > 0.1f,
+        "Bezier undo restores the prior tangent");
+
+  check(doc.removePath(path.id), "Selected path can be deleted");
+  check(doc.findPath(path.id) == nullptr, "Deleted path is removed from the document");
+  check(doc.undo() && doc.findPath(path.id) != nullptr,
+        "Path deletion undo restores the original editable path");
+  core::SplinePath invalid = path;
+  invalid.id = "invalid-path";
+  invalid.points[1].x = std::numeric_limits<float>::quiet_NaN();
+  check(!doc.upsertPath(invalid), "Non-finite path control points are rejected");
+}
+
 void testSlice3PathsRiverAndOpenTunnels() {
   // 1. River bank cross-section curve continuity in Smooth, Linear, and Terraced modes
   const std::vector<core::RiverBankCurvePoint> curvePts{
@@ -792,6 +841,7 @@ int main(int argc, char** argv) {
   testToolDescriptorsAndManifest(assetsDir);
   testWaterOceanAndPerimeterFillParity();
   testUnifiedLayersDisplacementAndOpeningBlend();
+  testNativeBezierPathHistoryAndDepth();
   testSlice3PathsRiverAndOpenTunnels();
   testSlice4VolcanicPinsParity();
   testSlice5VegetationParity();
