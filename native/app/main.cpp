@@ -783,7 +783,7 @@ void drawTerrainViewport(AppContext& app) {
         }
         ImGui::SetItemTooltip(
             selectedPath->kind == PathKind::River ? "Channel depth; positive values move the channel down."
-            : selectedPath->kind == PathKind::CaveTunnel ? "Tunnel centre depth; positive values move the tunnel down."
+            : selectedPath->kind == PathKind::CaveTunnel ? "Tunnel centre depth; positive values move the source path down. Rebuild the tunnel in the Cave/Tunnel panel to apply the new source to the SDF."
             : "Path or deck elevation offset; positive values move it upward.");
       }
       ImGui::End();
@@ -1021,7 +1021,7 @@ void drawLayerPanel(AppContext& app) {
         app.selectedPathId = path.id;
         app.pathDepthEditId = path.id;
         app.pathDepthEdit = path.depthOffset;
-        if (path.kind == PathKind::CaveTunnel) app.activeDomain = EditorDomain::Cave;
+        app.activeDomain = path.kind == PathKind::CaveTunnel ? EditorDomain::Cave : EditorDomain::Surface;
         app.status = path.name + " created · click curve to select";
       }
     }
@@ -1038,6 +1038,7 @@ void drawLayerPanel(AppContext& app) {
         app.selectedPathId = path.id;
         app.pathDepthEditId = path.id;
         app.pathDepthEdit = path.depthOffset;
+        app.activeDomain = path.kind == PathKind::CaveTunnel ? EditorDomain::Cave : EditorDomain::Surface;
       }
       ImGui::PopID();
     }
