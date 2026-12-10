@@ -41,13 +41,17 @@
 /* The opacity preference applies to docker cards as well as the outer panel.
    Controls, labels, borders and focus states remain fully opaque for readability. */
 .landscaper-inspector :is(section, div)[class*="bg-[#"][class*="rounded"][class*="border"],
-.landscaper-inspector .npanel-subsurface {
+.landscaper-leftpanel :is(section, div)[class*="bg-[#"][class*="rounded"][class*="border"],
+.landscaper-inspector .npanel-subsurface,
+.landscaper-leftpanel .npanel-subsurface {
   background-color: var(--npanel-sub-bg) !important;
 }
-.landscaper-inspector :is(section, div).npanel-surface {
+.landscaper-inspector :is(section, div).npanel-surface,
+.landscaper-leftpanel :is(section, div).npanel-surface {
   background-color: var(--npanel-bg) !important;
 }
-.landscaper-inspector {
+.landscaper-inspector,
+.landscaper-leftpanel {
   background-color: var(--npanel-bg);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
