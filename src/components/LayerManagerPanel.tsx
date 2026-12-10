@@ -136,6 +136,7 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [expandedLayerId, setExpandedLayerId] = useState<string | null>(null);
   const [blendPanelOpen, setBlendPanelOpen] = useState(false);
+  const [basePanelOpen, setBasePanelOpen] = useState(false);
 
   const visibleLayers = useMemo(() => {
     if (domainFilter === 'all') return layers;
@@ -1005,29 +1006,55 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
           })}
         </div>
 
-        {/* Protected Sand-to-Clay Substrate (Visible when Cave layers shown) */}
+        {/* Protected Cave Base Layer — compact by default to keep the shared stack tidy. */}
         {(domainFilter === 'all' || domainFilter === 'cave') && (
-          <div className="p-2.5 rounded-[var(--radius-btn)] bg-[#19161d] border border-[#3a2f40] space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-[#e9d5ff] flex items-center gap-1.5">
-                <Lock className="w-3 h-3 text-[#f59e0b]" />
-                <span>Sand-to-Clay Substrate</span>
+          <div className="npanel-subsurface p-2.5 rounded-[var(--radius-btn)] border border-[#3a2f40] space-y-2">
+            <button
+              type="button"
+              aria-expanded={basePanelOpen}
+              onClick={() => setBasePanelOpen((open) => !open)}
+              className="w-full min-h-[30px] flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="min-w-0 flex items-center gap-1.5 text-[11px] font-medium text-[#e9d5ff]">
+                <Lock className="w-3 h-3 text-[#f59e0b] shrink-0" />
+                <span className="truncate">{caveData.substrateMode === 'clay-only' ? 'Clay-Only Base' : 'Sand-to-Clay Base'}</span>
+                <span className="text-[9px] text-[#9aa3af] font-normal">Protected</span>
               </span>
-              <span className="text-[10px] text-[#9aa3af]">Protected Base</span>
-            </div>
-            <CompactSlider
-              label="Sand → Clay Mix"
-              value={caveData.sandToClay.mixAmount}
-              min={0}
-              max={1}
-              step={0.05}
-              onChange={(mixAmount) =>
-                onChangeCaveData('Adjust Sand-to-Clay Substrate', {
-                  ...caveData,
-                  sandToClay: { ...caveData.sandToClay, mixAmount },
-                })
-              }
-            />
+              {basePanelOpen ? <ChevronDown className="w-3.5 h-3.5 text-[#9aa3af]" /> : <ChevronRight className="w-3.5 h-3.5 text-[#9aa3af]" />}
+            </button>
+            {basePanelOpen && (
+              <div className="pt-2 border-t border-[#3a2f40] space-y-2">
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={caveData.substrateMode !== 'clay-only'}
+                    onClick={() => onChangeCaveData('Use Sand-to-Clay Base', { ...caveData, substrateMode: 'sand-to-clay' })}
+                    className={`min-h-[34px] rounded-[var(--radius-btn)] border text-[10px] cursor-pointer ${caveData.substrateMode !== 'clay-only' ? 'bg-[#29213a] text-[#e9d5ff] border-[#69518d]' : 'bg-[#171b20] text-[#9aa3af] border-[#303743]'}`}
+                  >Sand → Clay</button>
+                  <button
+                    type="button"
+                    aria-pressed={caveData.substrateMode === 'clay-only'}
+                    onClick={() => onChangeCaveData('Use Clay-Only Base', { ...caveData, substrateMode: 'clay-only' })}
+                    className={`min-h-[34px] rounded-[var(--radius-btn)] border text-[10px] cursor-pointer ${caveData.substrateMode === 'clay-only' ? 'bg-[#29213a] text-[#e9d5ff] border-[#69518d]' : 'bg-[#171b20] text-[#9aa3af] border-[#303743]'}`}
+                  >Clay only</button>
+                </div>
+                {caveData.substrateMode !== 'clay-only' ? (
+                  <CompactSlider
+                    label="Sand → Clay Mix"
+                    value={caveData.sandToClay.mixAmount}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(mixAmount) => onChangeCaveData('Adjust Sand-to-Clay Base', {
+                      ...caveData,
+                      sandToClay: { ...caveData.sandToClay, mixAmount },
+                    })}
+                  />
+                ) : (
+                  <p className="text-[10px] text-[#9aa3af]">Uniform clay base for spline-generated cave tunnels. Paint layers remain editable above this base.</p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
