@@ -458,10 +458,25 @@ No app source changed in this documentation reconciliation. No build, unit test,
 
 ### Not yet implemented or verified
 - Native build, CTest, Windows Actions, MSVC/D3D11 runtime and visual UI checks have not been run.
-- Native full shared path editor is incomplete: Bezier curves/tangent handles and the selected-path floating Depth slider are not implemented yet.
+- Native shared path editor is now partially source-implemented: six path kinds, Bezier control records, selected-curve overlay, tangent handles/dragging and floating type-aware Depth slider are present. Native path save/reopen and live path-specific Cave SDF rebuild remain incomplete.
 - Native Surface/Cave shared layer-panel feature parity, full paint colour/texture swatch workflow, complete Material Mixer, and all browser repairs still need a source audit and implementation pass.
 - The browser repair batch's authored tests and responsive visual acceptance checks remain unexecuted.
 - Owner-supplied vegetation GLB files remain pending; do not generate substitute assets.
 
 ### Verification
 - No native compilation, CTest, browser build, TypeScript check, Actions run or Windows build was executed for this source-only progress entry. Do not treat source presence as verified functionality.
+
+
+## 2026-12-10 — Native Bezier path editor and floating Depth slider (source-only)
+
+### Implemented in source
+- `native/core/TerrainDocument.hpp/.cpp`: six shared path kinds, Bezier control-point records with relative in/out handles, path CRUD, per-path depth/offset and path-snapshot undo/redo.
+- `native/volume/CaveAndTunnel.hpp/.cpp`: optional Bezier handles on tunnel control points; tunnel frame resampling evaluates the cubic curve when handles are supplied, retaining Catmull-Rom compatibility for older fixtures.
+- `native/app/main.cpp`: shared path creation/list, type-coloured viewport curves, selected control points/tangent handles, path hit testing, tangent dragging, and a compact floating Depth slider anchored near the selected curve and clamped to the viewport. Type-aware values are channel/tunnel depth (positive downward) or path/deck elevation offset (positive upward).
+- `tests/unit/test_core.cpp`: regression fixtures for path add/delete/depth undo/redo, Bezier tangent persistence and Bezier-driven tunnel resampling.
+
+### Verification and limitations
+- Source commits are present on `main`; no compiler, CTest, Windows build, Actions or runtime visual checks have been run.
+- Native project save/reopen persistence is still pending.
+- A depth edit changes the path source and visible curve. A generated Cave/Tunnel SDF needs a path-specific replace/rebuild lifecycle; repeated generation currently does not yet remove the prior path's SDF contribution. Do not claim live SDF depth updates until that is implemented.
+- Tangent dragging is constrained to the handle's world-space horizontal plane; a dedicated vertical tangent-edit modifier and selected-point smooth/corner UI remain follow-up refinements.
