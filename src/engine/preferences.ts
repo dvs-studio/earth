@@ -54,7 +54,7 @@ export function sanitizePreferences(raw: Partial<AppPreferences> | null | undefi
 
   const opacity = Number(raw.nPanelBgOpacity);
   const clampedOpacity = Number.isFinite(opacity)
-    ? Math.max(0.76, Math.min(0.99, opacity))
+    ? Math.max(0.20, Math.min(0.99, opacity))
     : DEFAULT_PREFERENCES.nPanelBgOpacity;
 
   const speed = Number(raw.fpvMoveSpeed);
