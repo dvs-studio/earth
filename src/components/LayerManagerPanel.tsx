@@ -1028,12 +1028,6 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
                     </div>
                   </div>
                 )}
-              </div>
-            );
-          })}
-        </div>
-
-
                   </div>
                 )}
               </div>
