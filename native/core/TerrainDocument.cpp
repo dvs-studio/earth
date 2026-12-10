@@ -6,6 +6,7 @@
 #include <set>
 
 #include "Noise.hpp"
+#include "volume/CaveAndTunnel.hpp"
 
 namespace landscaper::core {
 namespace {
@@ -561,6 +562,33 @@ bool TerrainDocument::setUnifiedLayerOpacity(const std::string& layerId, float o
   found->opacity = value;
   commitLayerStateChange("Adjust Layer Opacity", beforeLayers, beforeActive, beforeBase);
   return true;
+}
+
+landscaper::volume::TunnelGenerationReport TerrainDocument::generateCaveTunnel(
+    const landscaper::volume::TunnelPathSpec& path) {
+  const auto beforeBase = caveSubstrate_;
+  const auto beforeSdf = sdf_;
+  auto report = landscaper::volume::applyCaveTunnelToDenseSdf(
+      sdf_, kSdfDims, kSdfOrigin, kSdfVoxelSize, path);
+  if (report.modifiedVoxels <= 0) return report;
+
+  HistoryDelta cmd;
+  cmd.label = "Generate Cave Tunnel";
+  cmd.sdfIndices.resize(sdf_.size());
+  cmd.beforeSdf = beforeSdf;
+  cmd.afterSdf = sdf_;
+  for (uint32_t i = 0; i < cmd.sdfIndices.size(); ++i) cmd.sdfIndices[i] = i;
+  cmd.hasCaveBaseSnapshot = true;
+  cmd.beforeCaveBase = beforeBase;
+  caveSubstrate_.mode = CaveSubstrateMode::ClayOnly;
+  cmd.afterCaveBase = caveSubstrate_;
+  pushCommand(std::move(cmd));
+
+  std::vector<int> allTiles;
+  allTiles.reserve(chunks_.size());
+  for (const auto& chunk : chunks_) allTiles.push_back(chunk.id);
+  markTilesDirty(allTiles);
+  return report;
 }
 
 bool TerrainDocument::setCaveSubstrateMode(CaveSubstrateMode mode) {
