@@ -2,8 +2,18 @@
 
 #include <windows.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "imgui.h"
+#include "imgui_impl_dx11.h"
+#include "imgui_impl_win32.h"
 
 #include "assets/AssetManifest.hpp"
 #include "core/TerrainDocument.hpp"
@@ -11,39 +21,525 @@
 #include "ui/ToolDescriptors.hpp"
 #include "volume/SurfaceNets.hpp"
 
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
 namespace {
 
+using landscaper::core::BrushSettings;
+using landscaper::core::TerrainDocument;
+using landscaper::core::TerrainTool;
+using landscaper::materials::LayerDomain;
+using landscaper::materials::UnifiedMaterialLayer;
+
+enum class EditorTool { SculptRaise, SculptLower, Paint };
+
 struct AppContext {
-  landscaper::core::TerrainDocument doc{landscaper::core::TerrainPreset::Alpine};
+  TerrainDocument doc{landscaper::core::TerrainPreset::Alpine};
   landscaper::assets::AssetManifest manifest{};
   landscaper::render::d3d11::D3D11Device d3d11{};
+
+  BrushSettings brush{};
+  EditorTool activeTool = EditorTool::SculptRaise;
+  bool imguiReady = false;
   float brushRadius = 8.0f;
+  float panelOpacity = 0.90f;
+  float terrainZoom = 1.0f;
+  bool showGrid = false;
+  bool showLayerPanel = true;
+  bool showToolPanel = true;
+  bool strokeActive = false;
+  std::string strokeLayerId;
+  float strokeLastX = 0.0f;
+  float strokeLastZ = 0.0f;
+  std::unordered_map<uint32_t, float> strokeTouched;
+  std::unordered_map<uint32_t, float> heightTouched;
+  std::unordered_map<std::string, std::array<float, 4>> paintColorEdits;
+  std::unordered_map<std::string, float> opacityEdits;
+  float caveMixEdit = 0.5f;
+  float caveRandomEdit = 0.4f;
+  float caveScaleEdit = 4.5f;
+  bool caveControlsInitialized = false;
+  std::string status = "Ready";
 };
+
+constexpr std::array<ImVec4, 8> kPaintSwatches{{
+    ImVec4(0.82f, 0.72f, 0.58f, 1.0f),
+    ImVec4(0.66f, 0.54f, 0.40f, 1.0f),
+    ImVec4(0.43f, 0.39f, 0.34f, 1.0f),
+    ImVec4(0.29f, 0.40f, 0.31f, 1.0f),
+    ImVec4(0.47f, 0.57f, 0.34f, 1.0f),
+    ImVec4(0.34f, 0.50f, 0.52f, 1.0f),
+    ImVec4(0.34f, 0.43f, 0.62f, 1.0f),
+    ImVec4(0.61f, 0.43f, 0.38f, 1.0f),
+}};
+
+ImU32 colorU32(float r, float g, float b, float a = 1.0f) {
+  return ImGui::ColorConvertFloat4ToU32(ImVec4(
+      std::clamp(r, 0.0f, 1.0f),
+      std::clamp(g, 0.0f, 1.0f),
+      std::clamp(b, 0.0f, 1.0f),
+      std::clamp(a, 0.0f, 1.0f)));
+}
+
+const UnifiedMaterialLayer* activeLayer(const TerrainDocument& doc) {
+  const auto& layers = doc.unifiedLayers();
+  const auto it = std::find_if(layers.begin(), layers.end(), [&doc](const auto& layer) {
+    return layer.id == doc.activeLayerId();
+  });
+  return it == layers.end() ? nullptr : &*it;
+}
+
+ImVec2 projectTerrainPoint(
+    const TerrainDocument& doc, int gx, int gz, float zoom, const ImVec2& center) {
+  constexpr float kIsoX = 0.70710678f;
+  constexpr float kIsoY = 0.34f;
+  constexpr float kHeightScale = 0.72f;
+  const float wx = doc.gridToWorldX(gx);
+  const float wz = doc.gridToWorldZ(gz);
+  const float h = doc.getHeight(gx, gz);
+  const float unit = zoom;
+  return ImVec2(
+      center.x + (wx - wz) * kIsoX * unit,
+      center.y + (wx + wz) * kIsoY * unit - h * kHeightScale * unit);
+}
+
+bool screenToTerrainPoint(
+    const TerrainDocument& doc,
+    const ImVec2& screen,
+    float zoom,
+    const ImVec2& center,
+    float& worldX,
+    float& worldZ) {
+  constexpr float kIsoX = 0.70710678f;
+  constexpr float kIsoY = 0.34f;
+  constexpr float kHeightScale = 0.72f;
+  if (zoom < 0.05f) return false;
+
+  const float dx = (screen.x - center.x) / (kIsoX * zoom);
+  float h = 0.0f;
+  float dy = 0.0f;
+  for (int pass = 0; pass < 3; ++pass) {
+    dy = (screen.y - center.y + h * kHeightScale * zoom) / (kIsoY * zoom);
+    worldX = (dx + dy) * 0.5f;
+    worldZ = (dy - dx) * 0.5f;
+    h = doc.sampleHeightBilinear(worldX, worldZ);
+  }
+  return std::abs(worldX) <= landscaper::core::kHalfWorld + 2.0f &&
+         std::abs(worldZ) <= landscaper::core::kHalfWorld + 2.0f;
+}
+
+std::array<float, 3> getCellColor(const TerrainDocument& doc, int gx, int gz) {
+  static constexpr float materialColors[4][3] = {
+      {0.26f, 0.39f, 0.23f}, // grass
+      {0.43f, 0.42f, 0.39f}, // rock
+      {0.68f, 0.57f, 0.40f}, // sand
+      {0.78f, 0.80f, 0.82f}  // snow
+  };
+  const size_t sample = static_cast<size_t>(gz) * landscaper::core::kGridSize + gx;
+  const auto& weights = doc.weights();
+  const size_t weightOffset = sample * 4;
+  std::array<float, 3> color{0.12f, 0.16f, 0.18f};
+  if (weightOffset + 3 < weights.size()) {
+    color = {0.0f, 0.0f, 0.0f};
+    float total = 0.0f;
+    for (size_t c = 0; c < 4; ++c) {
+      const float w = std::max(0.0f, weights[weightOffset + c]);
+      total += w;
+      for (size_t k = 0; k < 3; ++k) color[k] += materialColors[c][k] * w;
+    }
+    if (total > 1e-5f) for (float& component : color) component /= total;
+  }
+
+  for (const auto& layer : doc.unifiedLayers()) {
+    if (!layer.visible || layer.domain != LayerDomain::Surface || layer.opacity <= 0.0f) continue;
+    if (layer.paintWeights.size() <= sample) continue;
+    const float alpha = std::clamp(layer.paintWeights[sample] * layer.opacity, 0.0f, 1.0f);
+    if (alpha <= 1e-4f) continue;
+    std::array<float, 3> layerColor{0.58f, 0.55f, 0.48f};
+    if (layer.hasSolidColor) {
+      layerColor = {layer.solidColor[0], layer.solidColor[1], layer.solidColor[2]};
+    } else if (!layer.materialId.empty()) {
+      if (layer.materialId.find("sand") != std::string::npos) layerColor = {0.70f, 0.59f, 0.42f};
+      else if (layer.materialId.find("rock") != std::string::npos) layerColor = {0.42f, 0.43f, 0.42f};
+      else if (layer.materialId.find("snow") != std::string::npos) layerColor = {0.82f, 0.84f, 0.86f};
+      else if (layer.materialId.find("grass") != std::string::npos) layerColor = {0.27f, 0.42f, 0.25f};
+    }
+    for (size_t k = 0; k < 3; ++k) color[k] = color[k] * (1.0f - alpha) + layerColor[k] * alpha;
+  }
+
+  const auto normal = doc.sampleNormal(gx, gz);
+  const float lighting = std::clamp(0.55f + normal[1] * 0.55f, 0.50f, 1.08f);
+  for (float& component : color) component = std::clamp(component * lighting, 0.0f, 1.0f);
+  return color;
+}
+
+void drawTerrainViewport(AppContext& app) {
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  const float menuHeight = 24.0f;
+  const float shelfHeight = 62.0f;
+  const float leftWidth = app.showToolPanel ? 254.0f : 0.0f;
+  const float rightWidth = app.showLayerPanel ? 326.0f : 0.0f;
+  const ImVec2 workPos = viewport->WorkPos;
+  const ImVec2 workSize = viewport->WorkSize;
+
+  ImGui::SetNextWindowPos(ImVec2(workPos.x + leftWidth, workPos.y + shelfHeight));
+  ImGui::SetNextWindowSize(ImVec2(std::max(200.0f, workSize.x - leftWidth - rightWidth),
+                                   std::max(180.0f, workSize.y - shelfHeight)));
+  ImGui::SetNextWindowBgAlpha(1.0f);
+  ImGui::Begin("Terrain Viewport", nullptr,
+               ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                   ImGuiWindowFlags_NoBringToFrontOnFocus);
+  const ImVec2 canvasMin = ImGui::GetCursorScreenPos();
+  const ImVec2 canvasSize = ImGui::GetContentRegionAvail();
+  const ImVec2 canvasMax(canvasMin.x + canvasSize.x, canvasMin.y + canvasSize.y);
+  ImDrawList* draw = ImGui::GetWindowDrawList();
+  draw->PushClipRect(canvasMin, canvasMax, true);
+  draw->AddRectFilled(canvasMin, canvasMax, IM_COL32(18, 24, 30, 255));
+
+  const float fitX = std::max(0.1f, (canvasSize.x - 64.0f) / (landscaper::core::kWorldSize * 1.44f));
+  const float fitY = std::max(0.1f, (canvasSize.y - 100.0f) / (landscaper::core::kWorldSize * 0.90f + 64.0f));
+  const float zoom = std::clamp(std::min(fitX, fitY) * app.terrainZoom, 0.35f, 7.0f);
+  const ImVec2 center(canvasMin.x + canvasSize.x * 0.5f, canvasMin.y + canvasSize.y * 0.58f);
+
+  const auto& doc = app.doc;
+  for (int gz = 0; gz < landscaper::core::kGridSize - 1; ++gz) {
+    for (int gx = 0; gx < landscaper::core::kGridSize - 1; ++gx) {
+      const ImVec2 p00 = projectTerrainPoint(doc, gx, gz, zoom, center);
+      const ImVec2 p10 = projectTerrainPoint(doc, gx + 1, gz, zoom, center);
+      const ImVec2 p01 = projectTerrainPoint(doc, gx, gz + 1, zoom, center);
+      const ImVec2 p11 = projectTerrainPoint(doc, gx + 1, gz + 1, zoom, center);
+      const auto color = getCellColor(doc, gx, gz);
+      const ImU32 tint = colorU32(color[0], color[1], color[2]);
+      draw->AddTriangleFilled(p00, p01, p10, tint);
+      draw->AddTriangleFilled(p10, p01, p11, tint);
+      if (app.showGrid) {
+        const ImU32 gridColor = IM_COL32(25, 34, 39, 72);
+        draw->AddLine(p00, p10, gridColor, 0.5f);
+        draw->AddLine(p00, p01, gridColor, 0.5f);
+      }
+    }
+  }
+
+  if (app.doc.environment().waterEnabled) {
+    draw->AddText(ImVec2(canvasMin.x + 14.0f, canvasMin.y + 12.0f),
+                  IM_COL32(130, 186, 205, 220), "SURFACE / ORBIT EDIT VIEW");
+  } else {
+    draw->AddText(ImVec2(canvasMin.x + 14.0f, canvasMin.y + 12.0f),
+                  IM_COL32(160, 174, 184, 220), "TERRAIN EDIT VIEW");
+  }
+
+  const bool hovered = ImGui::IsWindowHovered();
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  float worldX = 0.0f, worldZ = 0.0f;
+  const bool onTerrain = hovered && screenToTerrainPoint(doc, mouse, zoom, center, worldX, worldZ);
+  if (onTerrain && app.activeTool == EditorTool::Paint && !app.doc.activeLayerId().empty()) {
+    const ImVec2 brushCenter = projectTerrainPoint(
+        doc,
+        std::clamp(static_cast<int>(std::round(doc.worldToGridX(worldX))), 0, landscaper::core::kGridSize - 1),
+        std::clamp(static_cast<int>(std::round(doc.worldToGridZ(worldZ))), 0, landscaper::core::kGridSize - 1),
+        zoom, center);
+    draw->AddCircle(brushCenter, app.brush.radius * zoom * 0.7071f, IM_COL32(235, 213, 160, 220), 40, 1.5f);
+  }
+
+  if (onTerrain && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    app.strokeActive = true;
+    app.strokeLayerId = app.doc.activeLayerId();
+    app.strokeLastX = worldX;
+    app.strokeLastZ = worldZ;
+    app.strokeTouched.clear();
+    app.heightTouched.clear();
+  }
+  if (app.strokeActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onTerrain) {
+    if (app.activeTool == EditorTool::Paint) {
+      app.doc.applySurfaceLayerPaintSegment(
+          app.strokeLayerId, app.strokeLastX, app.strokeLastZ, worldX, worldZ,
+          app.brush, nullptr, &app.strokeTouched);
+    } else {
+      const TerrainTool tool = app.activeTool == EditorTool::SculptLower ? TerrainTool::Lower : TerrainTool::Raise;
+      app.doc.applyHeightBrushSegment(
+          tool, app.strokeLastX, app.strokeLastZ, worldX, worldZ, app.brush,
+          nullptr, &app.heightTouched, app.strokeLastX, app.strokeLastZ, true);
+    }
+    app.strokeLastX = worldX;
+    app.strokeLastZ = worldZ;
+  }
+  if (app.strokeActive && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+    if (app.activeTool == EditorTool::Paint) {
+      app.doc.commitSurfaceLayerPaintStroke(
+          app.strokeLayerId, app.brush.eraseMode ? "Erase Layer Paint" : "Paint Layer", app.strokeTouched);
+    } else {
+      app.doc.commitHeightStroke(
+          app.activeTool == EditorTool::SculptLower ? "Lower Terrain" : "Raise Terrain", app.heightTouched);
+    }
+    app.strokeActive = false;
+    app.strokeTouched.clear();
+    app.heightTouched.clear();
+    app.status = "Stroke committed to undo history";
+  }
+
+  draw->PopClipRect();
+  ImGui::End();
+}
+
+void drawToolShelf(AppContext& app) {
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  const float leftWidth = app.showToolPanel ? 254.0f : 0.0f;
+  const float rightWidth = app.showLayerPanel ? 326.0f : 0.0f;
+  const float width = std::max(300.0f, viewport->WorkSize.x - leftWidth - rightWidth);
+  ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + leftWidth, viewport->WorkPos.y));
+  ImGui::SetNextWindowSize(ImVec2(width, 62.0f));
+  ImGui::SetNextWindowBgAlpha(0.94f);
+  ImGui::Begin("##NativeToolShelf", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                   ImGuiWindowFlags_HorizontalScrollbar);
+  ImGui::SetCursorPosY(10.0f);
+  const auto toolButton = [](const char* label, bool active) {
+    if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.30f, 0.39f, 1.0f));
+    const bool pressed = ImGui::Button(label, ImVec2(92.0f, 40.0f));
+    if (active) ImGui::PopStyleColor();
+    return pressed;
+  };
+  if (toolButton("Raise", app.activeTool == EditorTool::SculptRaise)) app.activeTool = EditorTool::SculptRaise;
+  ImGui::SameLine();
+  if (toolButton("Lower", app.activeTool == EditorTool::SculptLower)) app.activeTool = EditorTool::SculptLower;
+  ImGui::SameLine();
+  if (toolButton("Paint", app.activeTool == EditorTool::Paint && !app.brush.eraseMode)) {
+    app.activeTool = EditorTool::Paint;
+    app.brush.eraseMode = false;
+  }
+  ImGui::SameLine();
+  if (toolButton("Eraser", app.activeTool == EditorTool::Paint && app.brush.eraseMode)) {
+    app.activeTool = EditorTool::Paint;
+    app.brush.eraseMode = true;
+  }
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
+  if (ImGui::Button("+ Surface", ImVec2(100.0f, 40.0f))) {
+    app.doc.addUnifiedLayer(LayerDomain::Surface);
+    app.status = "Blank Surface paint layer created";
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("+ Cave", ImVec2(88.0f, 40.0f))) {
+    app.doc.addUnifiedLayer(LayerDomain::Cave);
+    app.status = "Blank Cave paint layer created";
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Undo", ImVec2(64.0f, 40.0f))) app.doc.undo();
+  ImGui::SameLine();
+  if (ImGui::Button("Redo", ImVec2(64.0f, 40.0f))) app.doc.redo();
+  ImGui::End();
+}
+
+void drawToolPanel(AppContext& app) {
+  if (!app.showToolPanel) return;
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x, viewport->WorkPos.y + 62.0f));
+  ImGui::SetNextWindowSize(ImVec2(254.0f, std::max(180.0f, viewport->WorkSize.y - 62.0f)));
+  ImGui::SetNextWindowBgAlpha(app.panelOpacity);
+  ImGui::Begin("Tools & Settings", &app.showToolPanel,
+               ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+  ImGui::TextDisabled("BRUSH");
+  ImGui::SliderFloat("Radius", &app.brush.radius, 0.8f, 24.0f, "%.1f m");
+  ImGui::SliderFloat("Strength", &app.brush.strength, 0.01f, 1.0f, "%.2f");
+  if (ImGui::CollapsingHeader("Brush Response", ImGuiTreeNodeFlags_DefaultClosed)) {
+    const char* falloffs[] = {"Smooth", "Linear", "Sharp", "Plateau"};
+    int falloff = static_cast<int>(app.brush.falloff);
+    if (ImGui::Combo("Falloff", &falloff, falloffs, IM_ARRAYSIZE(falloffs)))
+      app.brush.falloff = static_cast<landscaper::core::FalloffCurve>(std::clamp(falloff, 0, 3));
+    ImGui::Checkbox("Erase material weight", &app.brush.eraseMode);
+    ImGui::Checkbox("Show terrain grid", &app.showGrid);
+  }
+  ImGui::Separator();
+  ImGui::TextDisabled("WORKSPACE");
+  ImGui::SliderFloat("Docker opacity", &app.panelOpacity, 0.20f, 0.99f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+  ImGui::SetItemTooltip("Changes the panel background only; labels and controls stay fully opaque.");
+  ImGui::SliderFloat("Viewport zoom", &app.terrainZoom, 0.55f, 1.7f, "%.2fx");
+  ImGui::TextWrapped("Drag on the terrain to sculpt or paint. Layer cards and advanced settings stay collapsed until opened.");
+  ImGui::End();
+}
+
+void drawLayerPanel(AppContext& app) {
+  if (!app.showLayerPanel) return;
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - 326.0f,
+                                 viewport->WorkPos.y + 62.0f));
+  ImGui::SetNextWindowSize(ImVec2(326.0f, std::max(180.0f, viewport->WorkSize.y - 62.0f)));
+  ImGui::SetNextWindowBgAlpha(app.panelOpacity);
+  ImGui::Begin("Layers & Materials", &app.showLayerPanel,
+               ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+  ImGui::TextDisabled("UNIFIED LAYER STACK");
+  if (ImGui::Button("+ Surface Layer", ImVec2(136.0f, 34.0f))) app.doc.addUnifiedLayer(LayerDomain::Surface);
+  ImGui::SameLine();
+  if (ImGui::Button("+ Cave Layer", ImVec2(136.0f, 34.0f))) app.doc.addUnifiedLayer(LayerDomain::Cave);
+
+  const auto layersSnapshot = app.doc.unifiedLayers();
+  for (const auto& layerSnapshot : layersSnapshot) {
+    ImGui::PushID(layerSnapshot.id.c_str());
+    const bool isActive = layerSnapshot.id == app.doc.activeLayerId();
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultClosed;
+    if (isActive) flags |= ImGuiTreeNodeFlags_Selected;
+    const std::string header = (layerSnapshot.domain == LayerDomain::Surface ? "Surface  ·  " : "Cave  ·  ") +
+                               layerSnapshot.name + "##" + layerSnapshot.id;
+    const bool expanded = ImGui::CollapsingHeader(header.c_str(), flags);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(isActive ? "Active" : "Use")) app.doc.activateUnifiedLayer(layerSnapshot.id);
+    const auto currentIt = std::find_if(app.doc.unifiedLayers().begin(), app.doc.unifiedLayers().end(),
+        [&layerSnapshot](const auto& value) { return value.id == layerSnapshot.id; });
+    if (currentIt == app.doc.unifiedLayers().end()) {
+      ImGui::PopID();
+      continue;
+    }
+    const auto& current = *currentIt;
+    if (expanded) {
+      bool visible = current.visible;
+      if (ImGui::Checkbox("Visible", &visible)) app.doc.setUnifiedLayerVisible(current.id, visible);
+      ImGui::SameLine();
+      ImGui::TextDisabled("%s", current.materialId.empty() ? (current.hasSolidColor ? "Solid colour" : "Blank") : current.materialId.c_str());
+
+      auto& opacityEdit = app.opacityEdits[current.id];
+      if (opacityEdit <= 0.0f) opacityEdit = current.opacity;
+      if (ImGui::SliderFloat("Opacity", &opacityEdit, 0.0f, 1.0f, "%.0f%%")) {}
+      if (ImGui::IsItemDeactivatedAfterEdit()) app.doc.setUnifiedLayerOpacity(current.id, opacityEdit);
+
+      ImGui::TextDisabled("Manual paint colour");
+      auto& editColor = app.paintColorEdits[current.id];
+      if (app.paintColorEdits.find(current.id) == app.paintColorEdits.end()) {
+        editColor = current.solidColor;
+        app.paintColorEdits[current.id] = editColor;
+      }
+      if (ImGui::ColorEdit4("Layer colour", editColor.data(), ImGuiColorEditFlags_NoInputs)) {}
+      if (ImGui::IsItemDeactivatedAfterEdit()) app.doc.setUnifiedLayerColor(current.id, editColor);
+
+      ImGui::BeginGroup();
+      for (size_t i = 0; i < kPaintSwatches.size(); ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (ImGui::ColorButton(("##swatch" + std::to_string(i)).c_str(), kPaintSwatches[i],
+                               ImGuiColorEditFlags_NoTooltip, ImVec2(23.0f, 23.0f))) {
+          app.doc.setUnifiedLayerColor(current.id,
+              {kPaintSwatches[i].x, kPaintSwatches[i].y, kPaintSwatches[i].z, 1.0f});
+          editColor = {kPaintSwatches[i].x, kPaintSwatches[i].y, kPaintSwatches[i].z, 1.0f};
+        }
+      }
+      ImGui::EndGroup();
+
+      if (ImGui::BeginCombo("Texture source", current.materialId.empty() ? "None (blank layer)" : current.materialId.c_str())) {
+        if (ImGui::Selectable("None (blank layer)", current.materialId.empty()))
+          app.doc.setUnifiedLayerMaterial(current.id, "");
+        for (const auto& texture : app.manifest.textures) {
+          const bool selected = texture.id == current.materialId;
+          if (ImGui::Selectable(texture.name.c_str(), selected))
+            app.doc.setUnifiedLayerMaterial(current.id, texture.id);
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::TextDisabled("Coverage map: %d x %d", current.paintWidth, current.paintHeight);
+      if (ImGui::Button("Delete layer", ImVec2(120.0f, 30.0f))) {
+        app.doc.removeUnifiedLayer(current.id);
+        app.status = "Layer removed";
+        ImGui::PopID();
+        break;
+      }
+    }
+    ImGui::PopID();
+  }
+
+  ImGui::Separator();
+  if (ImGui::CollapsingHeader("Protected Cave Base", ImGuiTreeNodeFlags_DefaultClosed)) {
+    int mode = app.doc.caveSubstrate().mode == landscaper::core::CaveSubstrateMode::ClayOnly ? 1 : 0;
+    const char* modes[] = {"Procedural Sand-to-Clay", "Clay only"};
+    if (ImGui::Combo("Base type", &mode, modes, IM_ARRAYSIZE(modes))) {
+      app.doc.setCaveSubstrateMode(mode == 1 ? landscaper::core::CaveSubstrateMode::ClayOnly
+                                             : landscaper::core::CaveSubstrateMode::SandToClay);
+    }
+    if (!app.caveControlsInitialized) {
+      app.caveMixEdit = app.doc.caveSubstrate().mixAmount;
+      app.caveRandomEdit = app.doc.caveSubstrate().randomAmount;
+      app.caveScaleEdit = app.doc.caveSubstrate().scale;
+      app.caveControlsInitialized = true;
+    }
+    if (mode == 0) {
+      ImGui::SliderFloat("Sand / Clay", &app.caveMixEdit, 0.0f, 1.0f, "%.0f%% clay");
+      ImGui::SliderFloat("Variation", &app.caveRandomEdit, 0.0f, 1.0f, "%.2f");
+      ImGui::SliderFloat("Pattern scale", &app.caveScaleEdit, 0.25f, 16.0f, "%.2f");
+      if (ImGui::IsItemDeactivatedAfterEdit())
+        app.doc.setCaveSandToClay(app.caveMixEdit, app.caveRandomEdit,
+                                  app.doc.caveSubstrate().seed, app.caveScaleEdit);
+    } else {
+      ImGui::TextWrapped("Uniform clay foundation. Cave paint layers remain separate and editable above this base.");
+    }
+  }
+  ImGui::End();
+}
+
+void drawStatusBar(const AppContext& app) {
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x, viewport->WorkPos.y + viewport->WorkSize.y - 25.0f));
+  ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, 25.0f));
+  ImGui::SetNextWindowBgAlpha(0.96f);
+  ImGui::Begin("##Status", nullptr,
+               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
+  ImGui::Text("%s", app.status.c_str());
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), viewport->WorkSize.x - 190.0f));
+  ImGui::TextDisabled("Undo: %zu   Redo: %zu", app.doc.undoDepth(), app.doc.redoDepth());
+  ImGui::End();
+}
+
+void drawMainMenu(AppContext& app) {
+  if (ImGui::BeginMainMenuBar()) {
+    if (ImGui::BeginMenu("File")) {
+      ImGui::MenuItem("New project", nullptr, false, false);
+      ImGui::MenuItem("Save project", "Ctrl+S", false, false);
+      ImGui::MenuItem("Export", nullptr, false, false);
+      ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Edit")) {
+      if (ImGui::MenuItem("Undo", "Ctrl+Z")) app.doc.undo();
+      if (ImGui::MenuItem("Redo", "Ctrl+Y")) app.doc.redo();
+      ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Workspace")) {
+      ImGui::MenuItem("Tools panel", nullptr, &app.showToolPanel);
+      ImGui::MenuItem("Layer panel", nullptr, &app.showLayerPanel);
+      ImGui::EndMenu();
+    }
+    ImGui::EndMainMenuBar();
+  }
+}
+
+void drawWorkspace(AppContext& app) {
+  drawMainMenu(app);
+  drawToolShelf(app);
+  drawToolPanel(app);
+  drawLayerPanel(app);
+  drawTerrainViewport(app);
+  drawStatusBar(app);
+}
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   auto* ctx = reinterpret_cast<AppContext*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (ctx && ctx->imguiReady && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam)) return TRUE;
   switch (msg) {
     case WM_SIZE:
       if (ctx && wParam != SIZE_MINIMIZED) {
-        const uint32_t w = static_cast<uint32_t>(LOWORD(lParam));
-        const uint32_t h = static_cast<uint32_t>(HIWORD(lParam));
-        if (!ctx->d3d11.resize(w, h) && ctx->d3d11.diagnostics().deviceLost) {
-          ctx->d3d11.initialize(hwnd, w, h);
+        const uint32_t width = static_cast<uint32_t>(LOWORD(lParam));
+        const uint32_t height = static_cast<uint32_t>(HIWORD(lParam));
+        if (width > 0 && height > 0 && !ctx->d3d11.resize(width, height) &&
+            ctx->d3d11.diagnostics().deviceLost) {
+          ctx->d3d11.initialize(hwnd, width, height);
+          if (ctx->imguiReady) ImGui_ImplDX11_InvalidateDeviceObjects();
         }
       }
       return 0;
     case WM_KEYDOWN:
-      if (ctx) {
+      if (ctx && (!ctx->imguiReady || !ImGui::GetIO().WantCaptureKeyboard)) {
         const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-        if (ctrl && wParam == 'Z') {
-          ctx->doc.undo();
-        } else if (ctrl && wParam == 'Y') {
-          ctx->doc.redo();
-        } else if (wParam == VK_OEM_4) {
-          ctx->brushRadius = ctx->brushRadius > 2.0f ? ctx->brushRadius - 1.0f : 1.0f;
-        } else if (wParam == VK_OEM_6) {
-          ctx->brushRadius = ctx->brushRadius < 32.0f ? ctx->brushRadius + 1.0f : 32.0f;
-        }
+        if (ctrl && wParam == 'Z') ctx->doc.undo();
+        else if (ctrl && wParam == 'Y') ctx->doc.redo();
+        else if (wParam == VK_OEM_4) ctx->brush.radius = std::max(0.8f, ctx->brush.radius - 1.0f);
+        else if (wParam == VK_OEM_6) ctx->brush.radius = std::min(24.0f, ctx->brush.radius + 1.0f);
       }
       return 0;
     case WM_DESTROY:
@@ -52,6 +548,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     default:
       return DefWindowProcW(hwnd, msg, wParam, lParam);
   }
+}
+
+void styleNativeWorkspace() {
+  ImGui::StyleColorsDark();
+  ImGuiStyle& style = ImGui::GetStyle();
+  style.WindowRounding = 7.0f;
+  style.ChildRounding = 6.0f;
+  style.FrameRounding = 5.0f;
+  style.PopupRounding = 6.0f;
+  style.ScrollbarRounding = 8.0f;
+  style.WindowPadding = ImVec2(12.0f, 10.0f);
+  style.FramePadding = ImVec2(9.0f, 7.0f);
+  style.ItemSpacing = ImVec2(8.0f, 8.0f);
+  style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.09f, 0.11f, 0.94f);
+  style.Colors[ImGuiCol_ChildBg] = ImVec4(0.055f, 0.07f, 0.085f, 0.80f);
+  style.Colors[ImGuiCol_FrameBg] = ImVec4(0.13f, 0.16f, 0.19f, 1.0f);
+  style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.17f, 0.22f, 0.26f, 1.0f);
+  style.Colors[ImGuiCol_Button] = ImVec4(0.12f, 0.16f, 0.19f, 1.0f);
+  style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.17f, 0.27f, 0.32f, 1.0f);
+  style.Colors[ImGuiCol_Header] = ImVec4(0.13f, 0.22f, 0.27f, 1.0f);
+  style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.17f, 0.31f, 0.36f, 1.0f);
 }
 
 }  // namespace
@@ -70,39 +587,37 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
 
   auto app = std::make_unique<AppContext>();
   landscaper::assets::AssetManifest::loadFromFile("Assets/asset-manifest.json", app->manifest);
-  (void)landscaper::ui::getToolDescriptors();
-  (void)landscaper::volume::buildSurfaceNetsMesh(
-      app->doc.sdf(),
-      landscaper::core::kSdfDims,
-      landscaper::core::kSdfOrigin,
-      landscaper::core::kSdfVoxelSize);
 
   HWND hwnd = CreateWindowExW(
-      0,
-      wc.lpszClassName,
-      L"Landscaper 3D — Native Windows Direct3D 11",
-      WS_OVERLAPPEDWINDOW,
-      CW_USEDEFAULT,
-      CW_USEDEFAULT,
-      1280,
-      760,
-      nullptr,
-      nullptr,
-      hInstance,
-      nullptr);
-
+      0, wc.lpszClassName, L"Landscaper 3D",
+      WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1440, 900,
+      nullptr, nullptr, hInstance, nullptr);
   if (!hwnd) return 1;
   SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(app.get()));
 
   RECT rc{};
   GetClientRect(hwnd, &rc);
-  const uint32_t initW = static_cast<uint32_t>(rc.right - rc.left);
-  const uint32_t initH = static_cast<uint32_t>(rc.bottom - rc.top);
-
-  if (!app->d3d11.initialize(hwnd, initW, initH)) {
+  const uint32_t initWidth = static_cast<uint32_t>(rc.right - rc.left);
+  const uint32_t initHeight = static_cast<uint32_t>(rc.bottom - rc.top);
+  if (!app->d3d11.initialize(hwnd, initWidth, initHeight)) {
     DestroyWindow(hwnd);
     return 1;
   }
+
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImGuiIO& io = ImGui::GetIO();
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  io.IniFilename = "landscaper3d-ui.ini";
+  styleNativeWorkspace();
+  if (!ImGui_ImplWin32_Init(hwnd) ||
+      !ImGui_ImplDX11_Init(app->d3d11.device(), app->d3d11.context())) {
+    ImGui::DestroyContext();
+    app->d3d11.shutdown();
+    DestroyWindow(hwnd);
+    return 1;
+  }
+  app->imguiReady = true;
 
   ShowWindow(hwnd, nCmdShow);
   UpdateWindow(hwnd);
@@ -120,14 +635,29 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     }
     if (!running) break;
 
-    if (app->d3d11.beginFrame(0.08f, 0.11f, 0.14f)) {
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+    drawWorkspace(*app);
+    ImGui::Render();
+
+    if (app->d3d11.beginFrame(0.045f, 0.060f, 0.075f)) {
+      ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
       if (!app->d3d11.endFrame() && app->d3d11.diagnostics().deviceLost) {
         GetClientRect(hwnd, &rc);
-        app->d3d11.initialize(hwnd, static_cast<uint32_t>(rc.right - rc.left), static_cast<uint32_t>(rc.bottom - rc.top));
+        app->d3d11.initialize(hwnd, static_cast<uint32_t>(rc.right - rc.left),
+                              static_cast<uint32_t>(rc.bottom - rc.top));
+        ImGui_ImplDX11_InvalidateDeviceObjects();
       }
     }
   }
 
+  if (app->imguiReady) {
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    app->imguiReady = false;
+  }
+  ImGui::DestroyContext();
   app->d3d11.shutdown();
   return static_cast<int>(msg.wParam);
 }
