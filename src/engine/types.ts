@@ -104,7 +104,7 @@ export interface AppPreferences {
   maxTextureWidth: MaxTextureWidthOption;
   toolButtonMinSize: number; // Default 60 CSS px (editable 44..88)
   interfaceScale: number; // Default 1.0 (editable 0.8..1.35)
-  nPanelBgOpacity: number; // 0.76 .. 0.99
+  nPanelBgOpacity: number; // 0.20 .. 0.99
   navigationInputMode: FpvInputMode;
   fpvMoveSpeed: number;
   fpvLookSensitivity: number;
@@ -764,6 +764,8 @@ export interface CaveDisplacementDetailSettings {
   dataBase64: string; // float32 or uint8 scalar array encoded in float32 base64
 }
 
+export type CaveSubstrateMode = 'sand-to-clay' | 'clay-only';
+
 export interface CaveDocumentData {
   id: string;
   name: string;
@@ -777,6 +779,8 @@ export interface CaveDocumentData {
   textureSize: number; // e.g., 128x128 cave UV paint canvas
   surfaceAssignments: CaveSurfaceAssignment[];
   sandToClay: CaveSandToClaySettings;
+  /** Protected non-paint base beneath all Cave colour layers; older projects default to Sand-to-Clay. */
+  substrateMode?: CaveSubstrateMode;
   colourLayers: CaveColourLayer[];
   activeColourLayerId: string;
   displacementDetail: CaveDisplacementDetailSettings;
