@@ -429,3 +429,39 @@ No app source changed in this documentation reconciliation. No build, unit test,
 | Tool shelf | Increased vertical breathing room, horizontal spacing and touch scrolling while respecting configurable button minimum size. | Source review only; responsive screenshots not run. |
 
 **Verification deferral:** Older pass results above/below this section apply to earlier snapshots, not the commits in this 2026-12-10 repair batch. Per the owner's execution order, do not run web build/tests or GitHub Actions yet; finish browser implementation, then complete native Windows work, then run the checks.
+
+
+## 2026-12-10 — Native Windows implementation progress (source-only, unverified)
+
+**Repository:** `dvs-studio/earth`, branch `main`. This entry records source commits only. The owner explicitly deferred Windows builds, Actions, and native runtime checks until the native implementation is further developed.
+
+### Native source work now present
+- Win32/Dear ImGui workspace and collapsible layer rows.
+- Direct3D 11 terrain viewport with lit Surface rendering and Surface/Cave domain switching.
+- Cave surface-net mesh rendering and SDF ray hit testing for the Cave viewport.
+- Cave paint coverage stored as a 3D voxel buffer, with paint/erase brush routing and undo/redo support.
+- Cave SDF Add and Carve tools with stroke history.
+- Path-tunnel controls for editable start/middle/end points, width/height and open-boundary selection; tunnel generation assigns the protected Clay-only Cave base in the same undoable operation.
+- D3D viewport scissor/viewport, camera aspect and cursor-ray projection aligned to the central workspace between dockers.
+- Cave redo coverage sizing corrected to retain 3D voxel dimensions; the regression fixture now targets a wall voxel and covers redo.
+
+### Relevant source commits
+- `e3f9f5d` protected Clay-only Cave base data and bake.
+- `77ba0a2` native Clay-only base export setting.
+- `0814d1f` native tunnel generation with Clay base and undo.
+- `1c425d3` native paint/layer/base/tunnel regression fixture.
+- `95f4e41`, `71d2288`, `6cd1461` 3D Cave paint coverage and brush API.
+- `86c5dde`, `ebfd390` Cave mesh viewport, ray interaction and path controls.
+- `b387545` Cave SDF Add/Carve tools.
+- `e712cb6`, `272760c`, `ddce3f2`, `9c117b2`, `7ca23dc` central viewport clipping, D3D layout, camera and cursor projection alignment.
+- `807ee88`, `fc4fff5` Cave paint regression correction and 3D redo coverage fix.
+
+### Not yet implemented or verified
+- Native build, CTest, Windows Actions, MSVC/D3D11 runtime and visual UI checks have not been run.
+- Native full shared path editor is incomplete: Bezier curves/tangent handles and the selected-path floating Depth slider are not implemented yet.
+- Native Surface/Cave shared layer-panel feature parity, full paint colour/texture swatch workflow, complete Material Mixer, and all browser repairs still need a source audit and implementation pass.
+- The browser repair batch's authored tests and responsive visual acceptance checks remain unexecuted.
+- Owner-supplied vegetation GLB files remain pending; do not generate substitute assets.
+
+### Verification
+- No native compilation, CTest, browser build, TypeScript check, Actions run or Windows build was executed for this source-only progress entry. Do not treat source presence as verified functionality.
