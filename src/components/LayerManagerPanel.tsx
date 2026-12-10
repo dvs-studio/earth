@@ -135,6 +135,7 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
   const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [expandedLayerId, setExpandedLayerId] = useState<string | null>(null);
+  const [collapsedLayerIds, setCollapsedLayerIds] = useState<Set<string>>(() => new Set(layers.map((layer) => layer.id)));
   const [blendPanelOpen, setBlendPanelOpen] = useState(false);
   const [basePanelOpen, setBasePanelOpen] = useState(false);
 
@@ -751,7 +752,8 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
             const isTarget = activeLayerId === layer.id;
             const isCheckedForMerge = selectedMergeIds.includes(layer.id);
             const isAdvOpen = expandedLayerId === layer.id;
-            const primaryMat = layer.mixerRecipe.sources[0]?.materialId ?? layer.materialId ?? 'alpine-rock';
+            const isLayerOpen = !collapsedLayerIds.has(layer.id);
+            const primaryMat = layer.mixerRecipe.sources[0]?.materialId ?? layer.materialId ?? '';
             return (
               <div
                 key={layer.id}
@@ -767,13 +769,21 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
                     onChange={() => toggleMergeId(layer.id)}
                     className="accent-[#38bdf8] shrink-0 cursor-pointer"
                   />
-                  {layer.domain === 'surface' && (
+                  {layer.domain === 'surface' && (layer.paintColor ? (
+                    <span
+                      aria-label={`Solid paint colour ${layer.paintColor}`}
+                      className="w-7 h-7 rounded-[var(--radius-btn)] border border-[#506070] shrink-0"
+                      style={{ backgroundColor: layer.paintColor }}
+                    />
+                  ) : primaryMat ? (
                     <img
                       src={`/assets/textures/${primaryMat}/albedo.png`}
                       alt={layer.name}
                       className="w-7 h-7 rounded-[var(--radius-btn)] border border-[#2c343e] object-cover shrink-0 bg-[#0d1116]"
                     />
-                  )}
+                  ) : (
+                    <span className="w-7 h-7 rounded-[var(--radius-btn)] border border-dashed border-[#3b4653] bg-[#11161c] text-[7px] text-[#82909f] grid place-items-center shrink-0">BLANK</span>
+                  ))}
                   <div className="flex-1 min-w-0">
                     <input
                       type="text"
@@ -811,8 +821,25 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
                   >
                     {isTarget ? 'Active' : 'Select'}
                   </button>
+                  <button
+                    type="button"
+                    aria-label={isLayerOpen ? `Collapse ${layer.name}` : `Expand ${layer.name}`}
+                    aria-expanded={isLayerOpen}
+                    title={isLayerOpen ? 'Collapse layer controls' : 'Expand layer controls'}
+                    onClick={() => setCollapsedLayerIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(layer.id)) next.delete(layer.id);
+                      else next.add(layer.id);
+                      return next;
+                    })}
+                    className="w-8 h-8 grid place-items-center rounded-[var(--radius-btn)] border border-[#303a46] text-[#9aa3af] hover:text-white hover:bg-[#202a34] shrink-0 cursor-pointer"
+                  >
+                    {isLayerOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
 
+                {isLayerOpen && (
+                  <div className="space-y-2 pt-2 border-t border-[#202a34]">
                 {/* Visibility / Solo / Lock / Order / Duplicate / Delete */}
                 <div className="flex items-center justify-between gap-1 text-[10.5px]">
                   <div className="flex items-center gap-1">
@@ -999,6 +1026,14 @@ export const LayerManagerPanel: React.FC<LayerManagerPanelProps> = ({
                         </button>
                       </div>
                     </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+
                   </div>
                 )}
               </div>
