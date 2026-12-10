@@ -33,7 +33,7 @@ using landscaper::core::TerrainTool;
 using landscaper::materials::LayerDomain;
 using landscaper::materials::UnifiedMaterialLayer;
 
-enum class EditorTool { SculptRaise, SculptLower, Paint };
+enum class EditorTool { SculptRaise, SculptLower, CaveAdd, CaveCarve, Paint };
 enum class EditorDomain { Surface, Cave };
 
 struct AppContext {
@@ -60,6 +60,7 @@ struct AppContext {
   float strokeLastZ = 0.0f;
   std::unordered_map<uint32_t, float> strokeTouched;
   std::unordered_map<uint32_t, float> heightTouched;
+  std::unordered_map<uint32_t, float> sdfTouched;
   std::unordered_map<std::string, std::array<float, 4>> paintColorEdits;
   std::unordered_map<std::string, float> opacityEdits;
   float caveMixEdit = 0.5f;
@@ -417,7 +418,8 @@ void drawTerrainViewport(AppContext& app) {
   const bool selectedDomainMatches = selectedLayer &&
       ((app.activeDomain == EditorDomain::Surface && selectedLayer->domain == LayerDomain::Surface) ||
        (app.activeDomain == EditorDomain::Cave && selectedLayer->domain == LayerDomain::Cave));
-  if (onTerrain && app.activeTool == EditorTool::Paint && selectedDomainMatches) {
+  if (onTerrain && ((app.activeTool == EditorTool::Paint && selectedDomainMatches) ||
+                    app.activeTool == EditorTool::CaveAdd || app.activeTool == EditorTool::CaveCarve)) {
     const ImVec2 brushCenter = projectWorldPoint(
         worldX, worldY, worldZ,
         app.orbitYaw, app.orbitPitch, app.terrainCameraDistance, viewport);
@@ -434,6 +436,7 @@ void drawTerrainViewport(AppContext& app) {
     app.strokeLastZ = worldZ;
     app.strokeTouched.clear();
     app.heightTouched.clear();
+    app.sdfTouched.clear();
   }
   if (app.strokeActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onTerrain) {
     if (app.activeTool == EditorTool::Paint) {
@@ -447,6 +450,13 @@ void drawTerrainViewport(AppContext& app) {
             app.brush.radius, app.brush.strength, app.brush.eraseMode,
             &app.strokeTouched);
       }
+    } else if (app.activeDomain == EditorDomain::Cave &&
+               (app.activeTool == EditorTool::CaveAdd || app.activeTool == EditorTool::CaveCarve)) {
+      app.doc.applyVolumetricBrush(
+          app.activeTool == EditorTool::CaveAdd ? landscaper::core::VolumetricTool::AddSolid
+                                                : landscaper::core::VolumetricTool::CarveVoid,
+          {worldX, worldY, worldZ}, app.brush.radius, app.brush.strength,
+          app.brush, nullptr, &app.sdfTouched);
     } else if (app.activeDomain == EditorDomain::Surface) {
       const TerrainTool tool = app.activeTool == EditorTool::SculptLower ? TerrainTool::Lower : TerrainTool::Raise;
       app.doc.applyHeightBrushSegment(
@@ -460,6 +470,9 @@ void drawTerrainViewport(AppContext& app) {
     if (app.activeTool == EditorTool::Paint) {
       app.doc.commitSurfaceLayerPaintStroke(
           app.strokeLayerId, app.brush.eraseMode ? "Erase Layer Paint" : "Paint Layer", app.strokeTouched);
+    } else if (app.activeDomain == EditorDomain::Cave) {
+      app.doc.commitSdfStroke(
+          app.activeTool == EditorTool::CaveAdd ? "Add Cave Solid" : "Carve Cave Void", app.sdfTouched);
     } else {
       app.doc.commitHeightStroke(
           app.activeTool == EditorTool::SculptLower ? "Lower Terrain" : "Raise Terrain", app.heightTouched);
@@ -467,6 +480,7 @@ void drawTerrainViewport(AppContext& app) {
     app.strokeActive = false;
     app.strokeTouched.clear();
     app.heightTouched.clear();
+    app.sdfTouched.clear();
     app.status = "Stroke committed to undo history";
   }
 
@@ -495,6 +509,7 @@ void drawToolShelf(AppContext& app) {
   };
   if (toolButton("Surface", app.activeDomain == EditorDomain::Surface)) {
     app.activeDomain = EditorDomain::Surface;
+    if (app.activeTool == EditorTool::CaveAdd || app.activeTool == EditorTool::CaveCarve) app.activeTool = EditorTool::SculptRaise;
     for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
       if (it->domain == LayerDomain::Surface) { app.doc.activateUnifiedLayer(it->id); break; }
     }
@@ -502,6 +517,7 @@ void drawToolShelf(AppContext& app) {
   ImGui::SameLine();
   if (toolButton("Cave", app.activeDomain == EditorDomain::Cave)) {
     app.activeDomain = EditorDomain::Cave;
+    if (app.activeTool == EditorTool::SculptRaise || app.activeTool == EditorTool::SculptLower) app.activeTool = EditorTool::Paint;
     bool foundCave = false;
     for (auto it = app.doc.unifiedLayers().rbegin(); it != app.doc.unifiedLayers().rend(); ++it) {
       if (it->domain == LayerDomain::Cave) { app.doc.activateUnifiedLayer(it->id); foundCave = true; break; }
@@ -509,9 +525,15 @@ void drawToolShelf(AppContext& app) {
     if (!foundCave) app.doc.addUnifiedLayer(LayerDomain::Cave);
   }
   ImGui::SameLine();
-  if (toolButton("Raise", app.activeTool == EditorTool::SculptRaise)) app.activeTool = EditorTool::SculptRaise;
-  ImGui::SameLine();
-  if (toolButton("Lower", app.activeTool == EditorTool::SculptLower)) app.activeTool = EditorTool::SculptLower;
+  if (app.activeDomain == EditorDomain::Surface) {
+    if (toolButton("Raise", app.activeTool == EditorTool::SculptRaise)) app.activeTool = EditorTool::SculptRaise;
+    ImGui::SameLine();
+    if (toolButton("Lower", app.activeTool == EditorTool::SculptLower)) app.activeTool = EditorTool::SculptLower;
+  } else {
+    if (toolButton("SDF Add", app.activeTool == EditorTool::CaveAdd)) app.activeTool = EditorTool::CaveAdd;
+    ImGui::SameLine();
+    if (toolButton("SDF Carve", app.activeTool == EditorTool::CaveCarve)) app.activeTool = EditorTool::CaveCarve;
+  }
   ImGui::SameLine();
   if (toolButton("Paint", app.activeTool == EditorTool::Paint && !app.brush.eraseMode)) {
     app.activeTool = EditorTool::Paint;
