@@ -223,3 +223,10 @@ The flat-ocean implementation animates the existing water material/texture with 
 
 ### Native acceptance
 Settings persist per device; cave-specific mixer/paint/displacement data persists per project; export map hashes are stable for identical source/settings; undo/redo and save/reopen match browser semantics; tunnel path generation passes SDF sign, chunk-seam, branch/junction and collision/viewport preview tests.
+
+
+---
+
+## Native path-editor progress — 2026-12-10
+
+A first source slice is present for shared Road/River/Footpath/Shoreline/Bridge/Cave-Tunnel records, cubic Bezier control handles, path/depth undo history, selected path overlays, tangent dragging, and the floating type-aware Depth slider. Cave tunnel resampling can consume those Bezier handles. This does not complete Stage 5 or native acceptance: path save/reopen, point insertion/deletion/drag, smooth/corner editing, path-specific tunnel SDF replacement, full path-type construction lifecycles, compilation and runtime QA remain outstanding. Follow docs/PATH_SYSTEM_AND_EXPORT.md and D-033. Keep Windows build/Actions deferred until the owner-approved native implementation stage is complete.
