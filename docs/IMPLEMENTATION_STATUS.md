@@ -1,6 +1,6 @@
 # Landscaper 3D — implementation status
 
-**Updated:** 2026-12-08  
+**Updated:** 2026-12-10  
 **Repository:** `dvs-studio/earth`  
 **Status:** Browser application prototype plus native C++20/D3D11 source and CPU core present; owner acceptance gaps and verification limits are recorded below and in `docs/CLIENT_PARITY_MATRIX.md`.
 
@@ -412,3 +412,20 @@ No app source changed in this documentation reconciliation. No build, unit test,
 - `DBG-0008` (Owner GLB library): Blocked on owner-supplied GLB files (no placeholder GLBs created).
 - `DBG-0002` (Responsive Playwright screenshot audit across `320..ultrawide`) & physical touch-device latency test: Blocked in Linux container (`no-playwright`).
 - Native Windows MSVC x64 CMake/D3D11/Dear ImGui live GPU build & visual execution (`windows-2022` CI runner pending; C++20 CPU reference modules and HLSL sources updated).
+
+## 2026-12-10 — Browser repair implementation snapshot
+
+**Source updates committed; not yet build- or runtime-verified.**
+
+| Area | Source implementation | Verification state |
+|---|---|---|
+| Blank Surface paint source | New Surface layer creation no longer assigns a default PBR asset; empty source recipes survive legacy/unified synchronization. Per-layer solid colour swatches/custom colour and gallery texture assignment are exposed. | Regression fixture authored; not run by owner instruction. Existing four-channel material-weight model retained. |
+| Paint / Eraser | Visible mode toggle routes erasing to Surface material weights and Cave colour alpha. Surface eraser redistributes removed channel weight instead of normalizing a pure channel back to itself. | Regression fixture authored; not run. Browser interaction/undo acceptance pending. |
+| Collapsible layer stack | Each Surface/Cave card can collapse to its header; cards start compact. Protected Cave base selector is independently collapsible. | Source review only; no visual DOM/screenshot pass. |
+| Cave protected base | Cave data supports `sand-to-clay` and `clay-only`. Path tunnel generation switches to clay-only in the same undo/redo command. | Deterministic output and history regression fixtures authored; not run. |
+| N-panel transparency | Opacity range expanded to 20–99%; nested left/right docker cards use alpha-aware surfaces. | Preference fixture authored; not run. Responsive visual acceptance pending. |
+| FPV depth of field | Three.js Bokeh post-process is limited to FPV and skipped on software GL; orbit/normal view renders without a DOF pass. | No shader compile, performance, or device testing run. |
+| Cloud-plane boundary | UV edge alpha feather added to cloud shader. | Source review only; visual tuning pending. |
+| Tool shelf | Increased vertical breathing room, horizontal spacing and touch scrolling while respecting configurable button minimum size. | Source review only; responsive screenshots not run. |
+
+**Verification deferral:** Older pass results above/below this section apply to earlier snapshots, not the commits in this 2026-12-10 repair batch. Per the owner's execution order, do not run web build/tests or GitHub Actions yet; finish browser implementation, then complete native Windows work, then run the checks.
