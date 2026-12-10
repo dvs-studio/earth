@@ -616,3 +616,8 @@ Implement all items above as active pending work. Keep browser source as the ref
 8. Add automated tests, migration fixtures and browser visual interaction checks; then implement native parity against shared fixtures.
 
 Do not declare completion from documentation, static source presence or shader code alone. Report the exact source files, tests, build results, migration fixture results and visual/device gaps. Native Windows remains pending until its own source and Windows build/test evidence exist.
+
+
+## Owner execution order update — 2026-12-10
+
+For the active repair batch, finish the browser implementation first (paint/layer workflow, protected Cave base, docker opacity, FPV DOF/cloud edge and shelf/layout review). Then continue native Windows development to feature parity. Do not start Windows build testing or GitHub Actions checks before the native Windows implementation stage is complete. Do not claim a build/test pass for source changes that have not been checked. The owner will supply vegetation GLB assets separately; leave those source slots ready and do not invent replacement GLBs.
